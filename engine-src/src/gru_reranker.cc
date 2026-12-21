@@ -120,7 +120,15 @@ public:
             }
         }
 
+        // NCNN's default local pool allocators belong to the Net and can
+        // retain inference buffers for the lifetime of the loaded model.
+        // Give each inference its own pools so their cached blocks are freed
+        // when this Score() call returns. The Net weights remain loaded.
+        ncnn::PoolAllocator blob_allocator;
+        ncnn::PoolAllocator workspace_allocator;
         auto extractor = (t9 ? t9_ : pinyin_).create_extractor();
+        extractor.set_blob_allocator(&blob_allocator);
+        extractor.set_workspace_allocator(&workspace_allocator);
         if (extractor.input("in0", embedded) != 0) {
             if (inference_failed) *inference_failed = true;
             return 0.0;
