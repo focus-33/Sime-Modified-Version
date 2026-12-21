@@ -18,150 +18,9 @@
 #include <utility>
 #include <tuple>
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#include <cstdio>
-#endif
-
 namespace sime {
 
 namespace {
-
-#ifdef __ANDROID__
-struct SmapsStats {
-    long size = 0;
-    long rss = 0;
-    long pss = 0;
-    long private_dirty = 0;
-    long anonymous = 0;
-    long largest_rss = 0;
-    char largest_name[96] = {};
-};
-
-void LogSmapsSummary(const char* stage) {
-    enum Category { LibcMalloc, DictFile, CntFile, OtherFile, OtherAnon, CategoryCount };
-    SmapsStats stats[CategoryCount];
-    SmapsStats total;
-    int current = -1;
-    char current_name[256] = {};
-
-    FILE* f = std::fopen("/proc/self/smaps", "r");
-    if (!f) {
-        __android_log_print(ANDROID_LOG_WARN, "SimeMemDiag",
-            "smaps stage=%s unavailable", stage);
-        return;
-    }
-
-    char line[512];
-    while (std::fgets(line, sizeof(line), f)) {
-        unsigned long start = 0, end = 0, offset = 0, inode = 0;
-        unsigned int dev_major = 0, dev_minor = 0;
-        char perms[8] = {};
-        int name_offset = 0;
-        if (std::sscanf(line, "%lx-%lx %7s %lx %x:%x %lu %n",
-                        &start, &end, perms, &offset, &dev_major,
-                        &dev_minor, &inode, &name_offset) == 7) {
-            const char* name = line + name_offset;
-            while (*name == ' ' || *name == '\t') ++name;
-            std::snprintf(current_name, sizeof(current_name), "%s", name);
-            const std::string_view mapping(current_name);
-            if (mapping.find("[anon:libc_malloc]") != std::string_view::npos) {
-                current = LibcMalloc;
-            } else if (mapping.find("sime.dict") != std::string_view::npos) {
-                current = DictFile;
-            } else if (mapping.find("sime.cnt") != std::string_view::npos) {
-                current = CntFile;
-            } else if (!mapping.empty() && mapping.front() == '/') {
-                current = OtherFile;
-            } else {
-                current = OtherAnon;
-            }
-            continue;
-        }
-        if (current < 0) continue;
-
-        long value = 0;
-        if (std::sscanf(line, "Size: %ld kB", &value) == 1) {
-            stats[current].size += value;
-            total.size += value;
-        } else if (std::sscanf(line, "Rss: %ld kB", &value) == 1) {
-            stats[current].rss += value;
-            total.rss += value;
-            if (value > stats[current].largest_rss) {
-                stats[current].largest_rss = value;
-                std::snprintf(stats[current].largest_name,
-                              sizeof(stats[current].largest_name), "%s",
-                              current_name);
-            }
-            if (value > total.largest_rss) {
-                total.largest_rss = value;
-                std::snprintf(total.largest_name, sizeof(total.largest_name),
-                              "%s", current_name);
-            }
-        } else if (std::sscanf(line, "Pss: %ld kB", &value) == 1) {
-            stats[current].pss += value;
-            total.pss += value;
-        } else if (std::sscanf(line, "Private_Dirty: %ld kB", &value) == 1) {
-            stats[current].private_dirty += value;
-            total.private_dirty += value;
-        } else if (std::sscanf(line, "Anonymous: %ld kB", &value) == 1) {
-            stats[current].anonymous += value;
-            total.anonymous += value;
-        }
-    }
-    std::fclose(f);
-
-    static const char* labels[CategoryCount] = {
-        "libc_malloc", "sime_dict", "sime_cnt", "other_file", "other_anon"
-    };
-    for (int i = 0; i < CategoryCount; ++i) {
-        __android_log_print(ANDROID_LOG_INFO, "SimeMemDiag",
-            "smaps stage=%s group=%s Size=%ldKB Rss=%ldKB Pss=%ldKB "
-            "PrivateDirty=%ldKB Anonymous=%ldKB largestRss=%ldKB map=%s",
-            stage, labels[i], stats[i].size, stats[i].rss, stats[i].pss,
-            stats[i].private_dirty, stats[i].anonymous,
-            stats[i].largest_rss,
-            stats[i].largest_name[0] ? stats[i].largest_name : "-");
-    }
-    __android_log_print(ANDROID_LOG_INFO, "SimeMemDiag",
-        "smaps stage=%s group=TOTAL Size=%ldKB Rss=%ldKB Pss=%ldKB "
-        "PrivateDirty=%ldKB Anonymous=%ldKB largestRss=%ldKB map=%s",
-        stage, total.size, total.rss, total.pss, total.private_dirty,
-        total.anonymous, total.largest_rss,
-        total.largest_name[0] ? total.largest_name : "-");
-}
-
-// Temporary startup diagnostics. Values are process-wide snapshots in KB;
-// smaps_rollup may be unavailable on older Android releases.
-void LogStartupMemory(const char* stage) {
-    long vm_rss = 0, vm_hwm = 0, vm_data = 0;
-    long pss = 0, private_dirty = 0, anonymous = 0;
-    if (FILE* f = std::fopen("/proc/self/status", "r")) {
-        char line[256];
-        while (std::fgets(line, sizeof(line), f)) {
-            std::sscanf(line, "VmRSS: %ld kB", &vm_rss);
-            std::sscanf(line, "VmHWM: %ld kB", &vm_hwm);
-            std::sscanf(line, "VmData: %ld kB", &vm_data);
-        }
-        std::fclose(f);
-    }
-    if (FILE* f = std::fopen("/proc/self/smaps_rollup", "r")) {
-        char line[256];
-        while (std::fgets(line, sizeof(line), f)) {
-            std::sscanf(line, "Pss: %ld kB", &pss);
-            std::sscanf(line, "Private_Dirty: %ld kB", &private_dirty);
-            std::sscanf(line, "Anonymous: %ld kB", &anonymous);
-        }
-        std::fclose(f);
-    }
-    __android_log_print(ANDROID_LOG_INFO, "SimeMemDiag",
-        "stage=%s VmRSS=%ldKB VmHWM=%ldKB VmData=%ldKB Pss=%ldKB PrivateDirty=%ldKB Anonymous=%ldKB",
-        stage, vm_rss, vm_hwm, vm_data, pss, private_dirty, anonymous);
-    LogSmapsSummary(stage);
-}
-#else
-#define LogStartupMemory(stage) ((void)0)
-#endif
 
 constexpr std::size_t kGruPinyinCandidates = 10;
 constexpr std::size_t kGruT9Candidates = 12;
@@ -407,26 +266,19 @@ void Sime::ReleaseMemory() const {
 
 Sime::Sime(const std::filesystem::path& dict_path,
                          const std::filesystem::path& model_path) {
-    LogStartupMemory("before_dict");
     if (!dict_.Load(dict_path)) {
-        LogStartupMemory("dict_failed");
         return;
     }
-    LogStartupMemory("after_dict");
 
     if (!scorer_.Load(model_path)) {
-        LogStartupMemory("scorer_failed");
         dict_.Clear();
         return;
     }
-    LogStartupMemory("after_scorer");
 
     vocab_sig_ = MakeVocabSignature(dict_path, model_path);
     gru_ = std::make_unique<GruReranker>();
     const bool gru_loaded = gru_->Load(model_path.parent_path());
-    LogStartupMemory(gru_loaded ? "after_gru" : "gru_failed");
     ready_ = true;
-    LogStartupMemory("engine_ready");
 }
 
 Sime::~Sime() = default;
