@@ -136,16 +136,11 @@ public class SimeService extends InputMethodService
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        // System is asking us to release memory. Drop the trie sep_cache
-        // (rebuilds lazily on next decode at small one-shot cost) and
-        // flush user-sentence history so unsaved learns aren't lost if
-        // the process is reaped under pressure.
+        // Persist pending learning when the system is under memory pressure.
+        // Native engine teardown is handled by the idle lifecycle, not by
+        // an in-place cache trim while the keyboard may still be active.
         if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
-            if (engine != null) {
-                engine.flushUserSentence();
-                engine.releaseMemory();
-            }
-            if (kernel != null) kernel.trimMemory();
+            if (engine != null) engine.flushUserSentence();
             if (kernel != null) kernel.flushLearningWrites(500L);
         }
     }
