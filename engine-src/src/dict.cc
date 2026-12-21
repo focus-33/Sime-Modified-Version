@@ -9,7 +9,29 @@
 #include <unistd.h>
 #include <unordered_set>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
 namespace sime {
+
+#ifdef __ANDROID__
+namespace {
+void LogDictMemory(const char* stage, std::uint32_t token_count,
+                   std::size_t token_capacity,
+                   std::size_t pinyin_count, std::size_t en_count,
+                   std::size_t dat_pinyin_size, std::size_t dat_en_size) {
+    const std::size_t token_bytes = token_capacity * sizeof(const char32_t*);
+    const std::size_t side_bytes =
+        (pinyin_count + en_count) * sizeof(std::uint32_t);
+    __android_log_print(ANDROID_LOG_INFO, "SimeMemDiag",
+        "dict=%s tokens=%u token_capacity=%zu token_ptr_bytes=%zu "
+        "side_pinyin=%zu side_en=%zu side_bytes=%zu dat_pinyin=%zu dat_en=%zu",
+        stage, token_count, token_capacity, token_bytes,
+        pinyin_count, en_count, side_bytes, dat_pinyin_size, dat_en_size);
+}
+}
+#endif
 
 namespace {
 
@@ -125,6 +147,12 @@ bool Dict::Load(const std::filesystem::path& path) {
         }
     }
 
+#ifdef __ANDROID__
+    LogDictMemory("loaded", token_count_, token_strs_.capacity(),
+                  side_offsets_[LetterPinyin].capacity(),
+                  side_offsets_[LetterEn].capacity(),
+                  dats_[LetterPinyin].Size(), dats_[LetterEn].Size());
+#endif
     return true;
 }
 
