@@ -37,6 +37,9 @@ constexpr std::uint32_t kEmbeddingDimension = 32;
 class GruReranker::Impl {
 public:
 #ifdef SIME_ENABLE_NCNN
+    // Clear the raw embedding mmap and NCNN nets when the engine is destroyed.
+    ~Impl() { Clear(); }
+
     bool Load(const std::filesystem::path& directory) {
         Clear();
         // [MEM] The int8 embedding table (~9 MB) used to be read into heap
