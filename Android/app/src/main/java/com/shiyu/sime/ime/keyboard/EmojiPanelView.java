@@ -22,6 +22,7 @@ import com.shiyu.sime.ime.feedback.InputFeedbacks;
 import com.shiyu.sime.ime.theme.Typography;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,8 +39,10 @@ public final class EmojiPanelView extends KeyboardView {
     private final Map<String, List<String>> groups;
     private final List<String> groupNames = new ArrayList<>();
     private LinearLayout tabs;
+    private final Map<String, TextView> tabViews = new LinkedHashMap<>();
     private LinearLayout grid;
     private ScrollView emojiScroll;
+    private EmojiGridView emojiGridView;
     private String selectedGroup = "常用";
     private Listener listener;
 
@@ -92,7 +95,7 @@ public final class EmojiPanelView extends KeyboardView {
         emojiScroll.addView(grid, new ScrollView.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        rebuildTabs();
+        buildTabs();
         renderGrid();
     }
 
@@ -166,7 +169,8 @@ public final class EmojiPanelView extends KeyboardView {
         }
     }
 
-    private void rebuildTabs() {
+    /** Build category tabs once; switching categories only updates their visual state. */
+    private void buildTabs() {
         tabs.removeAllViews();
         for (String group : groupNames) {
             TextView tab = new TextView(getContext());
@@ -175,20 +179,28 @@ public final class EmojiPanelView extends KeyboardView {
             tab.setGravity(Gravity.CENTER);
             tab.setSingleLine(true);
             tab.setPadding(dp(9), 0, dp(9), 0);
-            boolean selected = group.equals(selectedGroup);
+            InputFeedbacks.wireClick(tab, () -> {
+                if (group.equals(selectedGroup)) return;
+                selectedGroup = group;
+                updateTabStyles();
+                renderGrid();
+            });
+            tabViews.put(group, tab);
+            tabs.addView(tab, new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, dp(40)));
+        }
+        updateTabStyles();
+    }
+
+    /** Update existing tab views instead of allocating a new tab row on every switch. */
+    private void updateTabStyles() {
+        for (Map.Entry<String, TextView> entry : tabViews.entrySet()) {
+            boolean selected = entry.getKey().equals(selectedGroup);
+            TextView tab = entry.getValue();
             tab.setTextColor(selected ? theme.keyText : theme.hintLabelColor);
             tab.setBackground(selected
                     ? roundedRect(theme.keyBackground, dp(12))
                     : transparentSelector());
-            if (!selected) {
-                InputFeedbacks.wireClick(tab, () -> {
-                    selectedGroup = group;
-                    rebuildTabs();
-                    renderGrid();
-                });
-            }
-            tabs.addView(tab, new LinearLayout.LayoutParams(
-                    LayoutParams.WRAP_CONTENT, dp(40)));
         }
     }
 
@@ -214,10 +226,16 @@ public final class EmojiPanelView extends KeyboardView {
         // One self-drawn view for the whole list. Roughly 1,600 emoji as individual
         // TextViews (each with its own background drawables and click listener) would cost
         // far more memory than the single view below.
-        grid.addView(new EmojiGridView(getContext(), emojis, emoji -> {
-            EmojiStore.recordUse(getContext(), emoji);
-            if (listener != null) listener.onPick(emoji);
-        }), new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        if (emojiGridView == null) {
+            emojiGridView = new EmojiGridView(getContext(), emojis, emoji -> {
+                EmojiStore.recordUse(getContext(), emoji);
+                if (listener != null) listener.onPick(emoji);
+            });
+        } else {
+            emojiGridView.setItems(emojis);
+        }
+        grid.addView(emojiGridView,
+                new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
     private StateListDrawable transparentSelector() {
@@ -240,7 +258,7 @@ public final class EmojiPanelView extends KeyboardView {
 
     /** Draws the whole emoji list in {@link #COLUMNS} columns; no child views. */
     private final class EmojiGridView extends View {
-        private final List<String> items;
+        private List<String> items;
         private final OnEmojiClick click;
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -263,6 +281,12 @@ public final class EmojiPanelView extends KeyboardView {
             touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setClickable(true);
             setSoundEffectsEnabled(false);
+        }
+
+        void setItems(List<String> items) {
+            this.items = items;
+            requestLayout();
+            invalidate();
         }
 
         private int rows() {
