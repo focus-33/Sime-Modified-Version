@@ -765,9 +765,10 @@ public class InputKernel {
     }
 
     /** Drain queued input work, persist learning, then destroy the native engine. */
-    public void unloadEngine() {
+    public void unloadEngine(java.util.function.BooleanSupplier stillIdle) {
         if (detached) return;
         engineRunner.post(() -> {
+            if (stillIdle != null && !stillIdle.getAsBoolean()) return;
             clearDecodeCache();
             nativeSyllableWordCache.clear();
             nativeT9GroupCache.clear();
