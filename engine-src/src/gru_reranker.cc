@@ -42,8 +42,7 @@ public:
         // [MEM] The int8 embedding table (~9 MB) used to be read into heap
         // vectors, i.e. 9 MB of private dirty memory for the whole process
         // lifetime. It is read-only and only a few rows are touched per
-        // decode, so map it instead: pages are file-backed, loaded on
-        // demand and can be dropped again with ReleasePages().
+        // decode, so map it instead: pages are file-backed and loaded on demand.
         const auto path = (directory / "gru.embedding.i8").string();
         int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0) return false;
@@ -158,10 +157,6 @@ public:
         t9_.clear();
     }
 
-    // Drop resident embedding pages (re-faulted from the page cache on use).
-    void ReleasePages() const {
-        if (map_addr_) ::madvise(map_addr_, map_len_, MADV_DONTNEED);
-    }
 
     ncnn::Net pinyin_;
     ncnn::Net t9_;
@@ -198,11 +193,6 @@ bool GruReranker::Ready() const {
 #endif
 }
 
-void GruReranker::ReleasePages() const {
-#ifdef SIME_ENABLE_NCNN
-    impl_->ReleasePages();
-#endif
-}
 
 float_t GruReranker::Score(const std::vector<TokenID>& tokens, bool t9) const {
     if (!Ready() || tokens.empty()) return 0.0;
