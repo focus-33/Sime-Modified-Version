@@ -101,8 +101,7 @@ public class SimeService extends InputMethodService
     private final android.os.Handler idleHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable idleRelease = () -> {
-        if (engine != null) engine.releaseMemory();
-        if (kernel != null) kernel.trimMemory();
+        if (kernel != null) kernel.unloadEngine();
     };
 
     @Override
