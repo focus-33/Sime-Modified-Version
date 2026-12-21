@@ -37,7 +37,6 @@ public final class EmojiPanelView extends KeyboardView {
 
     private static final int COLUMNS = 8;
     private final boolean commonOnly;
-    private final Map<String, List<String>> groups;
     private final List<String> groupNames = new ArrayList<>();
     private LinearLayout tabs;
     private final Map<String, TextView> tabViews = new LinkedHashMap<>();
@@ -51,10 +50,9 @@ public final class EmojiPanelView extends KeyboardView {
     public EmojiPanelView(Context context, boolean commonOnly) {
         super(context);
         this.commonOnly = commonOnly;
-        this.groups = commonOnly ? null : EmojiStore.getGroups(context);
         if (!commonOnly) {
             groupNames.add("常用");
-            groupNames.addAll(groups.keySet());
+            groupNames.addAll(EmojiStore.getGroupNames(context));
         }
         build();
     }
@@ -213,7 +211,7 @@ public final class EmojiPanelView extends KeyboardView {
         if ("常用".equals(selectedGroup)) {
             emojis = EmojiStore.getRecent(getContext());
         } else {
-            emojis = groups.get(selectedGroup);
+            emojis = EmojiStore.getGroup(getContext(), selectedGroup);
         }
         if (emojis == null || emojis.isEmpty()) {
             TextView empty = new TextView(getContext());
