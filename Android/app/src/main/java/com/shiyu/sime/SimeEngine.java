@@ -46,6 +46,7 @@ public class SimeEngine {
     private static native boolean nativeLoadResources(String triePath, String modelPath);
     private static native boolean nativeIsReady();
     private static native int nativeContextSize();
+    private static native int[] nativeTokenCharCounts(int[] ids);
     private static native void nativeResetCaches();
     private static native void nativeReleaseMemory();
     private static native void nativeClearResults();
@@ -105,6 +106,12 @@ public class SimeEngine {
     /** Max context tokens the LM can use (n-gram order minus 1). */
     public int contextSize() {
         return ready ? nativeContextSize() : 2;
+    }
+
+    /** Character count of each dictionary token, or null when the engine is not ready. */
+    public int[] tokenCharCounts(int[] ids) {
+        if (!ready || ids == null) return null;
+        return nativeTokenCharCounts(ids);
     }
 
     /** Release the native dictionary's separator cache. */

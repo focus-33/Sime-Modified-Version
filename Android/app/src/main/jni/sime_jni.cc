@@ -63,6 +63,29 @@ Java_com_shiyu_sime_SimeEngine_nativeContextSize(
     return (g_sime && g_sime->Ready()) ? g_sime->ContextSize() : 2;
 }
 
+// Character count of each token id (0 for an unknown id), used to find the word
+// boundaries of a decoded sentence from its token ids.
+JNIEXPORT jintArray JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeTokenCharCounts(
+    JNIEnv* env, jclass /*clazz*/, jintArray ids) {
+    if (!ids) return nullptr;
+    const jsize n = env->GetArrayLength(ids);
+    jintArray out = env->NewIntArray(n);
+    if (!out || n == 0 || !g_sime || !g_sime->Ready()) return out;
+    std::vector<jint> in(static_cast<std::size_t>(n));
+    env->GetIntArrayRegion(ids, 0, n, in.data());
+    std::vector<jint> counts(static_cast<std::size_t>(n), 0);
+    for (jsize i = 0; i < n; ++i) {
+        const jint id = in[static_cast<std::size_t>(i)];
+        if (id >= 0) {
+            counts[static_cast<std::size_t>(i)] = static_cast<jint>(
+                g_sime->TokenCharCount(static_cast<sime::TokenID>(id)));
+        }
+    }
+    env->SetIntArrayRegion(out, 0, n, counts.data());
+    return out;
+}
+
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResetCaches(
     JNIEnv* /*env*/, jclass /*clazz*/) {

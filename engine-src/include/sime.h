@@ -50,6 +50,11 @@ public:
     // allocator. Everything is rebuilt lazily on the next decode.
     void ReleaseMemory() const;
 
+    // Number of characters (code points, word-start marker excluded) of a
+    // dictionary token; 0 for an unknown id. Used by the app to find the
+    // word boundaries of a decoded sentence from its token ids.
+    std::size_t TokenCharCount(TokenID id) const;
+
     void SetUserSentenceEnabled(bool enabled);
     bool UserSentenceEnabled() const { return user_sentence_enabled_; }
     UserSentence& MutableUserSentence() { return user_sentence_; }

@@ -57,6 +57,12 @@ public interface Decoder {
     /** Persist any pending user-history learns to disk. Default no-op. */
     default void flushUserSentence() {}
 
+    /**
+     * Character count of each dictionary token id, so the word boundaries of a decoded
+     * sentence can be found from its {@code tokenIds}. Null when unknown.
+     */
+    default int[] tokenCharCounts(int[] tokenIds) { return null; }
+
     /** Release transient native decode results at an input-session boundary. */
     default void clearTransientResults() {}
 

@@ -571,20 +571,39 @@ public class InputKernel {
     }
 
     /**
-     * [PD-V30] The leading parts of the engine's best whole-input sentence: all but the last
-     * character, and all but the last two (each at least two characters long).
+     * [PD-V32] The leading parts of the engine's best whole-input sentence that end on one
+     * of its own word boundaries, longest first (each at least two characters). For
+     * 山外青山楼外楼 = 山外 | 青山 | 楼外楼 that is 山外青山 and 山外 - never 山外青山楼外 or
+     * 山外青山楼, which cut the word 楼外楼 in half. (The old [PD-V30] version simply
+     * dropped the last one and two characters.) Word lengths come from the sentence's token
+     * ids; without them no parts are offered rather than arbitrary cuts.
      */
     private List<DecodeResult> sentenceLeadingParts(DecodeResult top, int consumedInput,
             java.util.Set<String> seenKeys) {
         List<DecodeResult> parts = new ArrayList<>();
         if (top == null || top.text == null || top.units == null) return parts;
+        int[] ids = top.tokenIds;
+        if (ids == null || ids.length < 2) return parts;
         String[] units = top.units.split("'");
         int[] cps = top.text.codePoints().toArray();
         int n = units.length;
         if (n < 4 || cps.length != n) return parts;
-        for (int drop = 1; drop <= 2; drop++) {
-            int m = n - drop;
-            if (m < 2) break;
+        int[] counts = decoder.tokenCharCounts(ids);
+        if (counts == null || counts.length != ids.length) return parts;
+        int total = 0;
+        for (int c : counts) total += c;
+        if (total != cps.length) return parts;  // token text does not match the sentence
+
+        // Prefix lengths (in characters) at the sentence's own word boundaries.
+        int[] boundaries = new int[ids.length - 1];
+        int running = 0;
+        for (int k = 0; k < boundaries.length; k++) {
+            running += counts[k];
+            boundaries[k] = running;
+        }
+        for (int k = boundaries.length - 1; k >= 0; k--) {   // longest first
+            int m = boundaries[k];
+            if (m < 2 || m >= n) continue;
             StringBuilder text = new StringBuilder();
             StringBuilder unitText = new StringBuilder();
             int letters = 0;

@@ -55,6 +55,11 @@ public final class SimeEngineDecoder implements Decoder {
     }
 
     @Override
+    public int[] tokenCharCounts(int[] tokenIds) {
+        return engine.tokenCharCounts(tokenIds);
+    }
+
+    @Override
     public void clearTransientResults() {
         engine.clearNativeResults();
     }

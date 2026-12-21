@@ -203,6 +203,7 @@ public final class TunedDecoder implements Decoder {
     }
 
     @Override public int contextSize() { return base.contextSize(); }
+    @Override public int[] tokenCharCounts(int[] tokenIds) { return base.tokenCharCounts(tokenIds); }
 
     @Override
     public void learnUserSentence(int[] context, int[] tokens) {

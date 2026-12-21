@@ -246,6 +246,16 @@ void Sime::ResetCaches() const {
     dict_.ResetSepCaches();
 }
 
+std::size_t Sime::TokenCharCount(TokenID id) const {
+    const char32_t* text = dict_.TokenAt(id);
+    if (text == nullptr) return 0;
+    std::size_t count = 0;
+    for (; *text != 0; ++text) {
+        if (*text != 0x2581) ++count;   // skip the word-start marker
+    }
+    return count;
+}
+
 void Sime::ReleaseMemory() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     dict_.ResetSepCaches();

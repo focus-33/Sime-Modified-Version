@@ -486,3 +486,14 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
 由 2 个及以上词组成、却不满足这一条的候选直接丢弃；单个词的候选（同音异形词、单字）不受影响，排在前缀之后，
 仍按“长度从长到短”。整句只有 1 个词（一个很长的词）时不做这条处理。
 限制：依赖引擎返回的候选带有词 id；没有词 id 的候选不会被丢弃。
+
+### [PD-V32] 补充：切断词的候选真正来自哪里
+
+用真实词典（Ismantic/Sime 的 sime.dict / sime.cnt，哈希与 expected-model.sha256 一致）在本机编译引擎并解码
+`shanwaiqingshanlouwailou`：引擎只返回整句（山外｜青山｜楼外楼，3 个词）、“山外”和单字，
+**不会**产生“山外青山楼外”“山外青山楼”。这两个候选来自 Java 层 `InputKernel.sentenceLeadingParts`
+（[PD-V30]）：它不看词边界，只是机械地去掉最佳整句的最后 1 个、最后 2 个字。
+现已改为按整句的词边界取前缀（山外青山、山外）：
+- 引擎新增 `Sime::TokenCharCount`，JNI 新增 `nativeTokenCharCounts`，经 `Decoder.tokenCharCounts` 提供每个词的字数；
+- 取不到词字数、或字数合计与整句不符时，不提供这类前缀（不再退回随意截断）。
+未改动：用户自己学到的词条（`LearnedSentenceStore.findPrefixes`）仍会按原规则作为开头候选出现。
