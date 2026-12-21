@@ -48,8 +48,6 @@ public:
         for (int t = 0; t < DatCount; ++t) dats_[t].ResetSepCache();
     }
 
-    // Drop resident pages of the mmap'd dictionary (re-faulted on demand).
-    void ReleasePages() const;
 
     const char32_t* TokenAt(uint32_t id) const;
     uint32_t TokenCount() const { return token_count_; }
