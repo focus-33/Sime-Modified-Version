@@ -226,7 +226,6 @@ public class SimeEngine {
             if (!ready || starting) return false;
             ready = false;
             nativeUnloadResources();
-            pendingUserSentenceSaves = 0;
             return true;
         }
     }
