@@ -13,6 +13,9 @@
 #include <dlfcn.h>
 #include <cstdint>
 #include <memory>
+#ifdef __ANDROID__
+#include <malloc.h>
+#endif
 #include <string>
 #include <vector>
 
@@ -48,6 +51,15 @@ Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
         g_sime.reset();
         return JNI_FALSE;
     }
+
+    // Initialization touches the mapped dictionary and language-model files.
+    // Drop those clean file-backed pages while the engine is idle; they are
+    // faulted back in on demand during decoding. Also return any free native
+    // allocator pages left behind by initialization.
+    g_sime->ReleaseMemory();
+#ifdef __ANDROID__
+    malloc_trim(0);
+#endif
     return JNI_TRUE;
 }
 
