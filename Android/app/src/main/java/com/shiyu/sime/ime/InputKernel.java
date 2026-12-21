@@ -750,20 +750,6 @@ public class InputKernel {
     }
 
     /** Reset every transient input mode after the IME window returns to foreground. */
-    /**
-     * Idle-time memory trim: drop decode caches and the last native result
-     * batch. They are rebuilt on demand and only cost a re-decode.
-     */
-    public void trimMemory() {
-        if (detached) return;
-        engineRunner.post(() -> {
-            clearDecodeCache();
-            nativeSyllableWordCache.clear();
-            nativeT9GroupCache.clear();
-            decoder.clearTransientResults();
-        });
-    }
-
     /** Drain queued input work, persist learning, then destroy the native engine. */
     public void unloadEngine(java.util.function.BooleanSupplier stillIdle) {
         if (detached) return;
