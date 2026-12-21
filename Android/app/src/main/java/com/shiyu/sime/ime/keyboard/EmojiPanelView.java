@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Full emoji picker (one list, no category tabs) and compact frequently-used emoji picker. */
+/** Full categorized emoji picker and compact frequently-used emoji picker. */
 public final class EmojiPanelView extends KeyboardView {
 
     public interface Listener {
