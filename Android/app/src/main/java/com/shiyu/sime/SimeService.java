@@ -45,8 +45,6 @@ public class SimeService extends InputMethodService
     private TraditionalConverter tradConverter;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
     private boolean inputWindowWasHidden;
-    /** True while the IME window is currently visible. */
-    private boolean inputWindowVisible;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
 
@@ -80,12 +78,7 @@ public class SimeService extends InputMethodService
         kernel.setContextualSelectionMemory(contextualMemory);
         kernel.setRepeatedCandidateMemory(new com.shiyu.sime.ime.engine.RepeatedCandidateMemory(
                 new File(rankDir, "repeated_candidate_memory.txt")));
-        engine.setOnReadyListener(() -> {
-            kernel.onEngineReady();
-            // Reproduce the idle cleanup that normally follows the first
-            // show/hide cycle, even when the IME process starts in background.
-            scheduleIdleReleaseIfHidden();
-        });
+        engine.setOnReadyListener(kernel::onEngineReady);
         clipboardWatcher = new ClipboardWatcher(this);
         clipboardWatcher.start();
         // [MEM] The simplified->traditional table is only loaded while
@@ -112,18 +105,11 @@ public class SimeService extends InputMethodService
         if (kernel != null) kernel.trimMemory();
     };
 
-    private void scheduleIdleReleaseIfHidden() {
-        idleHandler.removeCallbacks(idleRelease);
-        if (!inputWindowVisible) {
-            idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
-        }
-    }
-
     @Override
     public void onWindowHidden() {
         super.onWindowHidden();
-        inputWindowVisible = false;
-        scheduleIdleReleaseIfHidden();
+        idleHandler.removeCallbacks(idleRelease);
+        idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
         inputWindowWasHidden = true;
         com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive();
     }
@@ -131,7 +117,6 @@ public class SimeService extends InputMethodService
     @Override
     public void onWindowShown() {
         super.onWindowShown();
-        inputWindowVisible = true;
         idleHandler.removeCallbacks(idleRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
