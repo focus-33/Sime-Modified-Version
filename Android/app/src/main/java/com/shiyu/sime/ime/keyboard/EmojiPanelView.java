@@ -8,6 +8,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -40,6 +41,7 @@ public final class EmojiPanelView extends KeyboardView {
     private final List<String> groupNames = new ArrayList<>();
     private LinearLayout tabs;
     private final Map<String, TextView> tabViews = new LinkedHashMap<>();
+    private final Map<String, Drawable[]> tabBackgrounds = new LinkedHashMap<>();
     private LinearLayout grid;
     private ScrollView emojiScroll;
     private EmojiGridView emojiGridView;
@@ -179,6 +181,8 @@ public final class EmojiPanelView extends KeyboardView {
             tab.setGravity(Gravity.CENTER);
             tab.setSingleLine(true);
             tab.setPadding(dp(9), 0, dp(9), 0);
+            tabBackgrounds.put(group, new Drawable[]{
+                    transparentSelector(), roundedRect(theme.keyBackground, dp(12))});
             InputFeedbacks.wireClick(tab, () -> {
                 if (group.equals(selectedGroup)) return;
                 selectedGroup = group;
@@ -198,14 +202,12 @@ public final class EmojiPanelView extends KeyboardView {
             boolean selected = entry.getKey().equals(selectedGroup);
             TextView tab = entry.getValue();
             tab.setTextColor(selected ? theme.keyText : theme.hintLabelColor);
-            tab.setBackground(selected
-                    ? roundedRect(theme.keyBackground, dp(12))
-                    : transparentSelector());
+            Drawable[] backgrounds = tabBackgrounds.get(entry.getKey());
+            tab.setBackground(backgrounds[selected ? 1 : 0]);
         }
     }
 
     private void renderGrid() {
-        grid.removeAllViews();
         if (emojiScroll != null) emojiScroll.scrollTo(0, 0);
         List<String> emojis;
         if ("常用".equals(selectedGroup)) {
@@ -219,6 +221,7 @@ public final class EmojiPanelView extends KeyboardView {
             empty.setTextColor(theme.hintLabelColor);
             empty.setTextSize(Typography.CAPTION);
             empty.setGravity(Gravity.CENTER);
+            grid.removeAllViews();
             grid.addView(empty, new LayoutParams(
                     LayoutParams.MATCH_PARENT, dp(72)));
             return;
@@ -231,11 +234,16 @@ public final class EmojiPanelView extends KeyboardView {
                 EmojiStore.recordUse(getContext(), emoji);
                 if (listener != null) listener.onPick(emoji);
             });
+            grid.addView(emojiGridView,
+                    new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         } else {
             emojiGridView.setItems(emojis);
+            if (emojiGridView.getParent() != grid) {
+                grid.removeAllViews();
+                grid.addView(emojiGridView,
+                        new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            }
         }
-        grid.addView(emojiGridView,
-                new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
     private StateListDrawable transparentSelector() {
