@@ -1,0 +1,561 @@
+package com.shiyu.sime.ime.keyboard;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.shiyu.sime.ime.InputKernel;
+import com.shiyu.sime.ime.keyboard.framework.KeyView;
+import com.shiyu.sime.ime.keyboard.framework.KeyboardContainer;
+import com.shiyu.sime.ime.keyboard.layouts.T9Layout;
+
+import java.util.List;
+
+/**
+ * T9 (九宫格) keyboard. Three vertical blocks side by side:
+ *
+ * <ul>
+ *   <li><b>Left block</b> — dynamic strip on top (pinyin alts /
+ *       fallback letters / idle punctuation) plus a 符号 cell at the
+ *       bottom.
+ *   <li><b>Center block</b> — 3×3 digit grid on top, plus a bottom row
+ *       (123 | 空格 | 中\n英) sharing the digit grid's width.
+ *   <li><b>Right block</b> — ⌫ / 重输 / 换行 with row weights 1, 1, 2
+ *       so 换行 is a tall key that extends from row 3 down through the
+ *       bottom-row area.
+ * </ul>
+ *
+ * <p>Two keys are dual-state ({@code @# ↔ 分词}, {@code 换行 ↔ 确定});
+ * the controller overrides their per-key click listener and label
+ * depending on whether the kernel currently has input.
+ */
+public class T9KeyboardView extends KeyboardView {
+
+    public interface OnEmojiRequestListener {
+        /** @param commonOnly true opens the compact frequently-used emoji panel. */
+        void onOpenEmoji(boolean commonOnly);
+    }
+
+    private OnEmojiRequestListener emojiRequestListener;
+
+    public void setOnEmojiRequestListener(OnEmojiRequestListener listener) {
+        this.emojiRequestListener = listener;
+    }
+
+    private static final String[] T9_LETTERS = {
+            "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
+    };
+
+    /**
+     * The pinyin letters mapped to a single T9 digit key. Empty string
+     * for non-T9 chars (digits 0/1, separators, anything else). Single
+     * source of truth for the T9 keymap.
+     */
+    public static String lettersForDigit(char digit) {
+        int idx = digit - '0';
+        if (idx < 0 || idx >= T9_LETTERS.length) return "";
+        return T9_LETTERS[idx];
+    }
+
+    private static final String[] IDLE_PUNC = {
+            "？", "！", "：", "、", "…", "～"
+    };
+
+    /** Max items in the left strip (pinyin alts + fallback letters). */
+    private static final int MAX_LEFT_ITEMS = 12;
+    private static final int LEFT_ITEM_HEIGHT_DP = 42;
+
+    private LinearLayout leftStrip;
+    private ScrollView leftScroll;
+    private final TextView[] leftItemViews = new TextView[MAX_LEFT_ITEMS];
+    private final Runnable[] leftItemActions = new Runnable[MAX_LEFT_ITEMS];
+    private KeyboardContainer mainGrid;
+    private KeyboardContainer rightCol;
+
+    private boolean active = false;
+    private List<InputKernel.PinyinAlt> pinyinAlts = java.util.Collections.emptyList();
+    private String firstDigitLetters = "";
+    private boolean shiftLocked;
+    private KeyView activeLetterKey;
+    private String activeLetters = "";
+    private int selectedLetterIndex = 1;
+    private float letterTouchStartX;
+    private float letterTouchStartY;
+    private float letterKeyLeft;
+    private float letterKeyRight;
+    private char activeLetterDigit;
+    private PopupWindow letterPopup;
+    private LetterPopupView letterPopupView;
+
+    public interface OnLeftStripListener {
+        void onPinyinAltPick(int index);
+        void onFallbackLetter(char letter);
+    }
+
+    private OnLeftStripListener leftListener;
+
+    public T9KeyboardView(Context context) {
+        super(context);
+        // Override the base class's VERTICAL orientation — this view's
+        // top-level layout is three columns side by side.
+        setOrientation(HORIZONTAL);
+        build();
+    }
+
+    public void setOnLeftStripListener(OnLeftStripListener l) {
+        this.leftListener = l;
+    }
+
+    public void setActive(boolean active,
+                           List<InputKernel.PinyinAlt> alts,
+                           String firstDigitLetters) {
+        this.active = active;
+        this.pinyinAlts = alts != null ? alts
+                : java.util.Collections.<InputKernel.PinyinAlt>emptyList();
+        this.firstDigitLetters = firstDigitLetters != null ? firstDigitLetters : "";
+        refreshDualStateKeys();
+        populateLeftStrip();
+    }
+
+    private void build() {
+        // ===== Left block: dynamic strip on top (3f) + 符号 (1f) =====
+        // Width weights symmetric around the center digit grid:
+        //   left 0.9 : center 3.2 : right 0.9  (was 1:3:1).
+        // Wider center, equally narrowed sides.
+        LinearLayout leftBlock = new LinearLayout(getContext());
+        leftBlock.setOrientation(VERTICAL);
+        addView(leftBlock, new LayoutParams(0, LayoutParams.MATCH_PARENT, 0.9f));
+
+        leftScroll = new ScrollView(getContext());
+        leftScroll.setVerticalScrollBarEnabled(false);
+        leftScroll.setFillViewport(true);
+        leftBlock.addView(leftScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f));
+
+        leftStrip = new LinearLayout(getContext());
+        leftStrip.setOrientation(VERTICAL);
+        leftScroll.addView(leftStrip, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT));
+        // Reuse a fixed pool of cells; state updates only change their content.
+        for (int i = 0; i < MAX_LEFT_ITEMS; i++) {
+            leftItemViews[i] = makeLeftItem(i);
+            leftItemViews[i].setVisibility(View.GONE);
+            leftStrip.addView(leftItemViews[i]);
+        }
+
+        KeyboardContainer fuhao = new KeyboardContainer(getContext(), theme);
+        fuhao.setOnKeyEmitListener(this::emit);
+        fuhao.setLayout(T9Layout.buildFuhaoCell());
+        KeyView fuhaoKey = fuhao.findKeyById(T9Layout.ID_FUHAO);
+        if (fuhaoKey != null) {
+            fuhaoKey.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS);
+            fuhaoKey.setListener((def, action) -> {
+                if (action == KeyView.KeyAction.LONG_PRESS) {
+                    if (emojiRequestListener != null) emojiRequestListener.onOpenEmoji(false);
+                } else if (action == KeyView.KeyAction.CLICK && def.clickAction != null) {
+                    emit(def.clickAction);
+                }
+            });
+        }
+        leftBlock.addView(fuhao, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // ===== Center block: 3×3 digit grid (3f) + center bottom row (1f) =====
+        LinearLayout centerBlock = new LinearLayout(getContext());
+        centerBlock.setOrientation(VERTICAL);
+        addView(centerBlock, new LayoutParams(0, LayoutParams.MATCH_PARENT, 3.2f));
+
+        mainGrid = new KeyboardContainer(getContext(), theme);
+        mainGrid.setOnKeyEmitListener(this::emit);
+        mainGrid.setLayout(T9Layout.buildMainGrid());
+        centerBlock.addView(mainGrid, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f));
+
+        KeyboardContainer centerBottom = new KeyboardContainer(getContext(), theme);
+        centerBottom.setOnKeyEmitListener(this::emit);
+        centerBottom.setLayout(T9Layout.buildCenterBottomRow());
+        // [PD-V17] The ， key's long press (。) uses the same shared hold time as the digit keys.
+        KeyView commaKey = centerBottom.findKeyById(T9Layout.ID_COMMA);
+        if (commaKey != null) commaKey.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS);
+        centerBlock.addView(centerBottom, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // ===== Right block: ⌫ / 重输 / 换行(2 rows tall) =====
+        rightCol = new KeyboardContainer(getContext(), theme);
+        rightCol.setOnKeyEmitListener(this::emit);
+        rightCol.setLayout(T9Layout.buildRightColumn());
+        addView(rightCol, new LayoutParams(0, LayoutParams.MATCH_PARENT, 0.9f));
+
+        installDualStateHandlers();
+        installDirectLetterGestures();
+        refreshDualStateKeys();
+        populateLeftStrip();
+    }
+
+    /**
+     * Override the per-key listener for the {@code @# / 分词} key so it
+     * dispatches a different SimeKey depending on {@link #active}. The
+     * 换行 key uses the static clickAction (always {@link SimeKey#enter()})
+     * — only its label flips between 换行 / 确定.
+     */
+private void installDualStateHandlers() {
+    KeyView topLeft = mainGrid.findKeyById(T9Layout.ID_TOP_LEFT);
+    if (topLeft != null) {
+        topLeft.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS); // [PD-V16]
+        topLeft.setListener((def, action) -> {
+            if (action == KeyView.KeyAction.LONG_PRESS) {
+                if (active) {
+                    // While pinyin is being composed, preserve the original
+                    // long-press behavior: select and commit candidate 1.
+                    emit(SimeKey.wordToCharCandidate('1'));
+                } else if (emojiRequestListener != null) {
+                    // Only when idle, open the frequently-used emoji panel.
+                    emojiRequestListener.onOpenEmoji(true);
+                }
+                return;
+            }
+
+            if (action != KeyView.KeyAction.CLICK) return;
+
+            if (active) {
+                emit(SimeKey.separator());
+            } else {
+                // Short press keeps the original 1-key punctuation picker.
+                emit(SimeKey.numPunctuation());
+            }
+        });
+    }
+}
+
+    private void installDirectLetterGestures() {
+        for (char digit = '2'; digit <= '9'; digit++) {
+            final char keyDigit = digit;
+            KeyView key = mainGrid.findKeyById("t9.digit." + keyDigit);
+            if (key == null) continue;
+            key.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS); // [PD-V16]
+            key.setListener((def, action) -> {
+                if (action == KeyView.KeyAction.LONG_PRESS) {
+                    if (active) {
+                        // During pinyin composition, the same press gesture
+                        // selects candidate 2-9; it must not open letter mode.
+                        emit(SimeKey.wordToCharCandidate(keyDigit));
+                        return;
+                    }
+                    activeLetterKey = key;
+                    activeLetterDigit = keyDigit;
+                    activeLetters = lettersForDigit(keyDigit);
+                    selectedLetterIndex = Math.min(1, Math.max(0, activeLetters.length() - 1));
+                    int[] keyLocation = new int[2];
+                    key.getLocationOnScreen(keyLocation);
+                    letterKeyLeft = keyLocation[0];
+                    letterKeyRight = keyLocation[0] + key.getWidth();
+                    showLetterPopup(key);
+                    updateLetterPreview();
+                } else if (action == KeyView.KeyAction.CLICK) {
+                    emit(def.clickAction);
+                }
+            });
+            key.setTouchSequenceListener(new KeyView.TouchSequenceListener() {
+                @Override public void onStart(float screenX, float screenY) {
+                    letterTouchStartX = screenX;
+                    letterTouchStartY = screenY;
+                }
+
+                @Override public void onMove(float screenX, float screenY) {
+                    if (activeLetterKey != key || activeLetters.isEmpty()) return;
+                    selectedLetterIndex = selectLetterAt(screenX, screenY);
+                    updateLetterPreview();
+                }
+
+                @Override public void onEnd(float screenX, float screenY, boolean cancelled) {
+                    if (activeLetterKey != key) return;
+                    if (!cancelled && !activeLetters.isEmpty()) {
+                        selectedLetterIndex = selectLetterAt(screenX, screenY);
+                        updateLetterPreview();
+                    }
+                    dismissLetterPopup();
+                    if (!cancelled && !activeLetters.isEmpty()) {
+                        char letter = activeLetters.charAt(selectedLetterIndex);
+                        emit(SimeKey.directLetter(Character.toUpperCase(letter)));
+                    }
+                    activeLetterKey = null;
+                    activeLetters = "";
+                }
+            });
+        }
+    }
+
+    /**
+     * Maps movement within the held key to the popup layout. For 7/9,
+     * the fourth letter occupies a small cell directly above the default
+     * Q/X cell; a short upward stroke selects it. Horizontal movement still
+     * selects P/Q/R or W/X/Y without reaching neighbouring keys.
+     */
+    private int selectLetterAt(float screenX, float screenY) {
+        if (activeLetters.length() == 4
+                && (activeLetterDigit == '7' || activeLetterDigit == '9')) {
+            float upwardThreshold = letterTouchStartY - dp(22);
+            if (screenY < upwardThreshold) {
+                return 3; // S above Q; Z above X.
+            }
+            // Returning below the popup's upper cell restores the lower row.
+            return selectLowerRowLetter(screenX);
+        }
+        return selectLowerRowLetter(screenX);
+    }
+
+    private int selectLowerRowLetter(float screenX) {
+        int count = activeLetters.length();
+        if (count <= 1) return 0;
+        float left = letterKeyLeft + dp(2);
+        float right = letterKeyRight - dp(2);
+        float anchor = Math.max(left, Math.min(right, letterTouchStartX));
+        float x = Math.max(left, Math.min(right, screenX));
+        int lowerCount = (activeLetterDigit == '7' || activeLetterDigit == '9')
+                ? 3 : count;
+        int defaultIndex = Math.min(1, lowerCount - 1);
+        if (x < anchor) {
+            float distance = Math.max(1f, anchor - left);
+            float fraction = (anchor - x) / distance;
+            return Math.max(0, Math.min(defaultIndex,
+                    Math.round(defaultIndex * (1f - fraction))));
+        }
+        float distance = Math.max(1f, right - anchor);
+        float fraction = (x - anchor) / distance;
+        return Math.max(defaultIndex, Math.min(lowerCount - 1,
+                defaultIndex + Math.round((lowerCount - 1 - defaultIndex) * fraction)));
+    }
+
+    private void showLetterPopup(KeyView key) {
+        dismissLetterPopup();
+        letterPopupView = new LetterPopupView(getContext());
+        boolean stackedFourth = activeLetterDigit == '7' || activeLetterDigit == '9';
+        int popupWidth = Math.max(key.getWidth(),
+                (int) (dp(42) * (stackedFourth ? 3 : activeLetters.length()) + dp(16)));
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        popupWidth = Math.min(popupWidth, Math.max(1, screenWidth - (int) dp(16)));
+        int popupHeight = (int) dp(stackedFourth ? 68 : 48);
+        letterPopup = new PopupWindow(letterPopupView, popupWidth, popupHeight, false);
+        letterPopup.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
+        letterPopup.setTouchable(false);
+        letterPopup.setFocusable(false);
+        letterPopup.setOutsideTouchable(false);
+        letterPopup.setClippingEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 21) letterPopup.setElevation(dp(8));
+
+        int[] location = new int[2];
+        key.getLocationInWindow(location);
+        int x = location[0] + key.getWidth() / 2 - popupWidth / 2;
+        int y = location[1] - popupHeight - (int) dp(6);
+        x = Math.max(0, Math.min(screenWidth - popupWidth, x));
+        try {
+            letterPopup.showAtLocation(this, Gravity.TOP | Gravity.LEFT, x, y);
+        } catch (RuntimeException ignored) {
+            // A transient IME window-token failure must not break key input.
+            letterPopup = null;
+            letterPopupView = null;
+        }
+    }
+
+    private void updateLetterPreview() {
+        if (letterPopupView != null) {
+            letterPopupView.setLetters(activeLetters, selectedLetterIndex, true);
+        }
+    }
+
+    private void dismissLetterPopup() {
+        if (letterPopup != null) {
+            try {
+                if (letterPopup.isShowing()) letterPopup.dismiss();
+            } catch (RuntimeException ignored) { }
+        }
+        letterPopup = null;
+        letterPopupView = null;
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        dismissLetterPopup();
+        activeLetterKey = null;
+        activeLetters = "";
+        super.onDetachedFromWindow();
+    }
+
+    /** Small non-touchable floating selector displayed above the held key. */
+    private final class LetterPopupView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private String letters = "";
+        private int selected = 1;
+        private boolean uppercase;
+        private final float radius = dp(10);
+
+        LetterPopupView(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        void setLetters(String value, int index, boolean upper) {
+            letters = value != null ? value : "";
+            selected = index;
+            uppercase = upper;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float inset = dp(2);
+            rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+            paint.setColor(theme.functionKeyBackground);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShadowLayer(dp(5), 0f, dp(2), 0x66000000);
+            canvas.drawRoundRect(rect, radius, radius, paint);
+            paint.clearShadowLayer();
+
+            if (letters.isEmpty()) return;
+            boolean stackedFourth = (letters.equals("pqrs") || letters.equals("wxyz"));
+            if (stackedFourth) {
+                float cellWidth = rect.width() / 3f;
+                float rowHeight = rect.height() / 2f;
+                // P/Q/R or W/X/Y occupy the lower row; S/Z sits above Q/X.
+                for (int i = 0; i < 3; i++) {
+                    drawLetterCell(canvas, i, rect.left + i * cellWidth,
+                            rect.top + rowHeight, cellWidth, rowHeight);
+                }
+                drawLetterCell(canvas, 3, rect.left + cellWidth,
+                        rect.top, cellWidth, rowHeight);
+            } else {
+                float cellWidth = rect.width() / letters.length();
+                for (int i = 0; i < letters.length(); i++) {
+                    drawLetterCell(canvas, i, rect.left + i * cellWidth,
+                            rect.top, cellWidth, rect.height());
+                }
+            }
+        }
+
+        private void drawLetterCell(Canvas canvas, int index, float left,
+                                    float top, float width, float height) {
+            if (index == selected) {
+                RectF selectedRect = new RectF(left + dp(2), top + dp(2),
+                        left + width - dp(2), top + height - dp(2));
+                paint.setColor(theme.accentColor);
+                canvas.drawRoundRect(selectedRect, dp(7), dp(7), paint);
+            }
+            char c = letters.charAt(index);
+            if (uppercase) c = Character.toUpperCase(c);
+            paint.setColor(index == selected ? android.graphics.Color.WHITE : theme.keyText);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(dp(23));
+            paint.setTypeface(index == selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float baseline = top + height / 2f - (fm.ascent + fm.descent) / 2f;
+            canvas.drawText(String.valueOf(c), left + width / 2f, baseline, paint);
+        }
+    }
+
+    private void refreshDualStateKeys() {
+        if (mainGrid == null) return;
+        KeyView topLeft = mainGrid.findKeyById(T9Layout.ID_TOP_LEFT);
+        if (topLeft != null) {
+            topLeft.setLabel(shiftLocked ? "大写" : (active ? "分词" : "@#"));
+            topLeft.setHighlighted(shiftLocked);
+        }
+        KeyView enter = rightCol.findKeyById(T9Layout.ID_ENTER);
+        if (enter != null) enter.setLabel(active ? "确定" : "换行");
+    }
+
+    /** Scroll the left strip (pinyin letters / symbols) back to its top. */
+    private void resetLeftScroll() {
+        if (leftScroll == null) return;
+        leftScroll.scrollTo(0, 0);
+        leftScroll.post(() -> leftScroll.scrollTo(0, 0));
+    }
+
+    private void populateLeftStrip() {
+        populateLeftStripItems();
+        // Whatever the strip now shows starts from its first item, instead
+        // of staying at the spot the user had scrolled down to.
+        resetLeftScroll();
+    }
+
+    private void populateLeftStripItems() {
+        for (int i = 0; i < MAX_LEFT_ITEMS; i++) {
+            leftItemActions[i] = null;
+            if (leftItemViews[i].getVisibility() != View.GONE) {
+                leftItemViews[i].setVisibility(View.GONE);
+            }
+        }
+
+        int added = 0;
+        if (!active) {
+            for (int i = 0; i < IDLE_PUNC.length; i++) {
+                final String p = IDLE_PUNC[i];
+                setLeftItem(added++, p, () -> emit(SimeKey.punctuation(p)));
+            }
+            return;
+        }
+
+        // Active: single-syllable pinyin alts first, then fallback letters
+        // for the first digit. Track shown labels so the fallback loop
+        // doesn't duplicate single-character pinyin alternatives.
+        java.util.HashSet<String> shown = new java.util.HashSet<>();
+        for (int i = 0; i < pinyinAlts.size() && added < MAX_LEFT_ITEMS; i++) {
+            final int idx = i;
+            String label = pinyinAlts.get(i).letters;
+            setLeftItem(added++, label, () -> {
+                if (leftListener != null) leftListener.onPinyinAltPick(idx);
+            });
+            shown.add(label);
+        }
+        for (int i = 0; i < firstDigitLetters.length() && added < MAX_LEFT_ITEMS; i++) {
+            final char ch = firstDigitLetters.charAt(i);
+            String label = String.valueOf(ch);
+            if (shown.contains(label)) continue;
+            setLeftItem(added++, label, () -> {
+                if (leftListener != null) leftListener.onFallbackLetter(ch);
+            });
+            shown.add(label);
+        }
+        if (added == 0) {
+            // No alts and no letters — fall back to punctuation so the
+            // user isn't left with an empty strip.
+            for (int i = 0; i < IDLE_PUNC.length; i++) {
+                final String p = IDLE_PUNC[i];
+                setLeftItem(added++, p, () -> emit(SimeKey.punctuation(p)));
+            }
+        }
+    }
+
+    private void setLeftItem(int index, String label, Runnable action) {
+        TextView item = leftItemViews[index];
+        if (!label.contentEquals(item.getText())) item.setText(label);
+        leftItemActions[index] = action;
+        if (item.getVisibility() != View.VISIBLE) item.setVisibility(View.VISIBLE);
+    }
+
+    private TextView makeLeftItem(final int index) {
+        // The listener is installed once; its action is replaced with each
+        // snapshot so a recycled cell can never dispatch a stale candidate.
+        return StripHelper.makeStripCell(
+                getContext(), theme, "", () -> {
+                    Runnable action = leftItemActions[index];
+                    if (action != null) {
+                        action.run();
+                        resetLeftScroll();
+                    }
+                }, LEFT_ITEM_HEIGHT_DP);
+    }
+}
