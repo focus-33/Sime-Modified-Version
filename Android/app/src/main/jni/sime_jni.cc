@@ -13,9 +13,6 @@
 #include <dlfcn.h>
 #include <cstdint>
 #include <memory>
-#ifdef __ANDROID__
-#include <malloc.h>
-#endif
 #include <string>
 #include <vector>
 
@@ -23,6 +20,20 @@ namespace {
 
 std::unique_ptr<sime::Sime> g_sime;
 std::vector<sime::DecodeResult> g_results;
+
+void PurgeNativeAllocator() {
+#ifdef __ANDROID__
+    // mallopt(M_PURGE) is available from Android 9 (API 28).
+    // Resolve it dynamically because this app supports API 24+.
+    using MalloptFn = int (*)(int, int);
+    static const MalloptFn mallopt_fn =
+        reinterpret_cast<MalloptFn>(dlsym(RTLD_DEFAULT, "mallopt"));
+    if (mallopt_fn) {
+        constexpr int kMPurge = -101;  // Bionic M_PURGE
+        mallopt_fn(kMPurge, 0);
+    }
+#endif
+}
 
 std::string jstringToString(JNIEnv* env, jstring js) {
     if (!js) return {};
@@ -57,9 +68,7 @@ Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
     // faulted back in on demand during decoding. Also return any free native
     // allocator pages left behind by initialization.
     g_sime->ReleaseMemory();
-#ifdef __ANDROID__
-    malloc_trim(0);
-#endif
+    PurgeNativeAllocator();
     return JNI_TRUE;
 }
 
@@ -109,16 +118,7 @@ Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
     JNIEnv* /*env*/, jclass /*clazz*/) {
     std::vector<sime::DecodeResult>().swap(g_results);
     if (g_sime && g_sime->Ready()) g_sime->ReleaseMemory();
-    // Ask the C allocator to return freed pages to the OS. mallopt(M_PURGE)
-    // exists from Android 9 (API 28); look it up dynamically because the
-    // app's minSdk is 24.
-    using MalloptFn = int (*)(int, int);
-    static const MalloptFn mallopt_fn =
-        reinterpret_cast<MalloptFn>(dlsym(RTLD_DEFAULT, "mallopt"));
-    if (mallopt_fn) {
-        constexpr int kMPurge = -101;  // M_PURGE
-        mallopt_fn(kMPurge, 0);
-    }
+    PurgeNativeAllocator();
 }
 
 JNIEXPORT void JNICALL
