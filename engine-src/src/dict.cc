@@ -128,10 +128,6 @@ bool Dict::Load(const std::filesystem::path& path) {
     return true;
 }
 
-void Dict::ReleasePages() const {
-    if (mmap_addr_) madvise(mmap_addr_, mmap_len_, MADV_DONTNEED);
-}
-
 Dict::Entry Dict::GetEntry(DatType type, uint32_t index) const {
     if (index >= side_offsets_[type].size()) return {nullptr, 0};
     scratch_.clear();
