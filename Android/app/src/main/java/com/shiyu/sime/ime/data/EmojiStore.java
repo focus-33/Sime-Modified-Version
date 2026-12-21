@@ -34,10 +34,8 @@ public final class EmojiStore {
 
     /** Filter and cache only the category the user actually opens. */
     public static List<String> getGroup(Context context, String groupName) {
-        List<String> cached = cachedRenderableGroups.get(groupName);
-        if (cached != null) return cached;
         synchronized (cachedRenderableGroups) {
-            cached = cachedRenderableGroups.get(groupName);
+            List<String> cached = cachedRenderableGroups.get(groupName);
             if (cached != null) return cached;
             List<String> raw = getRawGroups(context).get(groupName);
             if (raw == null || raw.isEmpty()) {
