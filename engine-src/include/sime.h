@@ -39,16 +39,9 @@ public:
     bool GruReady() const;
     int ContextSize() const { return scorer_.Num() - 1; }
 
-    // Cache trim hooks for the long-running daemon use case (Android
-    // service / Linux fcitx5). Called periodically inside decode entry
-    // points to bound the trie sep_cache content size; ResetCaches()
-    // is for hard release on memory pressure (e.g. Android
-    // onTrimMemory).
+    // Reset the trie separator caches. Decode entry points also perform
+    // periodic soft trimming to keep long-running service memory bounded.
     void ResetCaches() const;
-    // Aggressive trim for an idle keyboard: drop caches, give mmap'd
-    // dictionary / LM / GRU pages back to the kernel and purge the
-    // allocator. Everything is rebuilt lazily on the next decode.
-    void ReleaseMemory() const;
 
     // Number of characters (code points, word-start marker excluded) of a
     // dictionary token; 0 for an unknown id. Used by the app to find the
