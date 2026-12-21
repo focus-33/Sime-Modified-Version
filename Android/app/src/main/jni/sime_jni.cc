@@ -127,6 +127,14 @@ Java_com_shiyu_sime_SimeEngine_nativeClearResults(
     std::vector<sime::DecodeResult>().swap(g_results);
 }
 
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeUnloadResources(
+    JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::vector<sime::DecodeResult>().swap(g_results);
+    g_sime.reset();
+    PurgeNativeAllocator();
+}
+
 // ===== Decode (store results, return count) =====
 
 JNIEXPORT jint JNICALL
