@@ -35,6 +35,7 @@ replay_pid*
 /Android/keystore.properties
 /Android/**/*.jks
 /Android/**/*.keystore
+!/Android/debug.keystore
 /Android/app/src/main/assets/sime.cnt
 /Android/app/src/main/assets/sime.dict
 
