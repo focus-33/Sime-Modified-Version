@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../../../cmake/SimeEngine.cmake)
-set(SIME_ENABLE_NCNN OFF CACHE BOOL "Disable the GRU reranker for memory A/B test" FORCE)
+set(SIME_ENABLE_NCNN ON CACHE BOOL "Enable the GRU reranker backend" FORCE)
 simeapp_add_engine()
 
 # JNI shared library
