@@ -362,22 +362,46 @@ public final class TunedDecoder implements Decoder {
         List<DecodeResult> out = new ArrayList<>(lead);
         out.addAll(rest);
 
-        // [PD-V31] Mainstream order: the whole-sentence candidate(s) stay first and do not
-        // move; the words that follow are ordered by length (longest first, so the words that
-        // start the sentence come before shorter words and single characters), keeping the
-        // engine's score order among words of equal length. Non-Chinese candidates keep
-        // their slots.
-        int leadCount = lead.size();
+        // [PD-V32] After the whole sentence come the prefixes of THAT sentence that end on one
+        // of its own word boundaries, longest first: for 山外青山楼外楼 (山外 | 青山 | 楼外楼)
+        // that is 山外青山, then 山外. Multi-word candidates that cut a word of the sentence
+        // in half (山外青山楼外, 山外青山楼) are dropped: they are arbitrary stitched
+        // prefixes that nobody wants and that mainstream input methods do not show.
+        // Whether a candidate ends on a word boundary is decided by its word (token) ids:
+        // its ids must be the first k ids of the sentence's ids.
+        final int[] ref = !lead.isEmpty() ? lead.get(0).tokenIds : top.tokenIds;
+        final boolean haveRef = ref != null && ref.length >= 2;
+        final int leadCount = lead.size();
+        List<DecodeResult> kept = new ArrayList<>(out.size());
+        for (int i = 0; i < leadCount; i++) kept.add(out.get(i));
         List<Integer> slots = new ArrayList<>();
-        List<DecodeResult> words = new ArrayList<>();
+        List<DecodeResult> aligned = new ArrayList<>();
+        List<DecodeResult> others = new ArrayList<>();
         for (int i = leadCount; i < out.size(); i++) {
             DecodeResult r = out.get(i);
-            if (isChinese(r)) { slots.add(i); words.add(r); }
+            if (!isChinese(r)) { kept.add(r); continue; }          // keeps its slot
+            boolean prefixOfSentence = haveRef && r.consumed < full
+                    && r.tokenIds.length > 0 && isTokenPrefix(r.tokenIds, ref);
+            if (haveRef && r.tokenIds.length >= 2 && !prefixOfSentence) continue;  // dropped
+            slots.add(kept.size());
+            kept.add(r);
+            if (prefixOfSentence) aligned.add(r); else others.add(r);
         }
-        // Stable sort: List.sort is a stable merge sort.
-        words.sort((a, b) -> Integer.compare(b.consumed, a.consumed));
-        for (int k = 0; k < slots.size(); k++) out.set(slots.get(k), words.get(k));
-        return out;
+        // Stable sorts (List.sort is a stable merge sort): longest first, engine order
+        // among equals.
+        aligned.sort((a, b) -> Integer.compare(b.consumed, a.consumed));
+        others.sort((a, b) -> Integer.compare(b.consumed, a.consumed));
+        int k = 0;
+        for (DecodeResult r : aligned) kept.set(slots.get(k++), r);
+        for (DecodeResult r : others) kept.set(slots.get(k++), r);
+        return kept;
+    }
+
+    /** True when {@code ids} is the beginning of {@code ref} (at most as long). */
+    private static boolean isTokenPrefix(int[] ids, int[] ref) {
+        if (ids.length > ref.length) return false;
+        for (int i = 0; i < ids.length; i++) if (ids[i] != ref[i]) return false;
+        return true;
     }
 
     private static boolean isChinese(DecodeResult r) {
