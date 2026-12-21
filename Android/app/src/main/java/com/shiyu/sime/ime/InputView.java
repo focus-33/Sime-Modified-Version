@@ -208,6 +208,15 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         this.onHideRequest = (r != null) ? r : () -> {};
     }
 
+    /** Consume the hardware/system Back key while the full emoji panel is open. */
+    public boolean handleSystemBack() {
+        if (kernel == null || !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView)) {
+            return false;
+        }
+        kernel.onKey(SimeKey.toBack());
+        return true;
+    }
+
     /**
      * Clear view-local panels when the IME window returns from the background.
      * The kernel publishes the default Chinese snapshot separately; forcing
