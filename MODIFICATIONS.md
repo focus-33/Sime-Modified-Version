@@ -438,7 +438,7 @@ v26 的包里 `CandidatesBar.applyExpandAlignment()` 后面多了一个 `}`，�
    `onTrimMemory` 也走同一条路径。
 5. 词典 / 语言模型 / 词向量的 mmap 加了 `MADV_RANDOM`，避免预读把用不到的页面带进内存。
 
-6. **表情面板改为单个自绘网格视图**（`EmojiPanelView.java`）：原来每个表情一个 TextView
+6. （已被下文“表情面板：去掉分类标签并改用 Twemoji”取代）**表情面板改为单个自绘网格视图**（`EmojiPanelView.java`）：原来每个表情一个 TextView
    + 两个 GradientDrawable + 点击监听，一个分类就是几百个 View（实测 `Views` 从 9 涨到 925，
    Native Heap / GL 纹理同步增长）。现在整个分类只有一个 View，只绘制可见行，点击带原有震动反馈。
 
@@ -497,3 +497,18 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
 - 引擎新增 `Sime::TokenCharCount`，JNI 新增 `nativeTokenCharCounts`，经 `Decoder.tokenCharCounts` 提供每个词的字数；
 - 取不到词字数、或字数合计与整句不符时，不提供这类前缀（不再退回随意截断）。
 未改动：用户自己学到的词条（`LearnedSentenceStore.findPrefixes`）仍会按原规则作为开头候选出现。
+
+## 表情面板：去掉分类标签并改用 Twemoji（`[PD-V33]`）
+
+- `EmojiPanelView` 以原版为基础重写：不再有分类标签，顶部只剩右侧的返回键；下面是一个连续的列表
+  （最近使用的在前，然后依次是所有分类的表情，没有分类标题）。
+  整个列表用一个自绘 View 绘制，而不是每个表情一个 TextView（约 1,600 个表情逐个建 View 的开销更大）。
+- 表情样式换成 X（Twitter）的 Twemoji：打包了彩色字体 `assets/fonts/TwemojiCOLRv0.ttf`（1.4MB，COLR v0，
+  来自 Emoji-COLRv0 项目，表情版本 14，约有 50 个较新的表情没有，会回退到系统字体）。
+  Android 13（API 33）以下彩色字体可能显示空白，所以只在 API 33 及以上启用，低版本仍用系统表情。
+  面板里的快捷表情行也使用同一字体。
+- 抖音的表情是字节跳动的私有素材，没有公开授权，无法使用。
+- 版权：Twemoji 图形为 CC-BY 4.0，需署名，见 `assets/fonts/TWEMOJI-NOTICE.txt`。
+  Emoji-COLRv0 项目页面对 Twemoji 字体的许可写法不一致（正文写 CC-BY 4.0，表格写 CC BY-SA 4.0），
+  如果要公开发布，请自行核实。
+- 注意：上屏的是 Unicode 表情字符，在别的应用里显示成什么样由那个应用的字体决定，不会变成 Twemoji。

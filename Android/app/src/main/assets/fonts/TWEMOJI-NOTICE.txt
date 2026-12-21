@@ -1,0 +1,9 @@
+Twemoji (the emoji artwork used in the emoji panel)
+Graphics (c) Twitter, Inc and other contributors (now maintained by the community),
+licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Source artwork: https://github.com/jdecked/twemoji
+
+TwemojiCOLRv0.ttf is a COLR/CPAL (v0) color font built from that artwork by the
+Emoji-COLRv0 project (https://github.com/Emoji-COLRv0/Emoji-COLRv0), based on
+Mozilla's twemoji-colr (https://github.com/mozilla/twemoji-colr).
+No endorsement by Twitter / X is implied.
