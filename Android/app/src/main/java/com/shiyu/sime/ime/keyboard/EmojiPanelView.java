@@ -3,11 +3,11 @@ package com.shiyu.sime.ime.keyboard;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -36,38 +36,21 @@ public final class EmojiPanelView extends KeyboardView {
     private static final int COLUMNS = 8;
     private final boolean commonOnly;
     private final Map<String, List<String>> groups;
+    private final List<String> groupNames = new ArrayList<>();
+    private LinearLayout tabs;
     private LinearLayout grid;
     private ScrollView emojiScroll;
+    private String selectedGroup = "常用";
     private Listener listener;
-
-    /**
-     * Twemoji (the emoji set X / Twitter uses) as a bundled COLR color font. Android only
-     * draws such fonts reliably from Android 13 (API 33); older versions would show blanks,
-     * so they keep the system emoji. Emoji the font does not have fall back to the system.
-     */
-    private static Typeface twemoji;
-    private static boolean twemojiTried;
-
-    private static synchronized Typeface twemoji(Context context) {
-        if (!twemojiTried) {
-            twemojiTried = true;
-            if (Build.VERSION.SDK_INT >= 33) {
-                try {
-                    twemoji = Typeface.createFromAsset(
-                            context.getApplicationContext().getAssets(),
-                            "fonts/TwemojiCOLRv0.ttf");
-                } catch (RuntimeException e) {
-                    twemoji = null;
-                }
-            }
-        }
-        return twemoji;
-    }
 
     public EmojiPanelView(Context context, boolean commonOnly) {
         super(context);
         this.commonOnly = commonOnly;
         this.groups = commonOnly ? null : EmojiStore.getGroups(context);
+        if (!commonOnly) {
+            groupNames.add("常用");
+            groupNames.addAll(groups.keySet());
+        }
         build();
     }
 
@@ -81,15 +64,20 @@ public final class EmojiPanelView extends KeyboardView {
             return;
         }
 
-        // No category tabs: only the back button on the right, then one scrolling list
-        // (recently used first, then every category in order).
         LinearLayout header = new LinearLayout(getContext());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), 0, dp(4), 0);
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(44)));
-        header.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
-        addBackButton(header, 54, 40, 27f); // [PD-V24] 1.5x of the original (was 2x)
+
+        android.widget.HorizontalScrollView horizontal = new android.widget.HorizontalScrollView(getContext());
+        horizontal.setHorizontalScrollBarEnabled(false);
+        horizontal.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        header.addView(horizontal, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
+        tabs = new LinearLayout(getContext());
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        horizontal.addView(tabs, new android.widget.HorizontalScrollView.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
 
         emojiScroll = new ScrollView(getContext());
         emojiScroll.setFillViewport(false);
@@ -104,6 +92,7 @@ public final class EmojiPanelView extends KeyboardView {
         emojiScroll.addView(grid, new ScrollView.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
+        rebuildTabs();
         renderGrid();
     }
 
@@ -121,8 +110,6 @@ public final class EmojiPanelView extends KeyboardView {
             TextView cell = new TextView(getContext());
             cell.setText(emoji);
             cell.setTextSize(25);
-            Typeface tw = twemoji(getContext());
-            if (tw != null) cell.setTypeface(tw);
             cell.setGravity(Gravity.CENTER);
             cell.setSingleLine(true);
             cell.setBackground(makeKeySelector(
@@ -179,16 +166,42 @@ public final class EmojiPanelView extends KeyboardView {
         }
     }
 
+    private void rebuildTabs() {
+        tabs.removeAllViews();
+        for (String group : groupNames) {
+            TextView tab = new TextView(getContext());
+            tab.setText(group);
+            tab.setTextSize(Typography.CAPTION * 1.5f);
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setPadding(dp(9), 0, dp(9), 0);
+            boolean selected = group.equals(selectedGroup);
+            tab.setTextColor(selected ? theme.keyText : theme.hintLabelColor);
+            tab.setBackground(selected
+                    ? roundedRect(theme.keyBackground, dp(12))
+                    : transparentSelector());
+            if (!selected) {
+                InputFeedbacks.wireClick(tab, () -> {
+                    selectedGroup = group;
+                    rebuildTabs();
+                    renderGrid();
+                });
+            }
+            tabs.addView(tab, new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, dp(40)));
+        }
+    }
+
     private void renderGrid() {
         grid.removeAllViews();
         if (emojiScroll != null) emojiScroll.scrollTo(0, 0);
-        List<String> emojis = new ArrayList<>(EmojiStore.getRecent(getContext()));
-        if (groups != null) {
-            for (List<String> group : groups.values()) {
-                if (group != null) emojis.addAll(group);
-            }
+        List<String> emojis;
+        if ("常用".equals(selectedGroup)) {
+            emojis = EmojiStore.getRecent(getContext());
+        } else {
+            emojis = groups.get(selectedGroup);
         }
-        if (emojis.isEmpty()) {
+        if (emojis == null || emojis.isEmpty()) {
             TextView empty = new TextView(getContext());
             empty.setText("暂无表情");
             empty.setTextColor(theme.hintLabelColor);
@@ -205,6 +218,22 @@ public final class EmojiPanelView extends KeyboardView {
             EmojiStore.recordUse(getContext(), emoji);
             if (listener != null) listener.onPick(emoji);
         }), new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+    }
+
+    private StateListDrawable transparentSelector() {
+        StateListDrawable selector = new StateListDrawable();
+        selector.addState(new int[]{android.R.attr.state_pressed},
+                roundedRect(theme.functionKeyBackgroundPressed, dp(12)));
+        selector.addState(new int[]{}, roundedRect(Color.TRANSPARENT, dp(12)));
+        return selector;
+    }
+
+    private GradientDrawable roundedRect(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(radius);
+        drawable.setColor(color);
+        return drawable;
     }
 
     private interface OnEmojiClick { void onClick(String emoji); }
@@ -230,8 +259,6 @@ public final class EmojiPanelView extends KeyboardView {
             textPaint.setTextSize(TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP, 25f,
                     context.getResources().getDisplayMetrics()));
-            Typeface tw = twemoji(context);
-            if (tw != null) textPaint.setTypeface(tw);
             pressPaint.setColor(theme.functionKeyBackgroundPressed);
             touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setClickable(true);
