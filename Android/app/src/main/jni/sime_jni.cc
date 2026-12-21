@@ -66,12 +66,6 @@ Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
         return JNI_FALSE;
     }
 
-    // Initialization touches the mapped dictionary and language-model files.
-    // Drop those clean file-backed pages while the engine is idle; they are
-    // faulted back in on demand during decoding. Also return any free native
-    // allocator pages left behind by initialization.
-    g_sime->ReleaseMemory();
-    PurgeNativeAllocator();
     return JNI_TRUE;
 }
 
