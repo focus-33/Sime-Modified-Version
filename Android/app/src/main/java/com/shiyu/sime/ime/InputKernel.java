@@ -776,7 +776,6 @@ public class InputKernel {
             com.shiyu.sime.ime.engine.LearningFileIO.flushPendingWrites(1500L);
             decoder.clearTransientResults();
             decoder.unloadEngine();
-            state.maxContextIds = 2;
         });
     }
 
