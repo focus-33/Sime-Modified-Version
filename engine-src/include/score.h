@@ -53,8 +53,6 @@ public:
 
     std::vector<NGram> DumpLevel(int level) const;
 
-    // Drop resident pages of the mmap'd model (re-faulted on demand).
-    void ReleasePages() const;
 
 private:
     // SoA level view for quantized compact format.
