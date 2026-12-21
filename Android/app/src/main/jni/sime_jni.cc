@@ -121,15 +121,6 @@ Java_com_shiyu_sime_SimeEngine_nativeResetCaches(
 }
 
 JNIEXPORT void JNICALL
-Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
-    JNIEnv* /*env*/, jclass /*clazz*/) {
-    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
-    std::vector<sime::DecodeResult>().swap(g_results);
-    if (g_sime && g_sime->Ready()) g_sime->ReleaseMemory();
-    PurgeNativeAllocator();
-}
-
-JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeClearResults(
     JNIEnv* /*env*/, jclass /*clazz*/) {
     std::lock_guard<std::mutex> engine_lock(g_engine_mutex);

@@ -256,14 +256,6 @@ std::size_t Sime::TokenCharCount(TokenID id) const {
     return count;
 }
 
-void Sime::ReleaseMemory() const {
-    std::lock_guard<std::mutex> lock(decode_mutex_);
-    dict_.ResetSepCaches();
-    dict_.ReleasePages();
-    scorer_.ReleasePages();
-    if (gru_) gru_->ReleasePages();
-}
-
 Sime::Sime(const std::filesystem::path& dict_path,
                          const std::filesystem::path& model_path) {
     if (!dict_.Load(dict_path)) {

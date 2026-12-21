@@ -48,7 +48,6 @@ public class SimeEngine {
     private static native int nativeContextSize();
     private static native int[] nativeTokenCharCounts(int[] ids);
     private static native void nativeResetCaches();
-    private static native void nativeReleaseMemory();
     private static native void nativeClearResults();
     private static native void nativeUnloadResources();
 
@@ -118,15 +117,6 @@ public class SimeEngine {
     /** Release the native dictionary's separator cache. */
     public void resetCaches() {
         if (ready) nativeResetCaches();
-    }
-
-    /**
-     * Idle-time trim: drop the separator cache, give mmap'd dictionary /
-     * language-model / GRU pages back to the kernel and purge the native
-     * allocator. All of it is rebuilt lazily on the next decode.
-     */
-    public void releaseMemory() {
-        if (ready) nativeReleaseMemory();
     }
 
     /** Drop the last JNI decode batch after the input session has ended. */
