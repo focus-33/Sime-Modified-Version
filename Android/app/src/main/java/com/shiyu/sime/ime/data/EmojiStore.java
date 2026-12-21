@@ -21,17 +21,51 @@ public final class EmojiStore {
     private static final String KEY_RECENT = "recent";
     private static final String KEY_USAGE_COUNTS = "usage_counts";
     public static final int MAX_RECENT = 48;
-    private static volatile Map<String, List<String>> cachedGroups;
+    private static volatile Map<String, List<String>> cachedRawGroups;
+    private static final Map<String, List<String>> cachedRenderableGroups =
+            new LinkedHashMap<>();
 
     private EmojiStore() {}
 
+    /** Category names can be shown without checking every emoji glyph up front. */
+    public static List<String> getGroupNames(Context context) {
+        return new ArrayList<>(getRawGroups(context).keySet());
+    }
+
+    /** Filter and cache only the category the user actually opens. */
+    public static List<String> getGroup(Context context, String groupName) {
+        List<String> cached = cachedRenderableGroups.get(groupName);
+        if (cached != null) return cached;
+        synchronized (cachedRenderableGroups) {
+            cached = cachedRenderableGroups.get(groupName);
+            if (cached != null) return cached;
+            List<String> raw = getRawGroups(context).get(groupName);
+            if (raw == null || raw.isEmpty()) {
+                cached = Collections.emptyList();
+            } else {
+                cached = Collections.unmodifiableList(keepRenderable(raw));
+            }
+            cachedRenderableGroups.put(groupName, cached);
+            return cached;
+        }
+    }
+
+    /** Compatibility accessor for callers that need the complete filtered catalogue. */
     public static Map<String, List<String>> getGroups(Context context) {
-        Map<String, List<String>> cached = cachedGroups;
+        LinkedHashMap<String, List<String>> result = new LinkedHashMap<>();
+        for (String name : getGroupNames(context)) {
+            List<String> items = getGroup(context, name);
+            if (!items.isEmpty()) result.put(name, items);
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private static Map<String, List<String>> getRawGroups(Context context) {
+        Map<String, List<String>> cached = cachedRawGroups;
         if (cached != null) return cached;
         synchronized (EmojiStore.class) {
-            if (cachedGroups != null) return cachedGroups;
-            cachedGroups = loadGroups(context);
-            return cachedGroups;
+            if (cachedRawGroups == null) cachedRawGroups = loadGroups(context);
+            return cachedRawGroups;
         }
     }
 
@@ -39,7 +73,7 @@ public final class EmojiStore {
         try (InputStream in = context.getAssets().open("emoji.txt");
              BufferedReader reader = new BufferedReader(
                      new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            return filterRenderable(parseGroups(reader)); // [PD-V27]
+            return parseGroups(reader); // Glyph checks are deferred until a category is opened.
         } catch (IOException ignored) {
             // Keep the panel usable with an empty catalogue if the asset is missing.
             return Collections.emptyMap();
