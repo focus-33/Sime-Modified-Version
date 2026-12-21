@@ -133,8 +133,6 @@ void LogSmapsSummary(const char* stage) {
 
 // Temporary startup diagnostics. Values are process-wide snapshots in KB;
 // smaps_rollup may be unavailable on older Android releases.
- Values are process-wide snapshots in KB;
-// smaps_rollup is used when available on the device.
 void LogStartupMemory(const char* stage) {
     long vm_rss = 0, vm_hwm = 0, vm_data = 0;
     long pss = 0, private_dirty = 0, anonymous = 0;
