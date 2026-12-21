@@ -44,7 +44,7 @@ public class SimeService extends InputMethodService
     private ClipboardWatcher clipboardWatcher;
     private TraditionalConverter tradConverter;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
-    private boolean inputWindowWasHidden;
+    private volatile boolean inputWindowWasHidden;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
 
@@ -101,8 +101,7 @@ public class SimeService extends InputMethodService
     private final android.os.Handler idleHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable idleRelease = () -> {
-        if (engine != null) engine.releaseMemory();
-        if (kernel != null) kernel.trimMemory();
+        if (kernel != null) kernel.unloadEngine(() -> inputWindowWasHidden);
     };
 
     @Override
@@ -122,6 +121,7 @@ public class SimeService extends InputMethodService
         inputWindowWasHidden = false;
         if (inputView != null) inputView.resetTransientPanels();
         if (kernel != null) kernel.resetToDefault();
+        if (engine != null) engine.ensureStarted(getApplicationContext());
     }
 
     @Override

@@ -13,12 +13,14 @@
 #include <dlfcn.h>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
 namespace {
 
 std::unique_ptr<sime::Sime> g_sime;
+std::mutex g_engine_mutex;
 std::vector<sime::DecodeResult> g_results;
 
 void PurgeNativeAllocator() {
@@ -53,6 +55,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
     JNIEnv* env, jclass /*clazz*/,
     jstring triePath, jstring modelPath) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
 
     auto trie = jstringToString(env, triePath);
     auto model = jstringToString(env, modelPath);
@@ -75,12 +78,14 @@ Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
 JNIEXPORT jboolean JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeIsReady(
     JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     return (g_sime && g_sime->Ready()) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeContextSize(
     JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     return (g_sime && g_sime->Ready()) ? g_sime->ContextSize() : 2;
 }
 
@@ -89,6 +94,7 @@ Java_com_shiyu_sime_SimeEngine_nativeContextSize(
 JNIEXPORT jintArray JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeTokenCharCounts(
     JNIEnv* env, jclass /*clazz*/, jintArray ids) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!ids) return nullptr;
     const jsize n = env->GetArrayLength(ids);
     jintArray out = env->NewIntArray(n);
@@ -110,12 +116,14 @@ Java_com_shiyu_sime_SimeEngine_nativeTokenCharCounts(
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResetCaches(
     JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (g_sime && g_sime->Ready()) g_sime->ResetCaches();
 }
 
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
     JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     std::vector<sime::DecodeResult>().swap(g_results);
     if (g_sime && g_sime->Ready()) g_sime->ReleaseMemory();
     PurgeNativeAllocator();
@@ -124,7 +132,17 @@ Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeClearResults(
     JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     std::vector<sime::DecodeResult>().swap(g_results);
+}
+
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeUnloadResources(
+    JNIEnv* /*env*/, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
+    std::vector<sime::DecodeResult>().swap(g_results);
+    g_sime.reset();
+    PurgeNativeAllocator();
 }
 
 // ===== Decode (store results, return count) =====
@@ -133,6 +151,7 @@ JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeDecodeSentence(
     JNIEnv* env, jclass /*clazz*/,
     jstring input, jint extra) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
 
     if (!g_sime || !g_sime->Ready()) { g_results.clear(); return 0; }
     auto input_str = jstringToString(env, input);
@@ -145,6 +164,7 @@ JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeDecodeNumSentence(
     JNIEnv* env, jclass /*clazz*/,
     jstring prefixLetters, jstring digits, jint extra) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
 
     if (!g_sime || !g_sime->Ready()) { g_results.clear(); return 0; }
     auto prefix = jstringToString(env, prefixLetters);
@@ -158,6 +178,7 @@ JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeGetTokens(
     JNIEnv* env, jclass /*clazz*/,
     jstring prefix, jint limit, jboolean enOnly) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
 
     if (!g_sime || !g_sime->Ready()) { g_results.clear(); return 0; }
     auto prefix_str = jstringToString(env, prefix);
@@ -171,6 +192,7 @@ JNIEXPORT jobjectArray JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeT9PinyinSyllables(
     JNIEnv* env, jclass /*clazz*/,
     jstring digits, jint limit) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
 
     auto d = jstringToString(env, digits);
     std::size_t max = limit > 0 ? static_cast<std::size_t>(limit) : 0;
@@ -194,6 +216,7 @@ Java_com_shiyu_sime_SimeEngine_nativeT9PinyinSyllables(
 JNIEXPORT jobjectArray JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeReadResults(
     JNIEnv* env, jclass /*clazz*/) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     jclass result_class = env->FindClass("com/shiyu/sime/ime/engine/DecodeResult");
     if (!result_class) return nullptr;
     jmethodID ctor = env->GetMethodID(
@@ -242,6 +265,7 @@ Java_com_shiyu_sime_SimeEngine_nativeReadResults(
 JNIEXPORT jstring JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResultText(
     JNIEnv* env, jclass /*clazz*/, jint index) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     auto i = static_cast<std::size_t>(index);
     if (i >= g_results.size()) return env->NewStringUTF("");
     return env->NewStringUTF(g_results[i].text.c_str());
@@ -250,6 +274,7 @@ Java_com_shiyu_sime_SimeEngine_nativeResultText(
 JNIEXPORT jstring JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResultUnits(
     JNIEnv* env, jclass /*clazz*/, jint index) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     auto i = static_cast<std::size_t>(index);
     if (i >= g_results.size()) return env->NewStringUTF("");
     return env->NewStringUTF(g_results[i].units.c_str());
@@ -258,6 +283,7 @@ Java_com_shiyu_sime_SimeEngine_nativeResultUnits(
 JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResultConsumed(
     JNIEnv* /*env*/, jclass /*clazz*/, jint index) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     auto i = static_cast<std::size_t>(index);
     if (i >= g_results.size()) return 0;
     return static_cast<jint>(g_results[i].cnt);
@@ -266,6 +292,7 @@ Java_com_shiyu_sime_SimeEngine_nativeResultConsumed(
 JNIEXPORT jfloat JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResultScore(
     JNIEnv* /*env*/, jclass /*clazz*/, jint index) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     auto i = static_cast<std::size_t>(index);
     if (i >= g_results.size()) return -1000.0f;
     return static_cast<jfloat>(g_results[i].score);
@@ -274,6 +301,7 @@ Java_com_shiyu_sime_SimeEngine_nativeResultScore(
 JNIEXPORT jintArray JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeResultTokenIds(
     JNIEnv* env, jclass /*clazz*/, jint index) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     auto i = static_cast<std::size_t>(index);
     if (i >= g_results.size()) return env->NewIntArray(0);
     const auto& tokens = g_results[i].tokens;
@@ -290,6 +318,7 @@ Java_com_shiyu_sime_SimeEngine_nativeResultTokenIds(
 JNIEXPORT jboolean JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeLoadUserSentence(
     JNIEnv* env, jclass /*clazz*/, jstring path) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!g_sime || !g_sime->Ready()) return JNI_FALSE;
     auto p = jstringToString(env, path);
     return g_sime->LoadUserSentence(p) ? JNI_TRUE : JNI_FALSE;
@@ -298,6 +327,7 @@ Java_com_shiyu_sime_SimeEngine_nativeLoadUserSentence(
 JNIEXPORT jboolean JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeSaveUserSentence(
     JNIEnv* env, jclass /*clazz*/, jstring path) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!g_sime || !g_sime->Ready()) return JNI_FALSE;
     auto p = jstringToString(env, path);
     return g_sime->SaveUserSentence(p) ? JNI_TRUE : JNI_FALSE;
@@ -306,6 +336,7 @@ Java_com_shiyu_sime_SimeEngine_nativeSaveUserSentence(
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeSetUserSentenceEnabled(
     JNIEnv* /*env*/, jclass /*clazz*/, jboolean enabled) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!g_sime || !g_sime->Ready()) return;
     g_sime->SetUserSentenceEnabled(static_cast<bool>(enabled));
 }
@@ -314,6 +345,7 @@ JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeLearnUserSentence(
     JNIEnv* env, jclass /*clazz*/,
     jintArray contextIds, jintArray tokenIds) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!g_sime || !g_sime->Ready()) return;
     if (!tokenIds) return;
 
@@ -376,6 +408,7 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeSetBlockedTexts(
     JNIEnv* env, jclass /*clazz*/, jobjectArray texts) {
+    std::lock_guard<std::mutex> engine_lock(g_engine_mutex);
     if (!g_sime || !g_sime->Ready()) return;
     std::vector<std::string> blocked;
     if (texts) {
