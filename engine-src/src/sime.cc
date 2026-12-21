@@ -18,9 +18,46 @@
 #include <utility>
 #include <tuple>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <cstdio>
+#endif
+
 namespace sime {
 
 namespace {
+
+#ifdef __ANDROID__
+// Temporary startup diagnostics. Values are process-wide snapshots in KB;
+// smaps_rollup is used when available on the device.
+void LogStartupMemory(const char* stage) {
+    long vm_rss = 0, vm_hwm = 0, vm_data = 0;
+    long pss = 0, private_dirty = 0, anonymous = 0;
+    if (FILE* f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+            std::sscanf(line, "VmRSS: %ld kB", &vm_rss);
+            std::sscanf(line, "VmHWM: %ld kB", &vm_hwm);
+            std::sscanf(line, "VmData: %ld kB", &vm_data);
+        }
+        std::fclose(f);
+    }
+    if (FILE* f = std::fopen("/proc/self/smaps_rollup", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+            std::sscanf(line, "Pss: %ld kB", &pss);
+            std::sscanf(line, "Private_Dirty: %ld kB", &private_dirty);
+            std::sscanf(line, "Anonymous: %ld kB", &anonymous);
+        }
+        std::fclose(f);
+    }
+    __android_log_print(ANDROID_LOG_INFO, "SimeMemDiag",
+        "stage=%s VmRSS=%ldKB VmHWM=%ldKB VmData=%ldKB Pss=%ldKB PrivateDirty=%ldKB Anonymous=%ldKB",
+        stage, vm_rss, vm_hwm, vm_data, pss, private_dirty, anonymous);
+}
+#else
+#define LogStartupMemory(stage) ((void)0)
+#endif
 
 constexpr std::size_t kGruPinyinCandidates = 10;
 constexpr std::size_t kGruT9Candidates = 12;
@@ -266,17 +303,26 @@ void Sime::ReleaseMemory() const {
 
 Sime::Sime(const std::filesystem::path& dict_path,
                          const std::filesystem::path& model_path) {
+    LogStartupMemory("before_dict");
     if (!dict_.Load(dict_path)) {
+        LogStartupMemory("dict_failed");
         return;
     }
+    LogStartupMemory("after_dict");
+
     if (!scorer_.Load(model_path)) {
+        LogStartupMemory("scorer_failed");
         dict_.Clear();
         return;
     }
+    LogStartupMemory("after_scorer");
+
     vocab_sig_ = MakeVocabSignature(dict_path, model_path);
     gru_ = std::make_unique<GruReranker>();
-    gru_->Load(model_path.parent_path());
+    const bool gru_loaded = gru_->Load(model_path.parent_path());
+    LogStartupMemory(gru_loaded ? "after_gru" : "gru_failed");
     ready_ = true;
+    LogStartupMemory("engine_ready");
 }
 
 Sime::~Sime() = default;
