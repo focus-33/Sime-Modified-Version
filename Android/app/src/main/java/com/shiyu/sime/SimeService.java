@@ -45,6 +45,8 @@ public class SimeService extends InputMethodService
     private TraditionalConverter tradConverter;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
     private boolean inputWindowWasHidden;
+    /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
+    private boolean systemBackConsumed;
 
     @Override
     public void onCreate() {
@@ -185,7 +187,21 @@ public class SimeService extends InputMethodService
                 && com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive()) {
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_BACK && inputView != null
+                && inputView.handleSystemBack()) {
+            systemBackConsumed = true;
+            return true;
+        }
         return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && systemBackConsumed) {
+            systemBackConsumed = false;
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 
     @Override
