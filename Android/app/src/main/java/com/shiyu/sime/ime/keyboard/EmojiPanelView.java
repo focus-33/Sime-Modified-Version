@@ -271,6 +271,9 @@ public final class EmojiPanelView extends KeyboardView {
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF cellRect = new RectF();
+        // Reuse draw-time scratch objects; onDraw() can run frequently while scrolling.
+        private final Rect clipRect = new Rect();
+        private final Paint.FontMetrics fontMetrics = new Paint.FontMetrics();
         private final int rowHeight = dp(42);
         private final float radius = dp(8);
         private final int touchSlop;
@@ -314,12 +317,11 @@ public final class EmojiPanelView extends KeyboardView {
             final int w = getWidth();
             if (w <= 0) return;
             final float cellW = w / (float) COLUMNS;
-            Rect clip = new Rect();
-            if (!canvas.getClipBounds(clip)) return;
-            int firstRow = Math.max(0, clip.top / rowHeight);
-            int lastRow = Math.min(rows() - 1, clip.bottom / rowHeight);
-            Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float baselineOffset = -(fm.ascent + fm.descent) / 2f;
+            if (!canvas.getClipBounds(clipRect)) return;
+            int firstRow = Math.max(0, clipRect.top / rowHeight);
+            int lastRow = Math.min(rows() - 1, clipRect.bottom / rowHeight);
+            textPaint.getFontMetrics(fontMetrics);
+            float baselineOffset = -(fontMetrics.ascent + fontMetrics.descent) / 2f;
             for (int row = firstRow; row <= lastRow; row++) {
                 for (int col = 0; col < COLUMNS; col++) {
                     int index = row * COLUMNS + col;
