@@ -468,3 +468,11 @@ trie 缓存做了新旧对比测试。请用 GitHub Actions 构建后在手机�
 
 验证：Java 引擎包用 JDK 编译通过，并用小程序验证了排序、阈值、降权重排和学习门槛；
 InputKernel 的改动只是两个数字常量；Android 整体构建与手机实测仍需 GitHub Actions 和真机。
+
+## 签名：改用固定的调试密钥
+
+删除了原来的 keystore.properties / `SIME_RELEASE_*` secrets 逻辑和“未签名则中止构建”的检查，
+改为 release 包使用仓库内固定的调试密钥 `Android/debug.keystore`（密码 `android`，别名 `androiddebugkey`，
+有效期 100 年）。每次构建签名一致，新版可以直接覆盖安装旧版。
+该密钥是公开的，不保密，**不要用它发布到应用商店**。`.gitignore` 已放行这一个文件。
+如果手机上装的是用别的密钥签名的旧版，第一次需要先卸载（会丢失学习记录和设置）。

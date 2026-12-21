@@ -1,45 +1,6 @@
-import java.util.Base64
-import java.util.Properties
-
 plugins {
     id("com.android.application")
 }
-
-val keystorePropertiesFile = rootProject.file("keystore.properties")
-val keystoreProperties = Properties().apply {
-    if (keystorePropertiesFile.exists()) {
-        keystorePropertiesFile.inputStream().use { load(it) }
-    }
-}
-
-// Release signing can be supplied either by keystore.properties (local builds)
-// or by GitHub Actions secrets (CI builds).
-val releaseKeystoreBase64 = System.getenv("SIME_RELEASE_KEYSTORE_BASE64")?.trim()
-val releaseStoreFile = if (!releaseKeystoreBase64.isNullOrEmpty()) {
-    val decodedKeystore = Base64.getDecoder().decode(releaseKeystoreBase64)
-    val generatedKeystore = rootProject.layout.buildDirectory
-        .file("signing/release-keystore.jks").get().asFile
-    generatedKeystore.parentFile.mkdirs()
-    generatedKeystore.writeBytes(decodedKeystore)
-    generatedKeystore
-} else {
-    val storeFilePath = System.getenv("SIME_RELEASE_KEYSTORE_FILE")
-        ?: keystoreProperties.getProperty("storeFile")
-    storeFilePath?.let { file(it) }
-}
-
-val releaseStorePassword = System.getenv("SIME_RELEASE_STORE_PASSWORD")
-    ?: keystoreProperties.getProperty("storePassword")
-val releaseKeyAlias = System.getenv("SIME_RELEASE_KEY_ALIAS")
-    ?: keystoreProperties.getProperty("keyAlias")
-val releaseKeyPassword = System.getenv("SIME_RELEASE_KEY_PASSWORD")
-    ?: keystoreProperties.getProperty("keyPassword")
-
-val releaseSigningConfigured =
-    releaseStoreFile?.isFile == true &&
-    !releaseStorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.shiyu.sime"
@@ -64,14 +25,15 @@ android {
         }
     }
 
+    // Fixed, publicly known debug key (Android/debug.keystore, password "android").
+    // The same key is used for every build, so a new APK can be installed over the
+    // previous one. It is NOT a secret: do not use it to publish to an app store.
     signingConfigs {
-        create("release") {
-            if (releaseSigningConfigured) {
-                storeFile = requireNotNull(releaseStoreFile)
-                storePassword = requireNotNull(releaseStorePassword)
-                keyAlias = requireNotNull(releaseKeyAlias)
-                keyPassword = requireNotNull(releaseKeyPassword)
-            }
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
@@ -91,9 +53,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (releaseSigningConfigured) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -114,22 +74,4 @@ android {
 
 dependencies {
     implementation("androidx.core:core:1.15.0")
-}
-
-// Do not let a Release task silently produce an unsigned APK.
-gradle.taskGraph.whenReady {
-    val releaseTasks = allTasks.filter { task ->
-        task.name.contains("Release") &&
-            (task.name.startsWith("assemble") ||
-                task.name.startsWith("bundle") ||
-                task.name.startsWith("package"))
-    }
-    if (releaseTasks.isNotEmpty()) {
-        check(releaseSigningConfigured) {
-            "Release signing is not configured. Provide SIME_RELEASE_KEYSTORE_BASE64, " +
-                "SIME_RELEASE_STORE_PASSWORD, SIME_RELEASE_KEY_ALIAS and " +
-                "SIME_RELEASE_KEY_PASSWORD, or configure all four values in " +
-                "keystore.properties (storeFile, storePassword, keyAlias, keyPassword)."
-        }
-    }
 }
