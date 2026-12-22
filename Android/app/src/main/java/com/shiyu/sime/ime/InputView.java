@@ -417,9 +417,12 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
      * on the next expansion. Does nothing while the panel is open.
      */
     public void releaseTransientViews() {
-        if (expanded || expandedView == null) return;
-        if (expandedView.getParent() == this) removeView(expandedView);
-        expandedView = null;
+        if (expanded) return;
+        if (expandedView != null) {
+            if (expandedView.getParent() == this) removeView(expandedView);
+            expandedView = null;
+        }
+        if (candidatesBar != null) candidatesBar.releaseTransientViews();
     }
 
     private void removeExpandedView() {
