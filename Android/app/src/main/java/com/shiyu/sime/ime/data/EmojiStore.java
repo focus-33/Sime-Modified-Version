@@ -19,7 +19,6 @@ import java.util.Map;
 public final class EmojiStore {
     private static final String PREFS = "sime_emoji_store";
     private static final String KEY_RECENT = "recent";
-    private static final String KEY_USAGE_COUNTS = "usage_counts";
     public static final int MAX_RECENT = 48;
     private static volatile Map<String, List<String>> cachedRawGroups;
     private static final Map<String, List<String>> cachedRenderableGroups =
@@ -182,19 +181,7 @@ public final class EmojiStore {
             recentEncoded.append(value);
         }
 
-        // Persist cumulative use counts independently from the full panel's
-        // recency list. Quick access is sorted by actual selection frequency.
-        java.util.HashMap<String, Integer> counts = readUsageCounts(preferences);
-        counts.put(emoji, counts.containsKey(emoji) ? counts.get(emoji) + 1 : 1);
-        StringBuilder countsEncoded = new StringBuilder();
-        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            if (countsEncoded.length() > 0) countsEncoded.append('\n');
-            countsEncoded.append(entry.getKey()).append('\t').append(entry.getValue());
-        }
-        preferences.edit()
-                .putString(KEY_RECENT, recentEncoded.toString())
-                .putString(KEY_USAGE_COUNTS, countsEncoded.toString())
-                .apply();
+        preferences.edit().putString(KEY_RECENT, recentEncoded.toString()).apply();
     }
 
     /** Seven-item quick strip in the user's fixed order. */
@@ -209,12 +196,7 @@ public final class EmojiStore {
     }
 
     private static List<String> getDefaultCommon() {
-        String[] values = {
-                "😀", "😂", "🥰", "😍", "😊", "😭", "😅", "🤔",
-                "👍", "❤️", "🙏", "🎉", "😎", "🥳", "😘", "🤗",
-                "🤣", "😁", "🥺", "😡", "😴", "🙄", "😱", "💪",
-                "👏", "💕", "🔥", "💯", "🤩", "😇", "😋", "😉"
-        };
+        String[] values = { "😀", "😂", "😅", "😇", "😭", "👍", "👎" };
         ArrayList<String> result = new ArrayList<>();
         Collections.addAll(result, values);
         List<String> drawable = keepRenderable(result); // [PD-V27]
