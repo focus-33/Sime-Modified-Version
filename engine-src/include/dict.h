@@ -40,6 +40,10 @@ public:
     const trie::DoubleArray& Dat(DatType type) const { return dats_[type]; }
     Entry GetEntry(DatType type, uint32_t index) const;
 
+    // Give resident pages of the mmap'd dictionary back to the kernel; they are
+    // faulted in again from the page cache on the next lookup.
+    void ReleasePages() const;
+
     // Cache trim. See trie::DoubleArray::ClearSepCache / ResetSepCache.
     void ClearSepCaches() const {
         for (int t = 0; t < DatCount; ++t) dats_[t].ClearSepCache();

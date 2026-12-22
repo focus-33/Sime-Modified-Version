@@ -10,6 +10,14 @@
 #include "ustr.h"
 
 #include <jni.h>
+#include <string.h>
+#include <string>
+#include <android/log.h>
+#include <dlfcn.h>
+#include <malloc.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/system_properties.h>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -33,6 +41,81 @@ std::string jstringToString(JNIEnv* env, jstring js) {
 extern "C" {
 
 // ===== Lifecycle =====
+
+// ---------------------------------------------------------------------------
+// Allocator trim (memory)
+//
+// Android 8/9 (jemalloc 4.x) only understands mallopt(M_DECAY_TIME, 0|1); M_PURGE does
+// not exist there (it returns 0). Changing a jemalloc 4.x arena's decay time restarts
+// its decay backlog and, with a value of 0, immediately purges every dirty page of the
+// arena (arena_decay_time_set -> arena_maybe_purge -> arena_purge_to_limit(0)). So
+// "decay 0, then back to 1" is a synchronous purge of all arenas on Android 9.
+// Android 10+ provides M_PURGE. mallopt() itself exists from API 26, hence dlsym.
+// ---------------------------------------------------------------------------
+namespace {
+
+bool PurgeAllocator() {
+    using MalloptFn = int (*)(int, int);
+    static const MalloptFn mallopt_fn =
+        reinterpret_cast<MalloptFn>(dlsym(RTLD_DEFAULT, "mallopt"));
+    if (!mallopt_fn) return false;
+    constexpr int kMDecayTime = -100;  // M_DECAY_TIME
+    constexpr int kMPurge = -101;      // M_PURGE
+    if (mallopt_fn(kMPurge, 0) != 0) return true;
+    if (mallopt_fn(kMDecayTime, 0) != 0) {
+        mallopt_fn(kMDecayTime, 1);    // back to the system default of one second
+        return true;
+    }
+    return false;
+}
+
+bool MemoryLoggingEnabled() {
+    char value[PROP_VALUE_MAX] = {0};
+    return __system_property_get("debug.sime.meminfo", value) > 0 && value[0] == '1';
+}
+
+void LogLines(const char* tag, const char* text) {
+    // logcat truncates long messages; send line by line.
+    const char* line = text;
+    while (*line) {
+        const char* end = line;
+        while (*end && *end != '\n') ++end;
+        std::string chunk(line, end);
+        if (!chunk.empty()) __android_log_write(ANDROID_LOG_INFO, "SimeMem", (std::string(tag) + " " + chunk).c_str());
+        line = *end ? end + 1 : end;
+    }
+}
+
+// Diagnostics, enabled with: adb shell setprop debug.sime.meminfo 1
+void LogMemoryStats(const char* tag) {
+    if (!MemoryLoggingEnabled()) return;
+    // Kernel view of this process.
+    if (FILE* f = fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            if (!strncmp(line, "VmRSS", 5) || !strncmp(line, "RssAnon", 7) ||
+                !strncmp(line, "RssFile", 7) || !strncmp(line, "Threads", 7)) {
+                size_t n = strlen(line);
+                if (n && line[n - 1] == '\n') line[n - 1] = 0;
+                std::string text = std::string(tag) + " " + line;
+                __android_log_write(ANDROID_LOG_INFO, "SimeMem", text.c_str());
+            }
+        }
+        fclose(f);
+    }
+    // Allocator view: per-arena allocated bytes (bins / large / huge).
+    char* buffer = nullptr;
+    size_t size = 0;
+    if (FILE* mem = open_memstream(&buffer, &size)) {
+        malloc_info(0, mem);
+        fclose(mem);
+        if (buffer) LogLines(tag, buffer);
+        free(buffer);
+    }
+}
+
+}  // namespace
+
 
 JNIEXPORT jboolean JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeLoadResources(
@@ -84,6 +167,35 @@ Java_com_shiyu_sime_SimeEngine_nativeTokenCharCounts(
     }
     env->SetIntArrayRegion(out, 0, n, counts.data());
     return out;
+}
+
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
+    JNIEnv* /*env*/, jclass /*clazz*/) {
+    LogMemoryStats("release:before");
+    std::vector<sime::DecodeResult>().swap(g_results);
+    if (g_sime && g_sime->Ready()) g_sime->ReleaseMemory();
+    PurgeAllocator();
+    LogMemoryStats("release:after");
+}
+
+// Allocator purge only (no page release): used once after engine initialization to
+// return the temporary allocations of the load phase.
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativePurgeAllocator(
+    JNIEnv* /*env*/, jclass /*clazz*/) {
+    LogMemoryStats("purge:before");
+    PurgeAllocator();
+    LogMemoryStats("purge:after");
+}
+
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeLogMemory(
+    JNIEnv* env, jclass /*clazz*/, jstring tag) {
+    if (!MemoryLoggingEnabled()) return;
+    const char* chars = tag ? env->GetStringUTFChars(tag, nullptr) : nullptr;
+    LogMemoryStats(chars ? chars : "mark");
+    if (chars) env->ReleaseStringUTFChars(tag, chars);
 }
 
 JNIEXPORT void JNICALL

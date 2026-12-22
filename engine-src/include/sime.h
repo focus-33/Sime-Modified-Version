@@ -42,6 +42,9 @@ public:
     // Reset the trie separator caches. Decode entry points also perform
     // periodic soft trimming to keep long-running service memory bounded.
     void ResetCaches() const;
+    // Idle-time trim: drop the separator cache and give the mmap'd dictionary,
+    // language-model and GRU pages back to the kernel. Rebuilt lazily on use.
+    void ReleaseMemory() const;
 
     // Number of characters (code points, word-start marker excluded) of a
     // dictionary token; 0 for an unknown id. Used by the app to find the

@@ -20,6 +20,9 @@ public:
 
     bool Load(const std::filesystem::path& directory);
     bool Ready() const;
+    // Drop resident pages of the mmap'd embedding table (memory trim).
+    void ReleasePages() const;
+
     float_t Score(const std::vector<TokenID>& tokens, bool t9) const;
 
 private:

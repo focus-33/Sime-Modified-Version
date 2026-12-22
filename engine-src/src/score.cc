@@ -126,6 +126,11 @@ bool Scorer::Load(const std::filesystem::path& path) {
 }
 
 
+void Scorer::ReleasePages() const {
+    if (mmap_addr_ && mmap_addr_ != MAP_FAILED && mmap_len_ > 0)
+        madvise(mmap_addr_, mmap_len_, MADV_DONTNEED);
+}
+
 void Scorer::Reset() {
     if (mmap_addr_ && mmap_addr_ != MAP_FAILED) {
         munmap(mmap_addr_, mmap_len_);

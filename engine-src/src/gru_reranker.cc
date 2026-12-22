@@ -145,6 +145,11 @@ public:
         return score;
     }
 
+    // Drop resident embedding pages (re-faulted from the page cache on use).
+    void ReleasePages() const {
+        if (map_addr_) ::madvise(map_addr_, map_len_, MADV_DONTNEED);
+    }
+
     void Clear() {
         ready_ = false;
         rows_ = 0;
@@ -196,6 +201,12 @@ bool GruReranker::Ready() const {
 #endif
 }
 
+
+void GruReranker::ReleasePages() const {
+#ifdef SIME_ENABLE_NCNN
+    impl_->ReleasePages();
+#endif
+}
 
 float_t GruReranker::Score(const std::vector<TokenID>& tokens, bool t9) const {
     if (!Ready() || tokens.empty()) return 0.0;

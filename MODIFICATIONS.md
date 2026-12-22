@@ -504,3 +504,22 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
 - 恢复表情分类标签，点击分类后仅显示该分类的表情；“常用”分类继续显示最近使用的表情。
 - 完整表情面板顶部不再显示右侧返回按钮；手机系统返回键在完整表情面板打开时返回输入法主键盘，不隐藏输入法。
 - 保留单个自绘网格 View 的实现，避免为大量表情创建独立 TextView。
+
+## Android 9（Pixel 3）内存释放：按 jemalloc 4.x 的实际行为重做（`[MEM2]`）
+
+依据 AOSP Android 9 的 bionic 与 external/jemalloc（4.x，上游 4.5.0 加 Android 补丁）源码核对：
+- Android 9 的 `mallopt()` 只认 `M_DECAY_TIME`（0 或 1），**没有 `M_PURGE`**，以前依赖 `M_PURGE` 的清理在 Pixel 3 上等于什么也没做。
+- jemalloc 4.x 的清理由分配/释放事件驱动（每个线程每个 arena 每 1000 次事件检查一次），空闲时不会自己清理。
+- 修改 arena 的 decay time 会重置衰减并在值为 0 时立即清掉该 arena 的全部脏页。因此“`mallopt(M_DECAY_TIME, 0)` 再 `mallopt(M_DECAY_TIME, 1)`”
+  在 Android 9 上等于一次同步的全局清理；Android 10 及以上先尝试 `M_PURGE`。
+
+改动：
+1. `sime_jni.cc`：新增 `PurgeAllocator()`（先 `M_PURGE`，不支持则用 decay 0→1），`nativeReleaseMemory`、`nativePurgeAllocator`、`nativeLogMemory`。
+2. 引擎初始化线程在加载完成、线程退出前调用一次分配器清理（加载阶段的临时分配不会残留）。
+3. 键盘隐藏 8 秒后、以及 `onTrimMemory`（>= RUNNING_MODERATE）时：释放分隔符缓存、对 mmap 的词典 / 语言模型 / GRU 词向量调用
+   `madvise(MADV_DONTNEED)`、清分配器、清 Java 侧解码缓存（`Sime::ReleaseMemory`、`SimeEngine.releaseMemory`、`InputKernel.trimMemory`）。再次显示键盘会取消待执行的释放。
+4. 诊断：`adb shell setprop debug.sime.meminfo 1` 后，在引擎初始化完成、首次激活输入面板、每次释放前后，把 `/proc/self/status`
+   的 VmRSS / RssAnon / RssFile 和 `malloc_info()`（各 arena 的 bins / large / huge 已分配字节）输出到 logcat 标签 `SimeMem`。
+   不开启时只有一次系统属性读取，没有其它开销。
+
+已有且保留：前缀树缓存上限、GRU 词向量 mmap、繁体表压缩与按需加载、mmap 的 `MADV_RANDOM`。

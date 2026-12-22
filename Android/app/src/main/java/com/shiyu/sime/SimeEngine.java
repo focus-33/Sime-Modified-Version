@@ -48,6 +48,9 @@ public class SimeEngine {
     private static native int nativeContextSize();
     private static native int[] nativeTokenCharCounts(int[] ids);
     private static native void nativeResetCaches();
+    private static native void nativeReleaseMemory();
+    private static native void nativePurgeAllocator();
+    private static native void nativeLogMemory(String tag);
     private static native void nativeClearResults();
 
     // Decode methods store results in C++, return count.
@@ -111,6 +114,24 @@ public class SimeEngine {
     public int[] tokenCharCounts(int[] ids) {
         if (!ready || ids == null) return null;
         return nativeTokenCharCounts(ids);
+    }
+
+    /**
+     * Idle-time trim: separator cache, mmap'd dictionary / model pages and freed allocator
+     * pages are handed back to the kernel. Everything is rebuilt lazily on the next decode.
+     */
+    public void releaseMemory() {
+        if (sLoaded) nativeReleaseMemory();
+    }
+
+    /** Return the allocator's freed (dirty) pages to the kernel now. */
+    public void purgeAllocator() {
+        if (sLoaded) nativePurgeAllocator();
+    }
+
+    /** Memory diagnostics to logcat tag "SimeMem"; only when debug.sime.meminfo=1. */
+    public void logMemory(String tag) {
+        if (sLoaded) nativeLogMemory(tag);
     }
 
     /** Release the native dictionary's separator cache. */
@@ -336,6 +357,10 @@ public class SimeEngine {
             nativeLoadUserSentence(userSentencePath);
             nativeSetUserSentenceEnabled(true);
             nativeSetBlockedTexts(blockedTextSnapshot);
+            // The load phase allocates and frees a lot; return those freed pages now
+            // (this thread exits right after, and jemalloc purges only when an arena
+            // sees allocation activity).
+            nativePurgeAllocator();
             ready = true;
             
             notifyReady();

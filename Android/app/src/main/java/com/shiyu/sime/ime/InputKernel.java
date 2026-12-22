@@ -750,6 +750,17 @@ public class InputKernel {
     }
 
     /** Reset every transient input mode after the IME window returns to foreground. */
+    /** Idle-time memory trim: drop decode caches and the last native result batch. */
+    public void trimMemory() {
+        if (detached) return;
+        engineRunner.post(() -> {
+            clearDecodeCache();
+            nativeSyllableWordCache.clear();
+            nativeT9GroupCache.clear();
+            decoder.clearTransientResults();
+        });
+    }
+
     public void resetToDefault() {
         engineRunner.post(() -> {
             // Remove any unfinished preedit without committing it to the host.

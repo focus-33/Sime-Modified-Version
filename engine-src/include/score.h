@@ -54,6 +54,9 @@ public:
     std::vector<NGram> DumpLevel(int level) const;
 
 
+    // Give resident pages of the mmap'd model back to the kernel (see Dict::ReleasePages).
+    void ReleasePages() const;
+
 private:
     // SoA level view for quantized compact format.
     struct LevelView {

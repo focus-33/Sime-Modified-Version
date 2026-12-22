@@ -241,6 +241,14 @@ void Sime::MaybeTrimCaches() const {
     }
 }
 
+void Sime::ReleaseMemory() const {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    dict_.ResetSepCaches();
+    dict_.ReleasePages();
+    scorer_.ReleasePages();
+    if (gru_) gru_->ReleasePages();
+}
+
 void Sime::ResetCaches() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     dict_.ResetSepCaches();
