@@ -93,6 +93,8 @@ public class SimeService extends InputMethodService
     @Override
     public void onStartInputView(android.view.inputmethod.EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        idleHandler.removeCallbacks(releaseViewTree);
+        ensureInputView();
         if (engine != null) {
             engine.ensureStarted(getApplicationContext());
             if (!firstInputViewLogged) {
@@ -114,10 +116,39 @@ public class SimeService extends InputMethodService
             engine.releaseMemory();
         }
         if (kernel != null) kernel.trimMemory();
-        // The dropped views and drawables only free their native memory (render nodes,
-        // paints, text layouts) once the Java objects are collected. Collect on a
-        // short-lived background thread, give the cleaners a moment, then hand the
-        // freed allocator pages back to the kernel.
+        collectAndPurge();
+    };
+
+    /** How long the keyboard must stay hidden before the whole view tree is dropped. */
+    private static final long VIEW_RELEASE_DELAY_MS = 20000L;
+    private boolean inputViewReleased;
+    private final Runnable releaseViewTree = () -> {
+        if (inputView == null || isInputViewShown()) return;
+        // Drop the whole keyboard view tree (keys, candidate bar, panels, their render
+        // nodes / paints / drawables). It is rebuilt by ensureInputView() when the
+        // keyboard is shown again. Native memory behind the dropped Java objects is only
+        // freed once they are collected, hence the GC + purge afterwards.
+        com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive();
+        if (kernel != null) kernel.attach(this, null);
+        inputView = null;
+        inputViewReleased = true;
+        setInputView(new View(this));
+        if (engine != null) engine.logMemory("viewtree:released " + javaNativeStats());
+        collectAndPurge();
+    };
+
+    /** Rebuild the input view if it was released while hidden. */
+    private void ensureInputView() {
+        if (!inputViewReleased) return;
+        inputViewReleased = false;
+        setInputView(onCreateInputView());
+    }
+
+    /**
+     * Collect the dropped views on a short-lived background thread, give the cleaners a
+     * moment, then hand the freed allocator pages back to the kernel.
+     */
+    private void collectAndPurge() {
         new Thread(() -> {
             Runtime.getRuntime().gc();
             idleHandler.postDelayed(() -> {
@@ -127,7 +158,7 @@ public class SimeService extends InputMethodService
                 }
             }, 1500L);
         }, "sime-idle-gc").start();
-    };
+    }
 
     private static String javaNativeStats() {
         Runtime rt = Runtime.getRuntime();
@@ -140,6 +171,8 @@ public class SimeService extends InputMethodService
         super.onWindowHidden();
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
+        idleHandler.removeCallbacks(releaseViewTree);
+        idleHandler.postDelayed(releaseViewTree, VIEW_RELEASE_DELAY_MS);
         inputWindowWasHidden = true;
         com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive();
     }
@@ -148,6 +181,8 @@ public class SimeService extends InputMethodService
     public void onWindowShown() {
         super.onWindowShown();
         idleHandler.removeCallbacks(idleRelease);
+        idleHandler.removeCallbacks(releaseViewTree);
+        ensureInputView();
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
         if (inputView != null) inputView.resetTransientPanels();
@@ -157,6 +192,7 @@ public class SimeService extends InputMethodService
     @Override
     public void onDestroy() {
         idleHandler.removeCallbacks(idleRelease);
+        idleHandler.removeCallbacks(releaseViewTree);
         if (clipboardWatcher != null) clipboardWatcher.stop();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();

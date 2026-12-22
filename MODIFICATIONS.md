@@ -538,3 +538,11 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
 1. `InputView.releaseTransientViews()`：键盘隐藏 8 秒后丢弃展开候选面板（未展开时），下次展开重建。
 2. 空闲释放流程：丢弃视图 → 释放引擎 / 解码缓存 → 后台线程 `Runtime.gc()`（回收被丢弃视图的原生部分）→ 1.5 秒后清理分配器。
 3. 诊断（`debug.sime.meminfo=1`）输出里附带 `Debug.getNativeHeapAllocatedSize()` 和 Java 已用内存，便于对比释放前后。
+
+### [MEM3] 补充：长时间空闲后丢弃整棵输入视图树
+
+键盘隐藏满 20 秒（`SimeService.VIEW_RELEASE_DELAY_MS`），且输入面板不在显示时：
+`kernel.attach(this, null)` 断开观察者 → 丢弃 `InputView`（所有按键、候选栏、面板及其渲染节点 / 画笔 / 位图）→
+`setInputView(占位 View)` → 后台 `Runtime.gc()` → 1.5 秒后清理分配器。再次显示键盘（`onStartInputView` / `onWindowShown`）时
+`ensureInputView()` 重新创建输入视图。8 秒那一档（引擎缓存、mmap 页、展开候选面板）保持不变。
+代价：隔了 20 秒以上再打开键盘，会多一次键盘创建（预计几十毫秒）。不想要就把 `VIEW_RELEASE_DELAY_MS` 调大。
