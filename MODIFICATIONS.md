@@ -523,3 +523,18 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
    不开启时只有一次系统属性读取，没有其它开销。
 
 已有且保留：前缀树缓存上限、GRU 词向量 mmap、繁体表压缩与按需加载、mmap 的 `MADV_RANDOM`。
+
+## 原生堆增长的来源：不在引擎，在界面层（`[MEM3]`）
+
+本机编译引擎（含 ncnn GRU，真实 sime.dict / sime.cnt）反复做全键盘逐字解码、九宫格解码、前缀补全和学习：
+存活的原生堆约 5.3MB（加载后）→ 5.8MB，之后不再增长；`ReleaseMemory` 能把文件映射的驻留页从约 65MB 降到约 12MB。
+（x86 / glibc 下用 `mallinfo2` 测得的存活字节数，与分配器无关；未经过 JNI 和 Java。）
+因此 Native Heap 里 30–40MB 的增长来自引擎之外的界面层原生分配（渲染节点、画笔、文字排版等）。
+
+查到的具体原因：`ExpandedCandidatesView` 的格子 / 行 / 填充块 / 左侧条目都是池化复用，只会增长、从不收缩，
+增长到“展示过的最长候选列表”的大小；展开面板对象创建后也一直保留，池因此永久存活。
+
+改动：
+1. `InputView.releaseTransientViews()`：键盘隐藏 8 秒后丢弃展开候选面板（未展开时），下次展开重建。
+2. 空闲释放流程：丢弃视图 → 释放引擎 / 解码缓存 → 后台线程 `Runtime.gc()`（回收被丢弃视图的原生部分）→ 1.5 秒后清理分配器。
+3. 诊断（`debug.sime.meminfo=1`）输出里附带 `Debug.getNativeHeapAllocatedSize()` 和 Java 已用内存，便于对比释放前后。

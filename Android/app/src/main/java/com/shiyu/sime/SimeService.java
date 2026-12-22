@@ -108,9 +108,32 @@ public class SimeService extends InputMethodService
     private final android.os.Handler idleHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable idleRelease = () -> {
-        if (engine != null) engine.releaseMemory();
+        if (inputView != null) inputView.releaseTransientViews();
+        if (engine != null) {
+            engine.logMemory("idle:before " + javaNativeStats());
+            engine.releaseMemory();
+        }
         if (kernel != null) kernel.trimMemory();
+        // The dropped views and drawables only free their native memory (render nodes,
+        // paints, text layouts) once the Java objects are collected. Collect on a
+        // short-lived background thread, give the cleaners a moment, then hand the
+        // freed allocator pages back to the kernel.
+        new Thread(() -> {
+            Runtime.getRuntime().gc();
+            idleHandler.postDelayed(() -> {
+                if (engine != null) {
+                    engine.purgeAllocator();
+                    engine.logMemory("idle:after " + javaNativeStats());
+                }
+            }, 1500L);
+        }, "sime-idle-gc").start();
     };
+
+    private static String javaNativeStats() {
+        Runtime rt = Runtime.getRuntime();
+        return "nativeAlloc=" + (android.os.Debug.getNativeHeapAllocatedSize() >> 10)
+                + "KB javaUsed=" + ((rt.totalMemory() - rt.freeMemory()) >> 10) + "KB";
+    }
 
         @Override
     public void onWindowHidden() {

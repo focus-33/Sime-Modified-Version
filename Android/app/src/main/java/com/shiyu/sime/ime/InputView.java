@@ -411,6 +411,17 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 action -> kernel.onCandidateAction(idx, action));
     }
 
+    /**
+     * Idle-time memory trim: drop the expanded candidate panel and its pooled cells / rows
+     * (they only ever grow to the longest candidate list that was shown). It is rebuilt
+     * on the next expansion. Does nothing while the panel is open.
+     */
+    public void releaseTransientViews() {
+        if (expanded || expandedView == null) return;
+        if (expandedView.getParent() == this) removeView(expandedView);
+        expandedView = null;
+    }
+
     private void removeExpandedView() {
         if (expandedView != null && expandedView.getParent() == this) {
             removeView(expandedView);
