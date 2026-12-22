@@ -93,7 +93,6 @@ public class SimeService extends InputMethodService
     @Override
     public void onStartInputView(android.view.inputmethod.EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        ensureInputView();
         if (engine != null) {
             engine.ensureStarted(getApplicationContext());
             if (!firstInputViewLogged) {
@@ -104,9 +103,20 @@ public class SimeService extends InputMethodService
     }
 
     private boolean firstInputViewLogged;
-    @Override
+    /** How long the keyboard must stay hidden before memory is released. */
+    private static final long IDLE_RELEASE_DELAY_MS = 8000L;
+    private final android.os.Handler idleHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable idleRelease = () -> {
+        if (engine != null) engine.releaseMemory();
+        if (kernel != null) kernel.trimMemory();
+    };
+
+        @Override
     public void onWindowHidden() {
         super.onWindowHidden();
+        idleHandler.removeCallbacks(idleRelease);
+        idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
         inputWindowWasHidden = true;
         com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive();
     }
@@ -114,7 +124,7 @@ public class SimeService extends InputMethodService
     @Override
     public void onWindowShown() {
         super.onWindowShown();
-        ensureInputView();
+        idleHandler.removeCallbacks(idleRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
         if (inputView != null) inputView.resetTransientPanels();
@@ -123,6 +133,7 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onDestroy() {
+        idleHandler.removeCallbacks(idleRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();
@@ -136,9 +147,11 @@ public class SimeService extends InputMethodService
         if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
             if (engine != null) {
                 engine.flushUserSentence();
+                engine.releaseMemory();
             }
             if (kernel != null) {
                 kernel.flushLearningWrites(500L);
+                kernel.trimMemory();
             }
         }
     }
