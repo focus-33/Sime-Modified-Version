@@ -197,45 +197,11 @@ public final class EmojiStore {
                 .apply();
     }
 
-    /** Seven-item quick strip ordered by cumulative use frequency. */
+    /** Seven-item quick strip in the user's fixed order. */
     public static List<String> getQuickAccess(Context context) {
-        // Seed the strip with the first seven entries of the built-in
-        // common set. Thereafter, include every emoji with a recorded use
-        // count and rank by frequency; defaults break ties in stable order.
-        List<String> defaults = getDefaultCommon();
-        java.util.HashMap<String, Integer> counts = readUsageCounts(prefs(context));
-        ArrayList<String> ordered = new ArrayList<>(defaults);
-        for (String used : counts.keySet()) {
-            if (!ordered.contains(used) && isRenderable(used)) ordered.add(used); // [PD-V27]
-        }
-        final java.util.HashMap<String, Integer> defaultOrder = new java.util.HashMap<>();
-        for (int i = 0; i < defaults.size(); i++) defaultOrder.put(defaults.get(i), i);
-        Collections.sort(ordered, (a, b) -> {
-            int ca = counts.containsKey(a) ? counts.get(a) : 0;
-            int cb = counts.containsKey(b) ? counts.get(b) : 0;
-            if (ca != cb) return Integer.compare(cb, ca);
-            int da = defaultOrder.containsKey(a) ? defaultOrder.get(a) : Integer.MAX_VALUE;
-            int db = defaultOrder.containsKey(b) ? defaultOrder.get(b) : Integer.MAX_VALUE;
-            if (da != db) return Integer.compare(da, db);
-            return a.compareTo(b);
-        });
-        return new ArrayList<>(ordered.subList(0, Math.min(7, ordered.size())));
-    }
-
-    private static java.util.HashMap<String, Integer> readUsageCounts(
-            SharedPreferences preferences) {
-        java.util.HashMap<String, Integer> counts = new java.util.HashMap<>();
-        String raw = preferences.getString(KEY_USAGE_COUNTS, "");
-        if (raw.isEmpty()) return counts;
-        for (String line : raw.split("\n")) {
-            int separator = line.lastIndexOf('\t');
-            if (separator <= 0) continue;
-            try {
-                counts.put(line.substring(0, separator),
-                        Math.max(0, Integer.parseInt(line.substring(separator + 1))));
-            } catch (NumberFormatException ignored) { }
-        }
-        return counts;
+        ArrayList<String> result = new ArrayList<>(7);
+        Collections.addAll(result, "😀", "😂", "😅", "😇", "😭", "👍", "👎");
+        return result;
     }
 
     private static SharedPreferences prefs(Context context) {
