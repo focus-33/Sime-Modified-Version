@@ -468,8 +468,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                             com.shiyu.sime.ime.data.EmojiStore.getQuickAccess(getContext()));
                     return;
                 }
-                emojiCommonOnlyForNextBuild = false;
-                kernel.switchMode(KeyboardMode.EMOJI);
+                // The categorized emoji panel has been removed; only the T9 quick strip remains.
             });
         }
         if (next instanceof QwertyKeyboardView) {
