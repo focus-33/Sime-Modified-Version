@@ -792,6 +792,23 @@ public class CandidatesBar extends FrameLayout {
         }
     }
 
+    /**
+     * Drop the candidate strip's grow-only recycled cells during idle memory trim.
+     * The container itself remains attached; the next render recreates only the
+     * cells needed for the current candidate list.
+     */
+    public void releaseTransientViews() {
+        if (candidateContainer == null) return;
+        candidateContainer.removeAllViews();
+        candidatePool.clear();
+        dividerPool.clear();
+        boundClickTargets.clear();
+        lastRenderedCandidates = null;
+        lastRenderedPickerMode = false;
+        activeCandidateCount = 0;
+        if (candidateScroll != null) candidateScroll.scrollTo(0, 0);
+    }
+
     /** [PD-V18] Candidate index under a screen point, or -1. */
     public int indexAtRawPoint(float x, float y) {
         for (TextView tv : candidatePool) {
