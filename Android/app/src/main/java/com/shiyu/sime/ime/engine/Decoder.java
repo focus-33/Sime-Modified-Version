@@ -66,9 +66,6 @@ public interface Decoder {
     /** Release transient native decode results at an input-session boundary. */
     default void clearTransientResults() {}
 
-    /** Destroy the complete native engine when the input method is idle. */
-    default void unloadEngine() {}
-
     /**
      * Called with every string the IME commits to the host. Used to lift
      * the block on a word the user has typed out by hand. Default no-op.

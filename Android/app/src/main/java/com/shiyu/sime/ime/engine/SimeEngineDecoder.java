@@ -65,11 +65,6 @@ public final class SimeEngineDecoder implements Decoder {
     }
 
     @Override
-    public void unloadEngine() {
-        engine.unload();
-    }
-
-    @Override
     public void setBlockedTexts(String[] texts) {
         engine.setBlockedTexts(texts);
     }

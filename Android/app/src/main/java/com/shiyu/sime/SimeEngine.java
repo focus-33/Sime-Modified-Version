@@ -49,7 +49,6 @@ public class SimeEngine {
     private static native int[] nativeTokenCharCounts(int[] ids);
     private static native void nativeResetCaches();
     private static native void nativeClearResults();
-    private static native void nativeUnloadResources();
 
     // Decode methods store results in C++, return count.
     private static native int nativeDecodeSentence(String input, int extra);
@@ -199,25 +198,9 @@ public class SimeEngine {
      * process-wide and is not unloaded.
      */
     public synchronized void stop() {
-        synchronized (START_LOCK) {
-            if (ready && !starting) {
-                flushUserSentence();
-                ready = false;
-                nativeUnloadResources();
-            } else {
-                ready = false;
-            }
-        }
-    }
-
-    /** Destroy the complete native engine after queued decode work has drained. */
-    public boolean unload() {
-        synchronized (START_LOCK) {
-            if (!ready || starting) return false;
-            ready = false;
-            nativeUnloadResources();
-            return true;
-        }
+        // Persist accepted native learns before making the wrapper unavailable.
+        flushUserSentence();
+        ready = false;
     }
 
     /** Decode unit input to candidates. */
