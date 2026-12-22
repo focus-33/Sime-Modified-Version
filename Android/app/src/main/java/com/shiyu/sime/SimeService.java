@@ -44,7 +44,7 @@ public class SimeService extends InputMethodService
     private ClipboardWatcher clipboardWatcher;
     private TraditionalConverter tradConverter;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
-    private volatile boolean inputWindowWasHidden;
+    private boolean inputWindowWasHidden;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
 
@@ -96,19 +96,9 @@ public class SimeService extends InputMethodService
         if (engine != null) engine.ensureStarted(getApplicationContext());
     }
 
-    /** How long the keyboard must stay hidden before memory is released. */
-    private static final long IDLE_RELEASE_DELAY_MS = 8000L;
-    private final android.os.Handler idleHandler =
-            new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable idleRelease = () -> {
-        if (kernel != null) kernel.unloadEngine(() -> inputWindowWasHidden);
-    };
-
-    @Override
+        @Override
     public void onWindowHidden() {
         super.onWindowHidden();
-        idleHandler.removeCallbacks(idleRelease);
-        idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
         inputWindowWasHidden = true;
         com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive();
     }
@@ -116,17 +106,14 @@ public class SimeService extends InputMethodService
     @Override
     public void onWindowShown() {
         super.onWindowShown();
-        idleHandler.removeCallbacks(idleRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
         if (inputView != null) inputView.resetTransientPanels();
         if (kernel != null) kernel.resetToDefault();
-        if (engine != null) engine.ensureStarted(getApplicationContext());
     }
 
     @Override
     public void onDestroy() {
-        idleHandler.removeCallbacks(idleRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();
@@ -137,8 +124,6 @@ public class SimeService extends InputMethodService
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         // Persist pending learning when the system is under memory pressure.
-        // Native engine teardown is handled by the idle lifecycle, not by
-        // an in-place cache trim while the keyboard may still be active.
         if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
             if (engine != null) engine.flushUserSentence();
             if (kernel != null) kernel.flushLearningWrites(500L);
