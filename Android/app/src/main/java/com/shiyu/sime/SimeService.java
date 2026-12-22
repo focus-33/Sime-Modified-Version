@@ -107,9 +107,19 @@ public class SimeService extends InputMethodService
     private static final long IDLE_RELEASE_DELAY_MS = 8000L;
     private final android.os.Handler idleHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable allocatorPurgeAfterViewRelease = () -> {
+        if (engine != null) engine.purgeAllocator();
+    };
     private final Runnable idleRelease = () -> {
+        // Diagnostic trial: discard the expanded-candidate View pools first.
+        // Their RenderNode / text-rendering resources become collectible only
+        // after the owning view tree is no longer referenced.
+        if (inputView != null) inputView.releaseTransientViews();
         if (engine != null) engine.releaseMemory();
         if (kernel != null) kernel.trimMemory();
+        System.gc();
+        idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
+        idleHandler.postDelayed(allocatorPurgeAfterViewRelease, 1500L);
     };
 
         @Override
