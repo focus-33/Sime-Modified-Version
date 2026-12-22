@@ -135,6 +135,7 @@ public class SimeService extends InputMethodService
     public void onWindowShown() {
         super.onWindowShown();
         idleHandler.removeCallbacks(idleRelease);
+        idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
         if (inputView != null) inputView.resetTransientPanels();
@@ -144,6 +145,7 @@ public class SimeService extends InputMethodService
     @Override
     public void onDestroy() {
         idleHandler.removeCallbacks(idleRelease);
+        idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();
