@@ -750,21 +750,6 @@ public class InputKernel {
     }
 
     /** Reset every transient input mode after the IME window returns to foreground. */
-    /** Drain queued input work, persist learning, then destroy the native engine. */
-    public void unloadEngine(java.util.function.BooleanSupplier stillIdle) {
-        if (detached) return;
-        engineRunner.post(() -> {
-            if (stillIdle != null && !stillIdle.getAsBoolean()) return;
-            clearDecodeCache();
-            nativeSyllableWordCache.clear();
-            nativeT9GroupCache.clear();
-            decoder.flushUserSentence();
-            com.shiyu.sime.ime.engine.LearningFileIO.flushPendingWrites(1500L);
-            decoder.clearTransientResults();
-            decoder.unloadEngine();
-        });
-    }
-
     public void resetToDefault() {
         engineRunner.post(() -> {
             // Remove any unfinished preedit without committing it to the host.
