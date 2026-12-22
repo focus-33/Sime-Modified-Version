@@ -160,9 +160,7 @@ public class T9KeyboardView extends KeyboardView {
         if (fuhaoKey != null) {
             fuhaoKey.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS);
             fuhaoKey.setListener((def, action) -> {
-                if (action == KeyView.KeyAction.LONG_PRESS) {
-                    if (emojiRequestListener != null) emojiRequestListener.onOpenEmoji(false);
-                } else if (action == KeyView.KeyAction.CLICK && def.clickAction != null) {
+                if (action == KeyView.KeyAction.CLICK && def.clickAction != null) {
                     emit(def.clickAction);
                 }
             });
