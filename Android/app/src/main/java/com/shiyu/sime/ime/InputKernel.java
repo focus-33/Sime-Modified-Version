@@ -1612,6 +1612,9 @@ public class InputKernel {
         }
         learnSelectedCandidate(c);
         state.select(tradTextOf(c), c.units, c.consumed);
+        // A manual pick changes the undecided T9 suffix and its decode context.
+        // Do not carry a failed-probe cooldown from the previous composition.
+        t9ProbeSkipRemaining = 0;
         selectionTokenIds.add(c.tokenIds);
         if (state.fullySelected()) {
             String out = state.committedText();
@@ -1958,9 +1961,15 @@ public class InputKernel {
 
         // Preserve native results and split manually confirmed syllables from ordinary LM results.
         DecodeResult lmFirst = null;
+        // Once a Han character has been explicitly selected, the remaining T9
+        // composition is a Chinese continuation. Do not expose standalone English
+        // DAT matches as fallback candidates when that continuation has no CN path.
+        boolean suppressEnglishFallback = chineseLayout == ChineseLayout.T9
+                && hasSelectedHanzi();
         for (DecodeResult r : candidateRaw) {
             String text = r.text != null ? r.text : "";
             if (text.isEmpty() || (tuning != null && tuning.isBlocked(text))) continue;
+            if (suppressEnglishFallback && isAsciiWordText(text)) continue;
             int consumed = r.consumed + startStripped;
             if (chineseLayout == ChineseLayout.T9 && !digits.isEmpty()) {
                 // Native T9 consumption counts digit characters, while the
@@ -3021,6 +3030,28 @@ public class InputKernel {
 
     private static boolean isAsciiWordChar(char c) {
         return c <= 0x7f && (Character.isLetterOrDigit(c) || c == '_');
+    }
+
+    private static boolean isAsciiWordText(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (int i = 0; i < text.length(); i++) {
+            if (!isAsciiWordChar(text.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private boolean hasSelectedHanzi() {
+        for (InputState.Selection selection : state.selections) {
+            String text = selection.text;
+            if (text == null) continue;
+            for (int i = 0; i < text.length();) {
+                int codePoint = text.codePointAt(i);
+                if (Character.UnicodeScript.of(codePoint)
+                        == Character.UnicodeScript.HAN) return true;
+                i += Character.charCount(codePoint);
+            }
+        }
+        return false;
     }
 
     private void resetAll() {
