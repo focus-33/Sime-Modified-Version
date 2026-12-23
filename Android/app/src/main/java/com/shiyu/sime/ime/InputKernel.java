@@ -1797,11 +1797,6 @@ public class InputKernel {
     }
 
     /** Synchronous decode on engine thread. */
-    // ---- decode timing (debug.sime.perf=1 -> logcat tag "SimePerf") ----
-    private long perfNativeNs;
-    private long perfProbeNs;
-    private int perfProbeCalls;
-
     /** Skip five consecutive eligible T9 probes after a probe round finds no result. */
     private int t9ProbeSkipRemaining;
 
@@ -1826,10 +1821,6 @@ public class InputKernel {
             return;
         }
 
-        final long perfStart = System.nanoTime();
-        perfNativeNs = 0L;
-        perfProbeNs = 0L;
-        perfProbeCalls = 0;
         int sel = state.selectedLength();
         int len = state.buffer.length();
         int letterStart = Math.min(sel, state.lettersEnd);
@@ -1866,7 +1857,6 @@ public class InputKernel {
         }
 
         DecodeResult[] raw;
-        final long perfNativeStart = System.nanoTime();
         if (chineseLayout == ChineseLayout.T9 && !decodeDigits.isEmpty()) {
             // The 1-key apostrophe is a Java-side word-group constraint, not
             // a native decoder syllable boundary. Decode the same uninterrupted
@@ -1877,7 +1867,6 @@ public class InputKernel {
         } else {
             raw = new DecodeResult[0];
         }
-        perfNativeNs = System.nanoTime() - perfNativeStart;
 
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
@@ -2187,16 +2176,6 @@ public class InputKernel {
         }
         decodeCache.put(cacheKey,
                 new DecodedSnapshot(candidates, pinyinAlts, topUnits));
-        if (com.shiyu.sime.SimeEngine.perfLoggingEnabled()) {
-            long totalMs = (System.nanoTime() - perfStart) / 1_000_000L;
-            android.util.Log.i("SimePerf", "decode total=" + totalMs + "ms"
-                    + " native=" + (perfNativeNs / 1_000_000L) + "ms"
-                    + " probe=" + (perfProbeNs / 1_000_000L) + "ms(n=" + perfProbeCalls + ")"
-                    + " other=" + (totalMs - perfNativeNs / 1_000_000L - perfProbeNs / 1_000_000L) + "ms"
-                    + " layout=" + chineseLayout + " buffer=" + state.buffer.length()
-                    + " selections=" + state.selections.size()
-                    + " candidates=" + candidates.size());
-        }
     }
 
     /**
@@ -2233,7 +2212,6 @@ public class InputKernel {
         for (DecodeResult r : expanded) {
             if (r != null && r.text != null) seen.add(r.text + "\u0001" + r.consumed);
         }
-        final long probeStart = System.nanoTime();
         final long probeDeadline = probeStart + PROBE_BUDGET_MS * 1_000_000L;
         int probes = 0;
         int addedResults = 0;
@@ -2268,8 +2246,6 @@ public class InputKernel {
                 addedResults++;
             }
         }
-        perfProbeNs += System.nanoTime() - probeStart;
-        perfProbeCalls += probes;
         if (probes > 0) {
             // A hit restores normal probing; a miss skips the next five eligible buffers.
             t9ProbeSkipRemaining = addedResults > 0 ? 0 : 5;
