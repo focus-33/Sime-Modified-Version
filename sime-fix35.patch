@@ -1,0 +1,98 @@
+--- a/engine-src/src/sime.cc	2026-12-22 14:45:27.000000000 +0000
++++ b/engine-src/src/sime.cc	2026-12-23 10:40:13.744001846 +0000
+@@ -955,6 +955,9 @@
+     const float_t penalty_per_unit =
+         std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
+ 
++    // [PD-V35] sentence text -> (first word text, end of its span in the typed keys)
++    std::unordered_map<std::string, std::pair<std::string, std::size_t>> l1_first_word;
++
+     // === Layer 1: Full sentence N-best ===
+     // (frag_penalty is already in beam scores via edge.penalty)
+     {
+@@ -970,6 +973,17 @@
+             if (text.empty() || blocked_texts_.contains(text)
+                 || !l1_seen.insert(text).second) continue;
+             std::string py = ExtractUnits(path, combined_input);
++            // [PD-V35] first word of this sentence (its text and where it ends)
++            for (const auto& link : path) {
++                if (link.id == NotToken) continue;
++                std::u32string first = ToText(link);
++                if (!first.empty() && first.front() == 0x2581) first.erase(first.begin());
++                if (!first.empty()) {
++                    l1_first_word.emplace(text,
++                        std::make_pair(TextFromU32(first), link.end));
++                }
++                break;
++            }
+ 
+             l1.push_back({std::move(text), std::move(py),
+                           ExtractTokens(path),
+@@ -1005,6 +1019,26 @@
+            net[l2_col].es[0].id == NotToken) {
+         ++l2_col;
+     }
++    // [PD-V35] The same word can arrive with several spellings that cover a different
++    // number of keys (exact "ken" = 536 versus fuzzy "keng" = 5364). Layer 2 keeps one
++    // entry per text and used to pick by score, and the extra covered key lowers the
++    // distance penalty by more than FuzzyPenalty, so the fuzzy spelling always won.
++    // Picking 不肯 then consumed the 4 that belongs to the next syllable (guo = 486),
++    // the rest could no longer be parsed and only English tokens remained.
++    // When the best sentence starts with this very word, the variant that ends where the
++    // sentence's first word ends is used (its score is the best of all variants, so the
++    // ranking is unchanged). Without such a sentence the old score-based choice applies.
++    std::string top_first_text;
++    std::size_t top_first_end = 0;
++    if (!results.empty()) {
++        const auto found = l1_first_word.find(results.front().text);
++        if (found != l1_first_word.end()) {
++            top_first_text = found->second.first;
++            top_first_end = found->second.second;
++        }
++    }
++    std::unordered_set<std::string> aligned_texts;
++    std::unordered_map<std::string, float_t> best_variant_score;
+     for (const auto& edge : net[l2_col].es) {
+         if (edge.id == NotToken) continue;
+ 
+@@ -1033,12 +1067,40 @@
+             ? AbbreviatePieces(edge.pieces, slice)
+             : "";
+         std::size_t cnt = edge.end;
++        {
++            auto best = best_variant_score.emplace(text_utf8, score);
++            if (!best.second && score > best.first->second) best.first->second = score;
++        }
++        if (aligned_texts.contains(text_utf8)) continue;
++        if (!top_first_text.empty() && text_utf8 == top_first_text
++                && edge.end == top_first_end) {
++            aligned_texts.insert(text_utf8);
++            DecodeResult entry{text_utf8, std::move(edge_py),
++                               ExtractTokens({edge}), score, cnt};
++            const auto at = l2_index_by_text.find(text_utf8);
++            if (at == l2_index_by_text.end()) {
++                l2_index_by_text.emplace(text_utf8, best_l2.size());
++                best_l2.push_back(std::move(entry));
++            } else {
++                best_l2[at->second] = std::move(entry);
++            }
++            continue;
++        }
+         PushBestLayer2Entry(
+             best_l2,
+             l2_index_by_text,
+             {std::move(text_utf8), std::move(edge_py),
+              ExtractTokens({edge}), score, cnt});
+     }
++    // Keep the ranking of the best variant for the sentence-aligned spelling.
++    for (const auto& text : aligned_texts) {
++        const auto at = l2_index_by_text.find(text);
++        const auto best = best_variant_score.find(text);
++        if (at != l2_index_by_text.end() && best != best_variant_score.end()
++                && best->second > best_l2[at->second].score) {
++            best_l2[at->second].score = best->second;
++        }
++    }
+ 
+     // These edges were removed only by the per-span beam cap, not by the
+     // dictionary or pinyin matcher. Add them to the same score-sorted Layer 2
