@@ -386,7 +386,7 @@ void DoubleArray::CollectWords(std::size_t pos, std::string& word,
 
 std::vector<SearchResult> DoubleArray::PrefixSearchT9(
     std::string_view digits, CharExpander expand,
-    std::size_t max_num, std::size_t min_input_len) const {
+    std::size_t max_num) const {
     // Exact-only T9 prefix scan. Fuzzy abbreviation matches (last-syllable
     // DFS, multi-syllable skip) are delegated to incremental
     // AdvanceT9States + CollectCompletionsPinyin in InitNumNet's per-digit
@@ -401,10 +401,6 @@ std::vector<SearchResult> DoubleArray::PrefixSearchT9(
     std::unordered_set<uint64_t> seen;
 
     auto record_matches = [&](std::size_t input_len) {
-        // Callers searching a fuzzy syllable may only care about matches
-        // that consume through the changed final. Do not let shorter,
-        // irrelevant prefix matches exhaust max_num before that point.
-        if (input_len < min_input_len) return;
         for (const auto& s : states) {
             if (s.pos >= size_ || !array_[s.pos].eow) continue;
             std::size_t vp = s.pos ^ array_[s.pos].index;
@@ -433,14 +429,13 @@ std::vector<SearchResult> DoubleArray::PrefixSearchT9(
         } else {
             const char* letters = expand(ch);
             if (letters && letters[0]) {
-                // This scan discards fuzzy paths by design; do not let them
-                // consume the state budget before the exact-only filter.
-                AdvanceT9(states, letters, /*allow_syllable_skip=*/false);
+                AdvanceT9(states, letters);
             } else {
                 states.clear();
                 break;
             }
         }
+        std::erase_if(states, [](const PinyinState& s) { return s.fuzzy; });
         record_matches(i + 1);
     }
     return results;
@@ -624,8 +619,7 @@ void DoubleArray::AdvancePinyin(std::vector<PinyinState>& states,
 }
 
 void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
-                            const char* letters,
-                            bool allow_syllable_skip) const {
+                            const char* letters) const {
     auto canSkip = [&](const PinyinState& s) -> bool {
         return s.depth == 1;
     };
@@ -638,7 +632,7 @@ void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
     for (const auto& s : states) {
         // Pre-compute shared state: separator child and sep descendants
         std::size_t sep_child = TryChild(s.pos, static_cast<uint8_t>('\''));
-        bool need_skip = allow_syllable_skip && canSkip(s);
+        bool need_skip = canSkip(s);
         const std::vector<std::size_t>* seps = nullptr;
         if (need_skip) {
             seps = &GetSepDescendants(s.pos);
@@ -673,19 +667,16 @@ void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
         }
     }
 
-    // A trie position can have distinct future behavior at different depths:
-    // only depth==1 may skip a syllable. Merge only equivalent (pos, depth)
-    // states, preferring the exact path when both have identical behavior.
+    // Deduplicate by pos (prefer exact path, then smallest depth)
     std::sort(next.begin(), next.end(),
               [](const PinyinState& a, const PinyinState& b) {
                   if (a.pos != b.pos) return a.pos < b.pos;
-                  if (a.depth != b.depth) return a.depth < b.depth;
                   if (a.fuzzy != b.fuzzy) return !a.fuzzy && b.fuzzy;
-                  return false;
+                  return a.depth < b.depth;
               });
     next.erase(std::unique(next.begin(), next.end(),
                            [](const PinyinState& a, const PinyinState& b) {
-                               return a.pos == b.pos && a.depth == b.depth;
+                               return a.pos == b.pos;
                            }), next.end());
 
     constexpr std::size_t MaxT9States = 512;
