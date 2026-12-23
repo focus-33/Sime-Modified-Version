@@ -69,6 +69,11 @@ bool PurgeAllocator() {
     return false;
 }
 
+bool PerfLoggingEnabled() {
+    char value[PROP_VALUE_MAX] = {0};
+    return __system_property_get("debug.sime.perf", value) > 0 && value[0] == '1';
+}
+
 bool MemoryLoggingEnabled() {
     char value[PROP_VALUE_MAX] = {0};
     return __system_property_get("debug.sime.meminfo", value) > 0 && value[0] == '1';
@@ -187,6 +192,12 @@ Java_com_shiyu_sime_SimeEngine_nativePurgeAllocator(
     LogMemoryStats("purge:before");
     PurgeAllocator();
     LogMemoryStats("purge:after");
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeIsPerfLogging(
+    JNIEnv* /*env*/, jclass /*clazz*/) {
+    return PerfLoggingEnabled() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

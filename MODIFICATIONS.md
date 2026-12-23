@@ -546,3 +546,17 @@ InputKernel 的改动只是两个数字常量；Android 整体构建与手机实
 `setInputView(占位 View)` → 后台 `Runtime.gc()` → 1.5 秒后清理分配器。再次显示键盘（`onStartInputView` / `onWindowShown`）时
 `ensureInputView()` 重新创建输入视图。8 秒那一档（引擎缓存、mmap 页、展开候选面板）保持不变。
 代价：隔了 20 秒以上再打开键盘，会多一次键盘创建（预计几十毫秒）。不想要就把 `VIEW_RELEASE_DELAY_MS` 调大。
+
+## 长句逐词选择时的候选卡顿（`[PERF1]`）
+
+本机编译引擎（真实词典、含 GRU）测得单次解码耗时（x86，仅作相对参考，手机上通常慢 2–3 倍）：
+全键盘 4→26 个音节约 2→18 ms；九宫格约 14→90 ms，随输入长度近似线性增长。每次选词后内核都要对剩余输入重新做一次完整解码。
+gprof：约 40% 在语言模型束搜索（`Scorer::ScoreMove` 等），GRU 重排占比很小；缩小束宽收益有限
+（束宽 24→12：九宫格 58→41 ms，20 句里首选变化 1 句），因此未改动引擎参数。
+
+Java 流水线里唯一会成倍放大原生开销的是 `probeT9FirstSyllableAlternatives`：当剩余九宫格输入没有完整候选时，
+最多对 12 个首音节备选各做一次“对整个剩余输入的完整解码”。现改为最多 4 次、总耗时上限 60 ms。
+
+新增诊断：`adb shell setprop debug.sime.perf 1`，然后 `adb logcat -s SimePerf`，每次解码输出
+`decode total=…ms native=…ms probe=…ms(n=…) other=…ms layout=… buffer=… selections=… candidates=…`，
+用于区分卡顿来自原生解码、探测，还是 Java 侧其余处理。不开启时每次解码只多一次系统属性读取。
