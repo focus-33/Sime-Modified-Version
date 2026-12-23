@@ -76,8 +76,6 @@ public final class LearnedSentenceStore {
     private final Map<String, List<Entry>> entriesByLayoutPinyin = new HashMap<>();
     /** Original LinkedHashMap order, retained when an indexed query joins several codes. */
     private final Map<Entry, Integer> entryOrder = new IdentityHashMap<>();
-    /** Cached immutable snapshot; rebuilt only after the learned-entry set changes. */
-    private List<Entry> entriesSnapshot;
 
     public LearnedSentenceStore(File file) {
         this.file = file;
@@ -89,13 +87,9 @@ public final class LearnedSentenceStore {
         return !entries.isEmpty();
     }
 
-    /** Return a stable, read-only snapshot of all learned sentences. */
+    /** Return a stable snapshot of all learned sentences. */
     public synchronized List<Entry> entries() {
-        if (entriesSnapshot == null) {
-            entriesSnapshot = java.util.Collections.unmodifiableList(
-                    new ArrayList<>(entries.values()));
-        }
-        return entriesSnapshot;
+        return new ArrayList<>(entries.values());
     }
 
     /**
@@ -294,7 +288,6 @@ public final class LearnedSentenceStore {
                 text, uses, evidence, now, keepTopPriority, topPriorityAt));
         trim();
         rebuildIndexes();
-        entriesSnapshot = null;
         save();
     }
 
