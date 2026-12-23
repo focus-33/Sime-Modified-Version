@@ -96,9 +96,9 @@ private:
     std::size_t leave_size_ = 0;
 
     // Quantization tables: pro is 65536-entry (16-bit), bow is 256-entry (8-bit).
-    std::vector<std::vector<float>> qt_pro_;    // [level][0..65535]
-    std::vector<std::vector<float>> qt_bow_;    // [level][0..255]
-    std::vector<float> qt_leaf_pro_;            // [0..65535]
+    std::vector<const float*> qt_pro_;             // mmap-backed [level][0..65535]
+    std::vector<const float*> qt_bow_;             // mmap-backed [level][0..255]
+    const float* qt_leaf_pro_ = nullptr;           // mmap-backed [0..65535]
 
     // Token → level-1 node index lookup (O(1) instead of binary search).
     // l1_index_[token] == index into node_levels_[1], or UINT32_MAX if absent.
