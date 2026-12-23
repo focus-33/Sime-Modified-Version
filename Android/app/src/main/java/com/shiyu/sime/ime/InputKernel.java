@@ -1802,6 +1802,9 @@ public class InputKernel {
     private long perfProbeNs;
     private int perfProbeCalls;
 
+    /** Skip five consecutive eligible T9 probes after a probe round finds no result. */
+    private int t9ProbeSkipRemaining;
+
     /** Upper bounds for the first-syllable probe: each probe is a full native decode. */
     private static final int MAX_FIRST_SYLLABLE_PROBES = 4;
     private static final long PROBE_BUDGET_MS = 60L;
@@ -2211,9 +2214,16 @@ public class InputKernel {
                 }
             }
         }
-        if (hasComplete) return existing;
+        if (hasComplete) {
+            t9ProbeSkipRemaining = 0;
+            return existing;
+        }
 
         if (alternatives == null || alternatives.length == 0) return existing;
+        if (t9ProbeSkipRemaining > 0) {
+            t9ProbeSkipRemaining--;
+            return existing;
+        }
         List<DecodeResult> expanded = new ArrayList<>();
         if (existing != null) Collections.addAll(expanded, existing);
         java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -2223,6 +2233,7 @@ public class InputKernel {
         final long probeStart = System.nanoTime();
         final long probeDeadline = probeStart + PROBE_BUDGET_MS * 1_000_000L;
         int probes = 0;
+        int addedResults = 0;
         for (String syllable : alternatives) {
             // Each probe is a full native decode of the remaining digits; a long input
             // multiplies that cost. Bound both the count and the total time.
@@ -2251,10 +2262,15 @@ public class InputKernel {
                 expanded.add(new DecodeResult(candidate.text, candidate.units, consumedInput,
                         candidate.tokenIds, candidate.score, candidate.fuzzyMatchCount,
                         candidate.fuzzyPenalty));
+                addedResults++;
             }
         }
         perfProbeNs += System.nanoTime() - probeStart;
         perfProbeCalls += probes;
+        if (probes > 0) {
+            // A hit restores normal probing; a miss skips the next five eligible buffers.
+            t9ProbeSkipRemaining = addedResults > 0 ? 0 : 5;
+        }
         return expanded.toArray(new DecodeResult[0]);
     }
 
@@ -2966,6 +2982,7 @@ public class InputKernel {
      * Reset the current composition but keep language-model context.
      */
     private void resetInput() {
+        t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
         selectionTokenIds.clear();
@@ -3028,6 +3045,7 @@ public class InputKernel {
     }
 
     private void resetAll() {
+        t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
         selectionTokenIds.clear();
