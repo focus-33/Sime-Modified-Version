@@ -1042,14 +1042,14 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
         std::u32string text_u32 = ToText(edge);
         if (text_u32.empty()) continue;
 
-        std::string text_utf8 = TextFromU32(text_u32);
-        if (blocked_texts_.contains(text_utf8) || dedup.contains(text_utf8)) continue;
-
         std::u32string alignment_u32;
         for (char32_t ch : text_u32) {
             if (ch != 0x2581) alignment_u32.push_back(ch);
         }
         std::string alignment_text = TextFromU32(alignment_u32);
+
+        std::string text_utf8 = TextFromU32(text_u32);
+        if (blocked_texts_.contains(text_utf8) || dedup.contains(text_utf8)) continue;
 
         std::size_t distance = (total > edge.end) ? (total - edge.end) : 0;
         float_t dist_penalty =
