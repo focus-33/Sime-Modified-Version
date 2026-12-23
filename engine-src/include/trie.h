@@ -75,7 +75,8 @@ public:
     using CharExpander = const char* (*)(uint8_t);
     std::vector<SearchResult> PrefixSearchT9(
         std::string_view digits, CharExpander expand,
-        std::size_t max_num = 96) const;
+        std::size_t max_num = 96,
+        std::size_t min_input_len = 0) const;
 
     // Incremental frontier APIs used by decoder cache layers.
     struct PinyinState {
