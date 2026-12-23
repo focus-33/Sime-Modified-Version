@@ -1612,9 +1612,6 @@ public class InputKernel {
         }
         learnSelectedCandidate(c);
         state.select(tradTextOf(c), c.units, c.consumed);
-        // A manual pick changes the undecided T9 suffix and its decode context.
-        // Do not carry a failed-probe cooldown from the previous composition.
-        t9ProbeSkipRemaining = 0;
         selectionTokenIds.add(c.tokenIds);
         if (state.fullySelected()) {
             String out = state.committedText();
