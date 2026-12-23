@@ -75,8 +75,7 @@ public:
     using CharExpander = const char* (*)(uint8_t);
     std::vector<SearchResult> PrefixSearchT9(
         std::string_view digits, CharExpander expand,
-        std::size_t max_num = 96,
-        std::size_t min_input_len = 0) const;
+        std::size_t max_num = 96) const;
 
     // Incremental frontier APIs used by decoder cache layers.
     struct PinyinState {
@@ -166,8 +165,7 @@ private:
     // Fused T9 advance: expand digit to letters and advance all states
     // in one pass, avoiding per-letter vector copies.
     void AdvanceT9(std::vector<PinyinState>& states,
-                   const char* letters,
-                   bool allow_syllable_skip = true) const;
+                   const char* letters) const;
 
     const std::vector<std::size_t>& GetSepDescendants(std::size_t pos) const;
 
