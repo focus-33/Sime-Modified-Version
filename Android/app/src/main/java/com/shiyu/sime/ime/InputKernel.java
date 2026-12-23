@@ -2212,7 +2212,7 @@ public class InputKernel {
         for (DecodeResult r : expanded) {
             if (r != null && r.text != null) seen.add(r.text + "\u0001" + r.consumed);
         }
-        final long probeDeadline = probeStart + PROBE_BUDGET_MS * 1_000_000L;
+        final long probeDeadline = System.nanoTime() + PROBE_BUDGET_MS * 1_000_000L;
         int probes = 0;
         int addedResults = 0;
         for (String syllable : alternatives) {
