@@ -433,13 +433,14 @@ std::vector<SearchResult> DoubleArray::PrefixSearchT9(
         } else {
             const char* letters = expand(ch);
             if (letters && letters[0]) {
-                AdvanceT9(states, letters);
+                // This scan discards fuzzy paths by design; do not let them
+                // consume the state budget before the exact-only filter.
+                AdvanceT9(states, letters, /*allow_syllable_skip=*/false);
             } else {
                 states.clear();
                 break;
             }
         }
-        std::erase_if(states, [](const PinyinState& s) { return s.fuzzy; });
         record_matches(i + 1);
     }
     return results;
@@ -603,16 +604,19 @@ void DoubleArray::AdvancePinyin(std::vector<PinyinState>& states,
         }
     }
 
-    // Deduplicate by pos (prefer exact path, then smallest depth)
+    // A trie position can have distinct future behavior at different depths:
+    // only depth==1 may skip a syllable. Merge only equivalent (pos, depth)
+    // states, preferring the exact path when both have identical behavior.
     std::sort(next.begin(), next.end(),
               [](const PinyinState& a, const PinyinState& b) {
                   if (a.pos != b.pos) return a.pos < b.pos;
+                  if (a.depth != b.depth) return a.depth < b.depth;
                   if (a.fuzzy != b.fuzzy) return !a.fuzzy && b.fuzzy;
-                  return a.depth < b.depth;
+                  return false;
               });
     next.erase(std::unique(next.begin(), next.end(),
                            [](const PinyinState& a, const PinyinState& b) {
-                               return a.pos == b.pos;
+                               return a.pos == b.pos && a.depth == b.depth;
                            }), next.end());
 
     // Cap state count to prevent combinatorial explosion (T9)
@@ -623,7 +627,8 @@ void DoubleArray::AdvancePinyin(std::vector<PinyinState>& states,
 }
 
 void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
-                            const char* letters) const {
+                            const char* letters,
+                            bool allow_syllable_skip) const {
     auto canSkip = [&](const PinyinState& s) -> bool {
         return s.depth == 1;
     };
@@ -636,7 +641,7 @@ void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
     for (const auto& s : states) {
         // Pre-compute shared state: separator child and sep descendants
         std::size_t sep_child = TryChild(s.pos, static_cast<uint8_t>('\''));
-        bool need_skip = canSkip(s);
+        bool need_skip = allow_syllable_skip && canSkip(s);
         const std::vector<std::size_t>* seps = nullptr;
         if (need_skip) {
             seps = &GetSepDescendants(s.pos);

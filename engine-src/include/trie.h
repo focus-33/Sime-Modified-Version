@@ -166,7 +166,8 @@ private:
     // Fused T9 advance: expand digit to letters and advance all states
     // in one pass, avoiding per-letter vector copies.
     void AdvanceT9(std::vector<PinyinState>& states,
-                   const char* letters) const;
+                   const char* letters,
+                   bool allow_syllable_skip = true) const;
 
     const std::vector<std::size_t>& GetSepDescendants(std::size_t pos) const;
 
