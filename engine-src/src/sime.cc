@@ -1071,9 +1071,11 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
 
         const auto aligned = top_prefix_ends.find(alignment_text);
         if (aligned != top_prefix_ends.end()) {
-            if (aligned_texts.insert(text_utf8).second) {
+            if (aligned_texts.contains(text_utf8)) continue;
+            if (edge.end == aligned->second) {
+                aligned_texts.insert(text_utf8);
                 DecodeResult entry{text_utf8, std::move(edge_py),
-                                   ExtractTokens({edge}), score, aligned->second};
+                                   ExtractTokens({edge}), score, edge.end};
                 const auto at = l2_index_by_text.find(text_utf8);
                 if (at == l2_index_by_text.end()) {
                     l2_index_by_text.emplace(text_utf8, best_l2.size());
@@ -1081,8 +1083,8 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                 } else {
                     best_l2[at->second] = std::move(entry);
                 }
+                continue;
             }
-            continue;
         }
 
         PushBestLayer2Entry(
