@@ -51,7 +51,6 @@ public class SimeEngine {
     private static native void nativeReleaseMemory();
     private static native void nativePurgeAllocator();
     private static native void nativeLogMemory(String tag);
-    private static native boolean nativeIsPerfLogging();
     private static native void nativeClearResults();
 
     // Decode methods store results in C++, return count.
@@ -128,11 +127,6 @@ public class SimeEngine {
     /** Return the allocator's freed (dirty) pages to the kernel now. */
     public void purgeAllocator() {
         if (sLoaded) nativePurgeAllocator();
-    }
-
-    /** True when `adb shell setprop debug.sime.perf 1` is set (decode timing to logcat "SimePerf"). */
-    public static boolean perfLoggingEnabled() {
-        return sLoaded && nativeIsPerfLogging();
     }
 
     /** Memory diagnostics to logcat tag "SimeMem"; only when debug.sime.meminfo=1. */
