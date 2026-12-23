@@ -955,6 +955,11 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     const float_t penalty_per_unit =
         std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
 
+    // Record every cumulative text prefix in each full-sentence path. A Layer 2
+    // phrase can correspond to several consecutive tokens in Layer 1.
+    std::unordered_map<std::string,
+        std::unordered_map<std::string, std::size_t>> l1_prefix_ends;
+
     // === Layer 1: Full sentence N-best ===
     // (frag_penalty is already in beam scores via edge.penalty)
     {
@@ -970,6 +975,20 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
             if (text.empty() || blocked_texts_.contains(text)
                 || !l1_seen.insert(text).second) continue;
             std::string py = ExtractUnits(path, combined_input);
+
+            std::u32string prefix_u32;
+            for (const auto& link : path) {
+                if (link.id == NotToken) continue;
+                const std::u32string token = ToText(link);
+                for (char32_t ch : token) {
+                    if (ch != 0x2581) prefix_u32.push_back(ch);
+                }
+                if (!prefix_u32.empty()) {
+                    std::u32string prefix_copy = prefix_u32;
+                    l1_prefix_ends[text].emplace(
+                        TextFromU32(prefix_copy), link.end);
+                }
+            }
 
             l1.push_back({std::move(text), std::move(py),
                           ExtractTokens(path),
@@ -997,6 +1016,14 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::vector<DecodeResult> best_l2;
     std::unordered_map<std::string, std::size_t> l2_index_by_text;
 
+    std::unordered_map<std::string, std::size_t> top_prefix_ends;
+    if (!results.empty()) {
+        const auto found = l1_prefix_ends.find(results.front().text);
+        if (found != l1_prefix_ends.end()) top_prefix_ends = found->second;
+    }
+    std::unordered_set<std::string> aligned_texts;
+    std::unordered_map<std::string, float_t> best_variant_score;
+
     // Skip leading apostrophe-only columns (those carry only a NotToken
     // sentinel edge). Without this, an input that starts with `'` (e.g.
     // a leftover after partial commit) leaves Layer 2 with zero candidates.
@@ -1013,6 +1040,12 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
 
         std::string text_utf8 = TextFromU32(text_u32);
         if (blocked_texts_.contains(text_utf8) || dedup.contains(text_utf8)) continue;
+
+        std::u32string alignment_u32;
+        for (char32_t ch : text_u32) {
+            if (ch != 0x2581) alignment_u32.push_back(ch);
+        }
+        std::string alignment_text = TextFromU32(alignment_u32);
 
         std::size_t distance = (total > edge.end) ? (total - edge.end) : 0;
         float_t dist_penalty =
@@ -1033,6 +1066,25 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
             ? AbbreviatePieces(edge.pieces, slice)
             : "";
         std::size_t cnt = edge.end;
+        auto best = best_variant_score.emplace(text_utf8, score);
+        if (!best.second && score > best.first->second) best.first->second = score;
+
+        const auto aligned = top_prefix_ends.find(alignment_text);
+        if (aligned != top_prefix_ends.end()) {
+            if (aligned_texts.insert(text_utf8).second) {
+                DecodeResult entry{text_utf8, std::move(edge_py),
+                                   ExtractTokens({edge}), score, aligned->second};
+                const auto at = l2_index_by_text.find(text_utf8);
+                if (at == l2_index_by_text.end()) {
+                    l2_index_by_text.emplace(text_utf8, best_l2.size());
+                    best_l2.push_back(std::move(entry));
+                } else {
+                    best_l2[at->second] = std::move(entry);
+                }
+            }
+            continue;
+        }
+
         PushBestLayer2Entry(
             best_l2,
             l2_index_by_text,
@@ -1067,6 +1119,15 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
             l2_index_by_text,
             {std::move(text_utf8), std::move(edge_py),
              ExtractTokens({edge}), score, edge.end});
+    }
+
+    for (const auto& text : aligned_texts) {
+        const auto at = l2_index_by_text.find(text);
+        const auto best = best_variant_score.find(text);
+        if (at != l2_index_by_text.end() && best != best_variant_score.end()
+                && best->second > best_l2[at->second].score) {
+            best_l2[at->second].score = best->second;
+        }
     }
 
     ApplyWordPhraseWeights(best_l2, user_sentence_,
