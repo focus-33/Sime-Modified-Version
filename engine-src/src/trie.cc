@@ -604,19 +604,16 @@ void DoubleArray::AdvancePinyin(std::vector<PinyinState>& states,
         }
     }
 
-    // A trie position can have distinct future behavior at different depths:
-    // only depth==1 may skip a syllable. Merge only equivalent (pos, depth)
-    // states, preferring the exact path when both have identical behavior.
+    // Deduplicate by pos (prefer exact path, then smallest depth)
     std::sort(next.begin(), next.end(),
               [](const PinyinState& a, const PinyinState& b) {
                   if (a.pos != b.pos) return a.pos < b.pos;
-                  if (a.depth != b.depth) return a.depth < b.depth;
                   if (a.fuzzy != b.fuzzy) return !a.fuzzy && b.fuzzy;
-                  return false;
+                  return a.depth < b.depth;
               });
     next.erase(std::unique(next.begin(), next.end(),
                            [](const PinyinState& a, const PinyinState& b) {
-                               return a.pos == b.pos && a.depth == b.depth;
+                               return a.pos == b.pos;
                            }), next.end());
 
     // Cap state count to prevent combinatorial explosion (T9)
@@ -676,16 +673,19 @@ void DoubleArray::AdvanceT9(std::vector<PinyinState>& states,
         }
     }
 
-    // Deduplicate by pos (prefer exact path, then smallest depth)
+    // A trie position can have distinct future behavior at different depths:
+    // only depth==1 may skip a syllable. Merge only equivalent (pos, depth)
+    // states, preferring the exact path when both have identical behavior.
     std::sort(next.begin(), next.end(),
               [](const PinyinState& a, const PinyinState& b) {
                   if (a.pos != b.pos) return a.pos < b.pos;
+                  if (a.depth != b.depth) return a.depth < b.depth;
                   if (a.fuzzy != b.fuzzy) return !a.fuzzy && b.fuzzy;
-                  return a.depth < b.depth;
+                  return false;
               });
     next.erase(std::unique(next.begin(), next.end(),
                            [](const PinyinState& a, const PinyinState& b) {
-                               return a.pos == b.pos;
+                               return a.pos == b.pos && a.depth == b.depth;
                            }), next.end());
 
     constexpr std::size_t MaxT9States = 512;
