@@ -958,7 +958,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     // Record every cumulative text prefix in each full-sentence path. A Layer 2
     // phrase can correspond to several consecutive tokens in Layer 1.
     std::unordered_map<std::string,
-        std::unordered_map<std::string, std::size_t>> l1_prefix_ends;
+        std::vector<std::pair<std::string, std::size_t>>> l1_prefix_ends;
 
     // === Layer 1: Full sentence N-best ===
     // (frag_penalty is already in beam scores via edge.penalty)
@@ -985,7 +985,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                 }
                 if (!prefix_u32.empty()) {
                     std::u32string prefix_copy = prefix_u32;
-                    l1_prefix_ends[text].emplace(
+                    l1_prefix_ends[text].emplace_back(
                         TextFromU32(prefix_copy), link.end);
                 }
             }
@@ -1019,7 +1019,11 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::unordered_map<std::string, std::size_t> top_prefix_ends;
     if (!results.empty()) {
         const auto found = l1_prefix_ends.find(results.front().text);
-        if (found != l1_prefix_ends.end()) top_prefix_ends = found->second;
+        if (found != l1_prefix_ends.end()) {
+            for (const auto& prefix : found->second) {
+                top_prefix_ends.emplace(prefix.first, prefix.second);
+            }
+        }
     }
     std::unordered_set<std::string> aligned_texts;
     std::unordered_map<std::string, float_t> best_variant_score;
