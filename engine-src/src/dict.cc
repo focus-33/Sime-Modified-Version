@@ -132,10 +132,6 @@ void Dict::ReleasePages() const {
     if (mmap_addr_ && mmap_len_ > 0) madvise(mmap_addr_, mmap_len_, MADV_DONTNEED);
 }
 
-void Dict::ReleaseTransientBuffers() const {
-    std::vector<Item>().swap(scratch_);
-}
-
 Dict::Entry Dict::GetEntry(DatType type, uint32_t index) const {
     if (index >= side_offsets_[type].size()) return {nullptr, 0};
     scratch_.clear();
