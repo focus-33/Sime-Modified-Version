@@ -1,8 +1,6 @@
 package com.shiyu.sime.ime.keyboard;
 
 import android.content.Context;
-import android.view.View;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
 import com.shiyu.sime.ime.data.Symbols;
@@ -17,17 +15,11 @@ import com.shiyu.sime.ime.theme.Typography;
  * category tab in the bottom navigation row; tab keys are wired with
  * a custom listener so the controller can rebuild the grid in place.
  *
- * <p>The bottom row pins ← on the left and puts the tab strip inside a
- * {@link HorizontalScrollView} — categories overflow a normal phone
- * width, so the user scrolls horizontally to reach more tabs. ⌫ lives
- * inside the symbol grid (row 3 right) per doubao layout.
+ * <p>The bottom row contains only the category tabs. They share the
+ * full row width equally; system Back leaves the symbol keyboard. ⌫
+ * lives inside the symbol grid (row 3 right) per doubao layout.
  */
 public class SymbolKeyboardView extends KeyboardView {
-
-    /** Width per tab key inside the scrollable strip. */
-    private static final int TAB_WIDTH_DP = 52;
-    /** Width of the pinned ← side key: two normal category-key positions. */
-    private static final int SIDE_KEY_WIDTH_DP = 104;
 
     private KeyboardContainer grid;
     private final KeyView[] tabKeys = new KeyView[SymbolLayout.tabCount()];
@@ -61,15 +53,6 @@ public class SymbolKeyboardView extends KeyboardView {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, 0, 0, 0);
 
-        bar.addView(
-                makeKey(KeyDef.function("←", SimeKey.toBack()).labelSize(Typography.TITLE).build()),
-                new LinearLayout.LayoutParams(dp(SIDE_KEY_WIDTH_DP), LinearLayout.LayoutParams.MATCH_PARENT));
-
-        HorizontalScrollView scroll = new HorizontalScrollView(getContext());
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout strip = new LinearLayout(getContext());
-        strip.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < SymbolLayout.tabCount(); i++) {
             final int idx = i;
             KeyDef def = KeyDef.normal(Symbols.TAB_NAMES[i], null)
@@ -82,28 +65,11 @@ public class SymbolKeyboardView extends KeyboardView {
                 if (idx != currentTab) loadTab(idx);
             });
             tabKeys[i] = kv;
-            strip.addView(kv, new LinearLayout.LayoutParams(
-                    dp(TAB_WIDTH_DP), LinearLayout.LayoutParams.MATCH_PARENT));
+            bar.addView(kv, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         }
-        scroll.addView(strip, new HorizontalScrollView.LayoutParams(
-                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
-                HorizontalScrollView.LayoutParams.MATCH_PARENT));
-        bar.addView(scroll, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
         return bar;
-    }
-
-    private KeyView makeKey(KeyDef def) {
-        KeyView kv = new KeyView(getContext(), theme, def, 3f, 5f);
-        kv.setListener((d, action) -> {
-            if (action == KeyView.KeyAction.CLICK && d.clickAction != null) {
-                emit(d.clickAction);
-            } else if (action == KeyView.KeyAction.LONG_PRESS && d.longPressAction != null) {
-                emit(d.longPressAction);
-            }
-        });
-        return kv;
     }
 
     private void loadTab(int tab) {
