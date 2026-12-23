@@ -605,7 +605,7 @@ void Sime::InitNumNet(std::string_view start,
                     }
                     const std::size_t region_end = add ? i + 3 : i + 2;  // in variant keys
                     auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
-                        variant, Dict::NumToLettersLower, 256);
+                        variant, Dict::NumToLettersLower, 512, region_end);
                     for (const auto& r : results) {
                         if (r.length < region_end) continue;
                         const std::size_t typed_len = add ? r.length - 1 : r.length + 1;
