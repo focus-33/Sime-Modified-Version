@@ -246,7 +246,7 @@ void Sime::ReleaseMemory() const {
     dict_.ResetSepCaches();
     dict_.ReleasePages();
     scorer_.ReleasePages();
-    if (gru_) gru_->ReleasePages();
+    // Keep GRU embedding mmap pages resident; avoid idle-time MADV_DONTNEED.
 }
 
 void Sime::ResetCaches() const {
