@@ -1910,6 +1910,9 @@ public class InputKernel {
                     learnedLayoutId(), typedCode.toLowerCase(java.util.Locale.ROOT));
         }
 
+        // A complete exact learned match also restores the normal probe cadence.
+        if (!exactLearnedEntries.isEmpty()) t9ProbeSkipRemaining = 0;
+
         // If neither the native decode nor an exact learned entry covers the whole input,
         // probe legal first-syllable alternatives. Exact learned matches are already appended
         // below, so probing them again only repeats expensive native decodes.
