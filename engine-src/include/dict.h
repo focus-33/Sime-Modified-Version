@@ -43,8 +43,6 @@ public:
     // Give resident pages of the mmap'd dictionary back to the kernel; they are
     // faulted in again from the page cache on the next lookup.
     void ReleasePages() const;
-    // Drop the reusable GetEntry scratch buffer during idle-time memory trim.
-    void ReleaseTransientBuffers() const;
 
     // Cache trim. See trie::DoubleArray::ClearSepCache / ResetSepCache.
     void ClearSepCaches() const {
