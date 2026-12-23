@@ -1958,9 +1958,14 @@ public class InputKernel {
 
         // Preserve native results and split manually confirmed syllables from ordinary LM results.
         DecodeResult lmFirst = null;
+        // After a Hanzi has been manually selected, the remaining T9 input is a Chinese continuation.
+        // Do not show standalone ASCII English DAT matches as fallback candidates.
+        boolean suppressEnglishFallback = chineseLayout == ChineseLayout.T9
+                && hasSelectedHanzi();
         for (DecodeResult r : candidateRaw) {
             String text = r.text != null ? r.text : "";
             if (text.isEmpty() || (tuning != null && tuning.isBlocked(text))) continue;
+            if (suppressEnglishFallback && isAsciiWordText(text)) continue;
             int consumed = r.consumed + startStripped;
             if (chineseLayout == ChineseLayout.T9 && !digits.isEmpty()) {
                 // Native T9 consumption counts digit characters, while the
@@ -3021,6 +3026,27 @@ public class InputKernel {
 
     private static boolean isAsciiWordChar(char c) {
         return c <= 0x7f && (Character.isLetterOrDigit(c) || c == '_');
+    }
+
+    private static boolean isAsciiWordText(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (int i = 0; i < text.length(); i++) {
+            if (!isAsciiWordChar(text.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private boolean hasSelectedHanzi() {
+        for (InputState.Selection selection : state.selections) {
+            String text = selection.text;
+            if (text == null) continue;
+            for (int i = 0; i < text.length();) {
+                int codePoint = text.codePointAt(i);
+                if (Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN) return true;
+                i += Character.charCount(codePoint);
+            }
+        }
+        return false;
     }
 
     private void resetAll() {
