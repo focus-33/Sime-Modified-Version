@@ -72,16 +72,15 @@ bool Scorer::Load(const std::filesystem::path& path) {
     qt_bow_.resize(static_cast<std::size_t>(num_));
     for (int lvl = 0; lvl < num_; ++lvl) {
         if (p + ProTableBytes + BowTableBytes > end) { Reset(); return false; }
-        qt_pro_[static_cast<std::size_t>(lvl)].resize(65536);
-        std::memcpy(qt_pro_[static_cast<std::size_t>(lvl)].data(), p, ProTableBytes);
+        qt_pro_[static_cast<std::size_t>(lvl)] =
+            reinterpret_cast<const float*>(p);
         p += ProTableBytes;
-        qt_bow_[static_cast<std::size_t>(lvl)].resize(256);
-        std::memcpy(qt_bow_[static_cast<std::size_t>(lvl)].data(), p, BowTableBytes);
+        qt_bow_[static_cast<std::size_t>(lvl)] =
+            reinterpret_cast<const float*>(p);
         p += BowTableBytes;
     }
     if (p + ProTableBytes > end) { Reset(); return false; }
-    qt_leaf_pro_.resize(65536);
-    std::memcpy(qt_leaf_pro_.data(), p, ProTableBytes);
+    qt_leaf_pro_ = reinterpret_cast<const float*>(p);
     p += ProTableBytes;
 
     // Map SoA node levels: tokens | pro_q (pad4) | bow_q (pad4) | down.
@@ -132,21 +131,23 @@ void Scorer::ReleasePages() const {
 }
 
 void Scorer::Reset() {
-    if (mmap_addr_ && mmap_addr_ != MAP_FAILED) {
-        munmap(mmap_addr_, mmap_len_);
-    }
-    mmap_addr_ = nullptr;
-    mmap_len_ = 0;
-    num_ = 0;
-    sizes_.clear();
+    // Invalidate every pointer into the mapping before unmapping it.
     node_levels_.clear();
     leaf_tokens_ = nullptr;
     leaf_pro_q_ = nullptr;
     leave_size_ = 0;
     qt_pro_.clear();
     qt_bow_.clear();
-    qt_leaf_pro_.clear();
+    qt_leaf_pro_ = nullptr;
     l1_index_.clear();
+    sizes_.clear();
+    num_ = 0;
+
+    if (mmap_addr_ && mmap_addr_ != MAP_FAILED) {
+        munmap(mmap_addr_, mmap_len_);
+    }
+    mmap_addr_ = nullptr;
+    mmap_len_ = 0;
 }
 
 void Scorer::BuildL1Index() {
