@@ -543,7 +543,7 @@ public class InputKernel {
         List<Word> words = new ArrayList<>();
         if (!privateField && learnedSentenceStore != null) {
             for (LearnedSentenceStore.Entry e : learnedSentenceStore.findSuffixes(
-                    learnedLayoutId(), digits, 2, 3)) {
+                    learnedLayoutId(), digits, 1, 3)) {
                 if (e.text == null || e.text.codePointCount(0, e.text.length()) < 2) continue;
                 words.add(new Word(e.text, e.pinyin == null ? "" : e.pinyin, e.code));
             }
@@ -1870,7 +1870,6 @@ public class InputKernel {
 
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
-        List<DecodeResult> topLearnedSentences = new ArrayList<>();
         // [PD-V15] words learned earlier, matched only at the start of longer input
         List<DecodeResult> learnedPrefixCandidates = new ArrayList<>();
         List<DecodeResult> manualCandidates = new ArrayList<>();
@@ -1923,15 +1922,12 @@ public class InputKernel {
                 DecodeResult learned = new DecodeResult(entry.text, entry.pinyin, consumedInput);
                 String key = candidateKey(learned);
                 if (memoryKeys.add(key)) learnedCandidates.add(learned);
-                if (learnedSentenceStore.isTopPriorityActive(entry, System.currentTimeMillis())) {
-                    topLearnedSentences.add(learned);
-                }
             }
             // [PD-V12] Words/phrases the user has confirmed once are offered again at
             // the start of longer input (e.g. 屐齿 trained on "54244" inside a long sentence).
             // Only entries whose reading agrees with syllables already fixed are used.
             for (LearnedSentenceStore.Entry entry : learnedSentenceStore.findPrefixes(
-                    layoutId, typedCode.toLowerCase(), 2, 3)) {
+                    layoutId, typedCode.toLowerCase(), 1, 3)) {
                 if (tuning != null && tuning.isBlocked(entry.text)) continue;
                 // [PD-V30] a single remembered character (e.g. a trained "字") must not jump in
                 // behind the best sentence of every input that merely starts with its keys
@@ -2136,15 +2132,6 @@ public class InputKernel {
         // [PD-V5] User ordering rules (升序/降序/移动到首位/末尾) apply to EVERY candidate,
         // including learned candidates. They start with high priority
         // but are no longer immune to the user's own adjustments.
-        // A completed multi-selection sentence is recalled at rank one after one explicit
-        // completion. Apply it before direct T9 promotions so a later explicit whole-code
-        // choice can still advance its candidate above the learned fallback.
-        for (DecodeResult learned : topLearnedSentences) {
-            for (int i = out.size() - 1; i >= 0; i--) {
-                if (candidateKey(out.get(i)).equals(candidateKey(learned))) out.remove(i);
-            }
-            out.add(0, learned);
-        }
         // Each explicit direct T9 selection moves that candidate up one visible rank.
         // The target rank is persisted; native candidate scores are otherwise untouched.
         if (!privateField && chineseLayout == ChineseLayout.T9
@@ -2917,6 +2904,8 @@ public class InputKernel {
                 && hasPendingManualPicks()
                 && candidate.consumed >= state.buffer.length()
                 && savedText.codePointCount(0, savedText.length()) > 1;
+        final boolean completedExactInput = state.selections.isEmpty()
+                && candidate.consumed >= state.buffer.length();
         int selectedRank = -1;
         for (int i = 0; i < candidates.size(); i++) {
             DecodeResult visible = candidates.get(i);
@@ -2933,10 +2922,9 @@ public class InputKernel {
         if (learnedSentenceStore == null && !directT9Selection) return;
         pendingLearningActions.add(() -> {
             if (learnedSentenceStore != null) {
-                if (completedManualPhrase) {
+                if (completedManualPhrase || completedExactInput) {
                     learnedSentenceStore.learnCompletedSentence(
                             layout, savedCode, savedPinyin, savedText);
-                    
                 } else {
                     learnedSentenceStore.learn(layout, savedCode, savedPinyin, savedText);
                     
