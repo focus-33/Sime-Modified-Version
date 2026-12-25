@@ -112,6 +112,16 @@ public class InputKernel {
                  List<PinyinAlt> pinyinAlts, String topUnits,
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker,
+                 int wordToCharCandidateIndex) {
+            this(state, candidates, pinyinAlts, topUnits, mode, chineseLayout,
+                    englishBuffer, inPunctuationPicker, wordToCharCandidateIndex,
+                    0L, 0L, 0L, 0L, 0L);
+        }
+
+        public Snapshot(InputState state, List<DecodeResult> candidates,
+                 List<PinyinAlt> pinyinAlts, String topUnits,
+                 KeyboardMode mode, ChineseLayout chineseLayout,
+                 String englishBuffer, boolean inPunctuationPicker,
                  int wordToCharCandidateIndex, long diagId, long diagDecodeNs,
                  long diagNativeNs, long diagProbeNs, long diagPublishNs) {
             this.state = state;
