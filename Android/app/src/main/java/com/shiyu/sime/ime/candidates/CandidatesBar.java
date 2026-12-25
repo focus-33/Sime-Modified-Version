@@ -459,7 +459,7 @@ public class CandidatesBar extends FrameLayout {
         Log.d("SIME_CAND_LATENCY", "stage=populate"
                 + " elapsed_ms=" + ((System.nanoTime() - candidatePopulateStartNs) / 1_000_000.0)
                 + " count=" + (candidates == null ? 0 : candidates.size())
-                + " buffer=" + (state == null ? "" : state.buffer));
+                + " buffer_len=" + (state == null ? 0 : state.buffer.length()));
         if (pickerMode && (pickerModeChanged || candidateListChanged)) {
             post(this::layoutPickerCells);
         }
