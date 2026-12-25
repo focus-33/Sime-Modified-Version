@@ -1,5 +1,8 @@
 package com.shiyu.sime.ime.engine;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Per-decode diagnostic counters. This class records timings only; it never
  * participates in candidate generation or changes decoder decisions.
@@ -37,6 +40,16 @@ public final class DecodeDiagnostics {
         public int bestUnitsCalls;
         public int bestUnitsCacheHits;
         public boolean cacheHit;
+        /** Exact normalized query keys attempted by TunedDecoder's first-syllable probes. */
+        public final Set<String> tunedProbeKeys = new HashSet<>();
+        public int kernelProbeOverlapCalls;
+        public long kernelProbeOverlapNs;
+    }
+
+    /** In-memory query key only; never emitted to logcat. */
+    public static String probeKey(String start, String digits, int limit) {
+        return (start == null ? "" : start) + '\u0001'
+                + (digits == null ? "" : digits) + '\u0001' + limit;
     }
 
     public static void begin() {
@@ -66,8 +79,11 @@ public final class DecodeDiagnostics {
                 + " tuned_num_ms=" + ms(s.tunedNumNs)
                 + " tuned_probe_calls=" + s.tunedProbeCalls
                 + " tuned_probe_ms=" + ms(s.tunedProbeNs)
+                + " tuned_probe_keys=" + s.tunedProbeKeys.size()
                 + " kernel_probe_calls=" + s.kernelProbeCalls
                 + " kernel_probe_ms=" + ms(s.kernelProbeNs)
+                + " kernel_probe_overlap_calls=" + s.kernelProbeOverlapCalls
+                + " kernel_probe_overlap_ms=" + ms(s.kernelProbeOverlapNs)
                 + " token_count_calls=" + s.tokenCountCalls
                 + " token_count_ms=" + ms(s.tokenCountNs)
                 + " best_units_calls=" + s.bestUnitsCalls
