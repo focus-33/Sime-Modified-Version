@@ -1852,6 +1852,8 @@ public class InputKernel {
         String cacheKey = decodeCacheKey();
         DecodedSnapshot cached = decodeCache.get(cacheKey);
         if (cached != null) {
+            DecodeDiagnostics.Stats cachedDiag = DecodeDiagnostics.current();
+            if (cachedDiag != null) cachedDiag.cacheHit = true;
             candidates = cached.candidates;
             pinyinAlts = cached.pinyinAlts;
             topUnits = cached.topUnits;
