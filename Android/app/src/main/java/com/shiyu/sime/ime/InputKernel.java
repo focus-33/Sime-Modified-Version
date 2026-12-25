@@ -2026,9 +2026,8 @@ public class InputKernel {
             for (DecodeResult r : manualCandidates) if (r != lmFirst) out.add(r);
         } else {
             out.addAll(manualCandidates);
-            // Ordinary learned multi-character phrases precede the current native LM winner.
-            // Single-character memories remain fallbacks; completed whole sentences with an
-            // active top-priority signal are promoted separately below.
+            // Exact learned multi-character matches are promoted to the first slot
+            // after candidate filtering; single-character memories remain fallbacks here.
             for (DecodeResult learned : learnedCandidates) {
                 if (learned.text != null
                         && learned.text.codePointCount(0, learned.text.length()) >= 2
@@ -2129,15 +2128,30 @@ public class InputKernel {
             out = grouped;
         }
 
-        // [PD-V5] User ordering rules (升序/降序/移动到首位/末尾) apply to EVERY candidate,
-        // including learned candidates. They start with high priority
-        // but are no longer immune to the user's own adjustments.
-        // Each explicit direct T9 selection moves that candidate up one visible rank.
-        // The target rank is persisted; native candidate scores are otherwise untouched.
+        // [PD-V5] Direct T9 selection history adjusts ordinary candidate ordering.
         if (!privateField && chineseLayout == ChineseLayout.T9
                 && repeatedCandidateMemory != null && !typedCode.isEmpty() && !out.isEmpty()) {
             repeatedCandidateMemory.applyPromotions(typedCode, out);
         }
+
+        // A single explicit confirmation is enough to pin a learned multi-character
+        // exact-input match. This pin has no time limit; it is displaced only when a
+        // later selection for the same complete input lowers its learned frequency.
+        // Prefix/interior memories are deliberately excluded from this exact-match pin.
+        if (!privateField && learnedSentenceStore != null && !learnedCandidates.isEmpty()) {
+            List<DecodeResult> pinned = new ArrayList<>();
+            for (DecodeResult learned : learnedCandidates) {
+                if (learned.text == null
+                        || learned.text.codePointCount(0, learned.text.length()) < 2) continue;
+                String key = candidateKey(learned);
+                for (int i = out.size() - 1; i >= 0; i--) {
+                    if (candidateKey(out.get(i)).equals(key)) out.remove(i);
+                }
+                pinned.add(learned);
+            }
+            if (!pinned.isEmpty()) out.addAll(0, pinned);
+        }
+
         // Apply user-defined ordering once, to the final candidate set, after all
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
