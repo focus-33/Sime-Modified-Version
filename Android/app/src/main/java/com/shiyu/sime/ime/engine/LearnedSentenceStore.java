@@ -34,15 +34,8 @@ import java.util.Map;
 public final class LearnedSentenceStore {
     private static final int MAX_ENTRIES = 2000;
     private static final int MAX_MATCHES = 12;
-    // [PD-V31] Mainstream behaviour: a word/sentence is only offered again after the user
-    // has confirmed it repeatedly, and only takes the first slot after more repetitions and
-    // for a limited time. A single (possibly mistaken) pick no longer sticks for months.
-    /** Confirmations needed before a learned entry is offered for an exact-code match. */
-    private static final int MIN_EXACT_USES = 2;
-    /** Confirmations needed before an entry may take the first candidate slot. */
-    private static final int TOP_PRIORITY_MIN_USES = 3;
-    /** Whole-sentence top placement is a temporary signal (30 days from the last completion). */
-    public static final long TOP_PRIORITY_TTL_MS = 30L * 24L * 60L * 60L * 1000L;
+    /** One explicit confirmation is sufficient to recall an exact learned input. */
+    private static final int MIN_EXACT_USES = 1;
 
     public static final class Entry {
         public final String layout;
@@ -121,7 +114,7 @@ public final class LearnedSentenceStore {
         return found;
     }
 
-    /** Return exact-code matches, ranked by shared decayed learning confidence. */
+    /** Return exact-code matches, ranked by accumulated confirmed-use frequency. */
     public synchronized List<Entry> find(String layout, String code) {
         List<Entry> found = new ArrayList<>();
         if (empty(layout) || empty(code)) return found;
@@ -133,12 +126,11 @@ public final class LearnedSentenceStore {
             }
         }
         final long now = System.currentTimeMillis();
+        // Exact-input memories do not decay merely because time passes. A different
+        // selection for this same complete code lowers the previous entry's use count.
         found.sort((a, b) -> {
-            boolean aTop = isTopPriorityActive(a, now);
-            boolean bTop = isTopPriorityActive(b, now);
-            if (aTop != bTop) return aTop ? -1 : 1;
-            return LearningWeight.compareDescending(
-                    a.evidence, a.updatedAt, b.evidence, b.updatedAt, now);
+            int byUses = Integer.compare(b.uses, a.uses);
+            return byUses != 0 ? byUses : Long.compare(b.updatedAt, a.updatedAt);
         });
         if (found.size() > MAX_MATCHES) {
             return new ArrayList<>(found.subList(0, MAX_MATCHES));
@@ -146,12 +138,9 @@ public final class LearnedSentenceStore {
         return found;
     }
 
-    /** True only while the separately timestamped whole-sentence priority signal is fresh. */
+    /** Legacy persisted priority flags are retained for file compatibility, but no longer pin candidates. */
     public boolean isTopPriorityActive(Entry entry, long now) {
-        if (entry == null || !entry.topPriority || entry.topPriorityAt <= 0L) return false;
-        if (entry.uses < TOP_PRIORITY_MIN_USES) return false;
-        long age = Math.max(0L, now - entry.topPriorityAt);
-        return age < TOP_PRIORITY_TTL_MS;
+        return false;
     }
 
     /**
@@ -258,37 +247,58 @@ public final class LearnedSentenceStore {
     /** Record one completed, explicitly selected sentence. */
     public synchronized void learn(String layout, String code,
                                    String pinyin, String text) {
-        learn(layout, code, pinyin, text, false, System.currentTimeMillis());
+        learn(layout, code, pinyin, text, false, System.currentTimeMillis(), false);
     }
 
     public synchronized void learnCompletedSentence(String layout, String code,
                                                      String pinyin, String text) {
-        learn(layout, code, pinyin, text, true, System.currentTimeMillis());
+        // A completed exact-input choice is positive evidence for this result and
+        // negative evidence for other learned results stored under the same full code.
+        learn(layout, code, pinyin, text, false, System.currentTimeMillis(), true);
     }
 
     synchronized void learnAt(String layout, String code, String pinyin,
                                String text, boolean topPriority, long now) {
-        learn(layout, code, pinyin, text, topPriority, now);
+        learn(layout, code, pinyin, text, false, now, false);
     }
 
     private synchronized void learn(String layout, String code, String pinyin,
-                                    String text, boolean topPriority, long now) {
+                                    String text, boolean topPriority, long now,
+                                    boolean exactInput) {
         if (empty(layout) || empty(code) || empty(pinyin) || empty(text)) return;
         String normalizedCode = code.replace("'", "").toLowerCase();
         String normalizedPinyin = normalizePinyin(pinyin);
         if (normalizedCode.isEmpty() || normalizedPinyin.isEmpty()) return;
 
         String key = key(layout, normalizedCode, normalizedPinyin, text);
+        if (exactInput) lowerOtherExactMatches(layout, normalizedCode, text, now);
         Entry old = entries.get(key);
         int uses = old == null ? 1 : (old.uses == Integer.MAX_VALUE ? Integer.MAX_VALUE : old.uses + 1);
         float evidence = (old == null ? 0f : LearningWeight.effectiveEvidence(old.evidence, old.updatedAt, now)) + 1f;
-        boolean keepTopPriority = topPriority || (old != null && old.topPriority);
-        long topPriorityAt = topPriority ? now : (old == null ? 0L : old.topPriorityAt);
         entries.put(key, new Entry(layout, normalizedCode, normalizedPinyin,
-                text, uses, evidence, now, keepTopPriority, topPriorityAt));
+                text, uses, evidence, now, false, 0L));
         trim();
         rebuildIndexes();
         save();
+    }
+
+    /**
+     * A complete, exactly matching input followed by a different selection is
+     * explicit negative feedback for the previously learned result. Time alone
+     * never reduces this exact-input frequency.
+     */
+    private void lowerOtherExactMatches(String layout, String code, String selectedText, long now) {
+        List<Map.Entry<String, Entry>> snapshot = new ArrayList<>(entries.entrySet());
+        for (Map.Entry<String, Entry> item : snapshot) {
+            Entry entry = item.getValue();
+            if (!entry.layout.equals(layout) || !entry.code.equals(code)
+                    || entry.text.equals(selectedText) || entry.uses <= 0) continue;
+            int uses = entry.uses - 1;
+            float evidence = Math.max(0f,
+                    LearningWeight.effectiveEvidence(entry.evidence, entry.updatedAt, now) - 1f);
+            entries.put(item.getKey(), new Entry(entry.layout, entry.code, entry.pinyin,
+                    entry.text, uses, evidence, now, false, 0L));
+        }
     }
 
     private static String normalizePinyin(String pinyin) {
@@ -314,9 +324,7 @@ public final class LearnedSentenceStore {
         // Capacity eviction must use the same decayed evidence as candidate ranking.
         // Otherwise old high-use records can occupy slots indefinitely and displace
         // newer, currently relevant learning records.
-        all.sort(Comparator
-                .comparingDouble((Entry e) -> LearningWeight.effectiveEvidence(
-                        e.evidence, e.updatedAt, now))
+        all.sort(Comparator.comparingInt((Entry e) -> e.uses)
                 .thenComparingLong(e -> e.updatedAt));
         int remove = entries.size() - MAX_ENTRIES;
         for (int i = 0; i < remove; i++) {
@@ -341,7 +349,7 @@ public final class LearnedSentenceStore {
                     String code = dec(p[2]);
                     String pinyin = dec(p[3]);
                     String text = dec(p[4]);
-                    int uses = Math.max(1, Integer.parseInt(p[5].split(",", -1)[0]));
+                    int uses = Math.max(0, Integer.parseInt(p[5].split(",", -1)[0]));
                     long updated = p[5].contains(",")
                             ? Long.parseLong(p[5].substring(p[5].indexOf(',') + 1)) : 0L;
                     boolean topPriority = p.length >= 7 && "1".equals(p[6]);
