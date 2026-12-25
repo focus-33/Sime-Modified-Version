@@ -353,7 +353,8 @@ public class InputKernel {
      * Returns null when the first undecided syllable was not tapped by the user.
      */
     private List<DecodeResult> tappedSyllableCandidates(String start, int startStripped,
-            DecodeResult[] raw, int consumedInput) {
+            DecodeResult[] raw, int consumedInput,
+            List<LearnedSentenceStore.Entry> exactLearnedEntries) {
         String[] fixed = splitConfirmedPinyin(start);
         if (fixed.length == 0) return null;
         boolean[] manual = manualSyllableFlags(fixed.length);
@@ -377,15 +378,12 @@ public class InputKernel {
         java.util.HashSet<String> seenTexts = new java.util.HashSet<>();
 
         if (!privateField && learnedSentenceStore != null) {
-            // A learned multi-syllable word may be longer than the syllables the user
-            // has manually confirmed so far. Query by the ORIGINAL complete T9 code,
-            // then require the learned reading to begin with every confirmed syllable.
-            // findByPinyin(compact) is exact and cannot find "ji'chi" while only "ji" is fixed.
-            String originalCode = LearnedSentenceStore.originalInputCode(state);
-            for (LearnedSentenceStore.Entry e : learnedSentenceStore.entries()) {
-                if (!learnedLayoutId().equals(e.layout) || e.uses < 1
-                        || !originalCode.equals(e.code) || e.text == null
-                        || e.text.isEmpty() || e.pinyin == null
+            // decode() has already queried this exact original T9 code through the
+            // store's layout/code index. Reuse that snapshot instead of copying and
+            // scanning every learned entry again on each manually confirmed syllable.
+            // The index applies the same layout, exact-code and uses>=1 conditions.
+            for (LearnedSentenceStore.Entry e : exactLearnedEntries) {
+                if (e.text == null || e.text.isEmpty() || e.pinyin == null
                         || (tuning != null && tuning.isBlocked(e.text))) continue;
                 String[] learnedSyllables = e.pinyin.toLowerCase(java.util.Locale.ROOT).split("'");
                 if (learnedSyllables.length < k) continue;
@@ -2092,7 +2090,7 @@ public class InputKernel {
         // syllables resumes after this one is picked.
         if (chineseLayout == ChineseLayout.T9 && !start.isEmpty()) {
             List<DecodeResult> syllableOnly = tappedSyllableCandidates(start, startStripped,
-                    raw, consumedInput);
+                    raw, consumedInput, exactLearnedEntries);
             if (syllableOnly != null) {
                 // A manually confirmed first syllable narrows ordinary decoder results to
                 // that syllable's characters. Do not discard Java-learned multi-syllable
