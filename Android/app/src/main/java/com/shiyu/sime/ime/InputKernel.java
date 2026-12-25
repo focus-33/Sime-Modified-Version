@@ -2693,9 +2693,11 @@ public class InputKernel {
             if (r.text != null && r.text.contains(nextSyl)) continue;
             if (seen.containsKey(nextSyl)) continue;
             seen.put(nextSyl, new PinyinAlt(nextSyl, nextSyl, nextSyl.length()));
+            if (seen.size() >= MAX_PINYIN_ALTS) break;
         }
         if (nativeSyllables != null) {
             for (String syl : nativeSyllables) {
+                if (seen.size() >= MAX_PINYIN_ALTS) break;
                 if (syl == null || syl.isEmpty()) continue;
                 String code = encodeT9(syl);
                 if (syl.length() > maxDigits || code.isEmpty()
@@ -2715,6 +2717,7 @@ public class InputKernel {
             String letters = T9_LETTERS[firstDigit - '0'];
             if (letters != null) {
                 for (int i = 0; i < letters.length(); i++) {
+                    if (seen.size() >= MAX_PINYIN_ALTS) break;
                     String l = String.valueOf(letters.charAt(i));
                     if (!seen.containsKey(l)) {
                         seen.put(l, new PinyinAlt(l, l, 1));
@@ -2733,9 +2736,6 @@ public class InputKernel {
                     Integer.compare(b.letters.length(), a.letters.length()));
             result.subList(1, result.size()).clear();
             result.addAll(tail);
-        }
-        if (result.size() > MAX_PINYIN_ALTS) {
-            result.subList(MAX_PINYIN_ALTS, result.size()).clear();
         }
         return result;
     }
