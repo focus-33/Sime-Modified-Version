@@ -1970,8 +1970,14 @@ public class InputKernel {
             // [PD-V12] Words/phrases the user has confirmed once are offered again at
             // the start of longer input (e.g. 屐齿 trained on "54244" inside a long sentence).
             // Only entries whose reading agrees with syllables already fixed are used.
-            for (LearnedSentenceStore.Entry entry : learnedSentenceStore.findPrefixes(
-                    layoutId, typedCode.toLowerCase(), 1, 3)) {
+            long prefixLookupStartNs = System.nanoTime();
+            List<LearnedSentenceStore.Entry> prefixEntries = learnedSentenceStore.findPrefixes(
+                    layoutId, typedCode.toLowerCase(), 1, 3);
+            decodeDiag = DecodeDiagnostics.current();
+            if (decodeDiag != null) {
+                decodeDiag.learnedPrefixLookupNs += System.nanoTime() - prefixLookupStartNs;
+            }
+            for (LearnedSentenceStore.Entry entry : prefixEntries) {
                 if (tuning != null && tuning.isBlocked(entry.text)) continue;
                 // [PD-V30] a single remembered character (e.g. a trained "字") must not jump in
                 // behind the best sentence of every input that merely starts with its keys
