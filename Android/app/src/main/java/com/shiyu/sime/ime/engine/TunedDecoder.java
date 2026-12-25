@@ -76,14 +76,25 @@ public final class TunedDecoder implements Decoder {
     @Override
     public DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit) {
         long diagStart = System.nanoTime();
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        String normalizedStart = aliasIn(startLetters == null ? "" : startLetters);
+        String normalizedDigits = digits == null ? "" : digits;
+        boolean overlapsTunedProbe = diag != null && diag.tunedProbeKeys.contains(
+                DecodeDiagnostics.probeKey(normalizedStart, normalizedDigits, limit));
         DecodeResult[] result;
         try {
             result = decodeNumTuned(startLetters, digits, limit);
         } catch (RuntimeException e) {
             result = engNum(startLetters, digits, limit);
         }
-        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
-        if (diag != null) diag.tunedNumNs += System.nanoTime() - diagStart;
+        if (diag != null) {
+            long elapsed = System.nanoTime() - diagStart;
+            diag.tunedNumNs += elapsed;
+            if (overlapsTunedProbe) {
+                diag.kernelProbeOverlapCalls++;
+                diag.kernelProbeOverlapNs += elapsed;
+            }
+        }
         return result;
     }
 
@@ -124,10 +135,14 @@ public final class TunedDecoder implements Decoder {
             if (!firsts.contains(first)) firsts.add(first);
         }
         for (String first : firsts) {
+            String tail = digits.substring(first.length());
             long probeStart = System.nanoTime();
-            DecodeResult[] probed = engNum(first,
-                    digits.substring(first.length()), limit);
             DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+            if (diag != null) {
+                diag.tunedProbeKeys.add(DecodeDiagnostics.probeKey(
+                        aliasIn(first), tail, limit));
+            }
+            DecodeResult[] probed = engNum(first, tail, limit);
             if (diag != null) {
                 diag.tunedProbeCalls++;
                 diag.tunedProbeNs += System.nanoTime() - probeStart;
