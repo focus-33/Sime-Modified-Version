@@ -1,8 +1,6 @@
 package com.shiyu.sime.ime.keyboard;
 
 import android.content.Context;
-import android.content.Intent;
-import android.provider.Settings;
 
 import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.keyboard.framework.KeyView;
@@ -104,9 +102,7 @@ public class SettingsKeyboardView extends KeyboardView {
         SettingsNode t9 = SettingsNode.leaf("九宫格",
                 () -> pickLayout(ChineseLayout.T9),
                 () -> prefs.getChineseLayout() == ChineseLayout.T9);
-        SettingsNode vibration = SettingsNode.leaf("振动强度",
-                () -> openSystemVibrationSettings());
-        SettingsNode keyboardCat = SettingsNode.category("键盘", qwerty, t9, vibration);
+        SettingsNode keyboardCat = SettingsNode.category("键盘", qwerty, t9);
         // Panel openers use toggle() with a fixed false selector so the
         // tap doesn't auto-exit settings (which would race the panel
         // mode switch and bounce us back to CHINESE). Highlight stays off.
@@ -175,19 +171,6 @@ public class SettingsKeyboardView extends KeyboardView {
                     push(child);
                 }
             });
-        }
-    }
-
-    /** Open Android's sound settings so the user can adjust system touch vibration. */
-    private void openSystemVibrationSettings() {
-        Intent intent = new Intent(Settings.ACTION_SOUND_SETTINGS);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            getContext().startActivity(intent);
-        } catch (RuntimeException ignored) {
-            Intent fallback = new Intent(Settings.ACTION_SETTINGS);
-            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(fallback);
         }
     }
 
