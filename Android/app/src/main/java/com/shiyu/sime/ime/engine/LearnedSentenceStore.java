@@ -125,7 +125,6 @@ public final class LearnedSentenceStore {
                 if (e.uses >= MIN_EXACT_USES) found.add(e);
             }
         }
-        final long now = System.currentTimeMillis();
         // Exact-input memories do not decay merely because time passes. A different
         // selection for this same complete code lowers the previous entry's use count.
         found.sort((a, b) -> {
@@ -319,11 +318,9 @@ public final class LearnedSentenceStore {
 
     private void trim() {
         if (entries.size() <= MAX_ENTRIES) return;
-        final long now = System.currentTimeMillis();
         List<Entry> all = new ArrayList<>(entries.values());
-        // Capacity eviction must use the same decayed evidence as candidate ranking.
-        // Otherwise old high-use records can occupy slots indefinitely and displace
-        // newer, currently relevant learning records.
+        // Keep frequently confirmed entries when the bounded store reaches capacity.
+        // Exact-input frequency is intentionally independent of elapsed time.
         all.sort(Comparator.comparingInt((Entry e) -> e.uses)
                 .thenComparingLong(e -> e.updatedAt));
         int remove = entries.size() - MAX_ENTRIES;
