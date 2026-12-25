@@ -17,6 +17,7 @@ public final class DecodeDiagnostics {
         public long tunedNumNs;
         public long kernelProbeNs;
         public long learnedLookupNs;
+        public long learnedPrefixLookupNs;
         public long rawFilterNs;
         public long learnedInteriorNs;
         public long contextualNs;
@@ -70,7 +71,8 @@ public final class DecodeDiagnostics {
                 + " best_units_calls=" + s.bestUnitsCalls
                 + " best_units_cache_hits=" + s.bestUnitsCacheHits
                 + " best_units_ms=" + ms(s.bestUnitsNs)
-                + " learned_lookup_ms=" + ms(s.learnedLookupNs)
+                + " exact_learned_lookup_ms=" + ms(s.learnedLookupNs)
+                + " prefix_learned_lookup_ms=" + ms(s.learnedPrefixLookupNs)
                 + " raw_filter_ms=" + ms(s.rawFilterNs)
                 + " learned_interior_ms=" + ms(s.learnedInteriorNs)
                 + " contextual_ms=" + ms(s.contextualNs)
