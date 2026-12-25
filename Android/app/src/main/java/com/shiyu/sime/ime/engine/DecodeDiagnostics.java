@@ -1,6 +1,8 @@
 package com.shiyu.sime.ime.engine;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -42,6 +44,9 @@ public final class DecodeDiagnostics {
         public boolean cacheHit;
         /** Exact normalized query keys attempted by TunedDecoder's first-syllable probes. */
         public final Set<String> tunedProbeKeys = new HashSet<>();
+        /** Raw first-layer probe results, scoped to this one synchronous decode. */
+        public final Map<String, DecodeResult[]> tunedProbeResults = new HashMap<>();
+        public int kernelProbeReuseCalls;
         public int kernelProbeOverlapCalls;
         public long kernelProbeOverlapNs;
     }
@@ -80,6 +85,7 @@ public final class DecodeDiagnostics {
                 + " tuned_probe_calls=" + s.tunedProbeCalls
                 + " tuned_probe_ms=" + ms(s.tunedProbeNs)
                 + " tuned_probe_keys=" + s.tunedProbeKeys.size()
+                + " kernel_probe_reuse_calls=" + s.kernelProbeReuseCalls
                 + " kernel_probe_calls=" + s.kernelProbeCalls
                 + " kernel_probe_ms=" + ms(s.kernelProbeNs)
                 + " kernel_probe_overlap_calls=" + s.kernelProbeOverlapCalls
