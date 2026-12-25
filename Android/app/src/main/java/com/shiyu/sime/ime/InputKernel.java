@@ -1,6 +1,7 @@
 package com.shiyu.sime.ime;
 
 import com.shiyu.sime.ime.engine.DecodeResult;
+import com.shiyu.sime.ime.engine.DecodeDiagnostics;
 import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
 import com.shiyu.sime.ime.engine.PinyinSyllables;
 import com.shiyu.sime.ime.engine.LearnedSentenceStore;
@@ -1814,7 +1815,15 @@ public class InputKernel {
 
     /** Temporary diagnostics for candidate-generation latency. */
     private long lastDecodeDurationNs, lastDecodeNativeNs, lastDecodeProbeNs;
+    private String lastDecodeDetail = "";
+    private boolean lastDecodeValid;
     private long nextDisplayDiagId;
+
+    private void finishDecodeDiagnostics() {
+        lastDecodeDetail = DecodeDiagnostics.summary(DecodeDiagnostics.current());
+        DecodeDiagnostics.clear();
+        lastDecodeValid = true;
+    }
 
     /** Synchronous decode on engine thread. */
     /** Skip five consecutive eligible T9 probes after a probe round finds no result. */
@@ -1826,6 +1835,9 @@ public class InputKernel {
 
     private void decode() {
         final long decodeStartNs = System.nanoTime();
+        DecodeDiagnostics.begin();
+        lastDecodeValid = false;
+        lastDecodeDetail = "";
         lastDecodeNativeNs = 0L;
         lastDecodeProbeNs = 0L;
         if (!isChineseLike() || state.buffer.isEmpty()) {
@@ -1833,6 +1845,7 @@ public class InputKernel {
             pinyinAlts = Collections.emptyList();
             topUnits = "";
             lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
+            finishDecodeDiagnostics();
             return;
         }
 
@@ -1843,6 +1856,7 @@ public class InputKernel {
             pinyinAlts = cached.pinyinAlts;
             topUnits = cached.topUnits;
             lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
+            finishDecodeDiagnostics();
             return;
         }
 
@@ -1918,11 +1932,14 @@ public class InputKernel {
         // so speculative first-syllable decoding cannot add useful recall for this code.
         // Reusing this snapshot also avoids copying/scanning the complete learning store twice
         // on every T9 keystroke.
+        long learnedLookupStartNs = System.nanoTime();
         List<LearnedSentenceStore.Entry> exactLearnedEntries = Collections.emptyList();
         if (!typedCode.isEmpty() && !privateField && learnedSentenceStore != null) {
             exactLearnedEntries = learnedSentenceStore.find(
                     learnedLayoutId(), typedCode.toLowerCase(java.util.Locale.ROOT));
         }
+        DecodeDiagnostics.Stats decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.learnedLookupNs += System.nanoTime() - learnedLookupStartNs;
 
         // A complete exact learned match also restores the normal probe cadence.
         if (!exactLearnedEntries.isEmpty()) t9ProbeSkipRemaining = 0;
@@ -1980,6 +1997,7 @@ public class InputKernel {
         DecodeResult[] candidateRaw = raw;
 
         // Preserve native results and split manually confirmed syllables from ordinary LM results.
+        long rawFilterStartNs = System.nanoTime();
         DecodeResult lmFirst = null;
         for (DecodeResult r : candidateRaw) {
             String text = r.text != null ? r.text : "";
@@ -2004,24 +2022,29 @@ public class InputKernel {
             if (matchesManualPinyinPicks(candidate.units)) manualCandidates.add(candidate);
             else decoded.add(candidate);
         }
+        decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.rawFilterNs += System.nanoTime() - rawFilterStartNs;
 
         // Replace a learned word inside a complete native sentence when its reading
         // occupies an exact contiguous syllable span. A bare interior word cannot be
         // returned as a candidate for the whole buffer: selecting it would consume the
         // preceding input and commit text at the wrong position. Instead, retain the
         // decoder's surrounding text and replace only the learned span.
+        long learnedInteriorStartNs = System.nanoTime();
         List<DecodeResult> learnedInteriorCandidates = new ArrayList<>();
         if (chineseLayout == ChineseLayout.T9 && !privateField
                 && learnedSentenceStore != null && candidateRaw != null && !typedCode.isEmpty()) {
             addLearnedInteriorWordCandidates(candidateRaw, typedCode, consumedInput,
                     learnedInteriorCandidates, memoryKeys);
         }
-
+        decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.learnedInteriorNs += System.nanoTime() - learnedInteriorStartNs;
 
         // Contextual selection memory is reserved for candidates without a native word ID.
         // Existing memory records learned before this rule therefore cannot keep boosting
         // ordinary native words. Re-rank only the unindexed slots, preserving the engine's
         // relative order and positions for indexed candidates.
+        long contextualStartNs = System.nanoTime();
         if (!privateField && contextualSelectionMemory != null && !decoded.isEmpty()) {
             List<DecodeResult> unindexed = new ArrayList<>();
             for (DecodeResult r : decoded) {
@@ -2043,7 +2066,10 @@ public class InputKernel {
                 decoded = merged;
             }
         }
+        decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.contextualNs += System.nanoTime() - contextualStartNs;
 
+        long candidatePostStartNs = System.nanoTime();
         List<DecodeResult> out = new ArrayList<>(learnedCandidates.size()
                 + manualCandidates.size() + decoded.size());
         if (lmFirst != null && hasPendingManualPicks() && manualCandidates.contains(lmFirst)) {
@@ -2186,6 +2212,9 @@ public class InputKernel {
         // Apply user-defined ordering once, to the final candidate set, after all
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
+        decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.candidatePostNs += System.nanoTime() - candidatePostStartNs;
+        long pinyinDisplayStartNs = System.nanoTime();
         DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
         candidates = out;
 
@@ -2208,7 +2237,10 @@ public class InputKernel {
         }
         decodeCache.put(cacheKey,
                 new DecodedSnapshot(candidates, pinyinAlts, topUnits));
+        decodeDiag = DecodeDiagnostics.current();
+        if (decodeDiag != null) decodeDiag.pinyinDisplayNs += System.nanoTime() - pinyinDisplayStartNs;
         lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
+        finishDecodeDiagnostics();
     }
 
     /**
@@ -2262,7 +2294,13 @@ public class InputKernel {
                     || prefixCode.length() >= digits.length()) continue;
             String tail = digits.substring(prefixCode.length());
             probes++;
+            long oneProbeStartNs = System.nanoTime();
             DecodeResult[] probed = decoder.decodeNumSentence(syllable, tail, EXTRA_SENTENCES);
+            DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+            if (diag != null) {
+                diag.kernelProbeCalls++;
+                diag.kernelProbeNs += System.nanoTime() - oneProbeStartNs;
+            }
             if (probed == null) continue;
             for (DecodeResult candidate : probed) {
                 if (candidate == null || candidate.text == null || candidate.text.isEmpty()
@@ -3093,6 +3131,14 @@ public class InputKernel {
     private void publish() {
         final long publishNs = System.nanoTime();
         final long diagId = ++nextDisplayDiagId;
+        final boolean decodeValid = lastDecodeValid;
+        android.util.Log.d("SIME_CAND_LATENCY",
+                "id=" + diagId + " stage=engine "
+                + (decodeValid ? lastDecodeDetail : "decode_valid=false")
+                + " buffer_len=" + state.buffer.length()
+                + " candidates=" + (candidates == null ? 0 : candidates.size()));
+        lastDecodeValid = false;
+        lastDecodeDetail = "";
         Snapshot snap = new Snapshot(
                 state.copy(),
                 tradTransform(candidates),
@@ -3103,8 +3149,9 @@ public class InputKernel {
                 englishBuffer.toString(),
                 inPunctuationPicker,
                 wordToCharCandidateIndex,
-                diagId, lastDecodeDurationNs, lastDecodeNativeNs,
-                lastDecodeProbeNs, publishNs);
+                diagId, decodeValid ? lastDecodeDurationNs : 0L,
+                decodeValid ? lastDecodeNativeNs : 0L,
+                decodeValid ? lastDecodeProbeNs : 0L, publishNs);
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
         });
