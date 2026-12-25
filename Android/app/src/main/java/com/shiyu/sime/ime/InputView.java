@@ -3,6 +3,7 @@ package com.shiyu.sime.ime;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.LinearLayout;
 
 import com.shiyu.sime.ime.candidates.CandidatesBar;
@@ -262,6 +263,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         if (lastPickerShown && !snap.inPunctuationPicker) quickEmojiPicker = false;
         lastPickerShown = snap.inPunctuationPicker;
 
+        final long diagUiStartNs = System.nanoTime();
+        final long diagQueueNs = diagUiStartNs - snap.diagPublishNs;
         InputState state = snap.state;
 
         // If the buffer cleared (e.g., the user committed) while the
@@ -271,7 +274,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             setExpanded(false);
         }
 
+        final long diagBarStartNs = System.nanoTime();
         candidatesBar.render(snap);
+        final long diagBarNs = System.nanoTime() - diagBarStartNs;
 
         if (expanded) {
             if (expandedView != null) {
@@ -280,11 +285,47 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                         firstDigitLetters(state),
                         candidatesBar.getVisibleCandidateCount());
             }
+            logCandidateDisplayDiagnostic(snap, diagQueueNs, diagBarNs,
+                    System.nanoTime() - diagUiStartNs, true);
             return;
         }
 
         swapKeyboardIfNeeded(snap);
         pushSnapshotIntoKeyboard(snap);
+        logCandidateDisplayDiagnostic(snap, diagQueueNs, diagBarNs,
+                System.nanoTime() - diagUiStartNs, false);
+    }
+
+    /** Temporary timing trace; remove after candidate-display measurements. */
+    private void logCandidateDisplayDiagnostic(InputKernel.Snapshot snap,
+            long queueNs, long barNs, long uiWorkNs, boolean expandedPanel) {
+        final String buffer = snap.state == null ? "" : snap.state.buffer;
+        final int count = snap.candidates == null ? 0 : snap.candidates.size();
+        android.util.Log.d("SIME_CAND_LATENCY",
+                "id=" + snap.diagId + " stage=ui"
+                + " queue_ms=" + (queueNs / 1_000_000.0)
+                + " decode_ms=" + (snap.diagDecodeNs / 1_000_000.0)
+                + " native_ms=" + (snap.diagNativeNs / 1_000_000.0)
+                + " probe_ms=" + (snap.diagProbeNs / 1_000_000.0)
+                + " bar_ms=" + (barNs / 1_000_000.0)
+                + " ui_ms=" + (uiWorkNs / 1_000_000.0)
+                + " candidates=" + count + " expanded=" + expandedPanel
+                + " buffer=" + buffer);
+        final long publishNs = snap.diagPublishNs;
+        final long id = snap.diagId;
+        final ViewTreeObserver observer = getViewTreeObserver();
+        if (observer.isAlive()) {
+            observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    ViewTreeObserver current = getViewTreeObserver();
+                    if (current.isAlive()) current.removeOnPreDrawListener(this);
+                    android.util.Log.d("SIME_CAND_LATENCY",
+                            "id=" + id + " stage=predraw total_ms="
+                            + ((System.nanoTime() - publishNs) / 1_000_000.0));
+                    return true;
+                }
+            });
+        }
     }
 
     private void toggleExpanded() {
