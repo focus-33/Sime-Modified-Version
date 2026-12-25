@@ -1,0 +1,64 @@
+package com.shiyu.sime.ime.engine;
+
+/**
+ * Per-decode diagnostic counters. This class records timings only; it never
+ * participates in candidate generation or changes decoder decisions.
+ */
+public final class DecodeDiagnostics {
+    private static final ThreadLocal<Stats> CURRENT = new ThreadLocal<>();
+
+    private DecodeDiagnostics() {}
+
+    public static final class Stats {
+        public long jniDecodeNs;
+        public long resultTransferNs;
+        public long syllableLookupNs;
+        public long fuzzyNumNs;
+        public long tunedNumNs;
+        public long kernelProbeNs;
+        public long tunedProbeNs;
+        public int jniDecodeCalls;
+        public int resultTransferCalls;
+        public int syllableLookupCalls;
+        public int numDecodeCalls;
+        public int fuzzyNumQueries;
+        public int tunedProbeCalls;
+        public int kernelProbeCalls;
+        public int helperCalls;
+    }
+
+    public static void begin() {
+        CURRENT.set(new Stats());
+    }
+
+    public static Stats current() {
+        return CURRENT.get();
+    }
+
+    public static void clear() {
+        CURRENT.remove();
+    }
+
+    public static String summary(Stats s) {
+        if (s == null) return "diag=none";
+        return "jni_decode_calls=" + s.jniDecodeCalls
+                + " jni_decode_ms=" + ms(s.jniDecodeNs)
+                + " result_transfer_calls=" + s.resultTransferCalls
+                + " result_transfer_ms=" + ms(s.resultTransferNs)
+                + " syllable_calls=" + s.syllableLookupCalls
+                + " syllable_ms=" + ms(s.syllableLookupNs)
+                + " num_decode_calls=" + s.numDecodeCalls
+                + " fuzzy_num_queries=" + s.fuzzyNumQueries
+                + " fuzzy_num_ms=" + ms(s.fuzzyNumNs)
+                + " tuned_num_ms=" + ms(s.tunedNumNs)
+                + " tuned_probe_calls=" + s.tunedProbeCalls
+                + " tuned_probe_ms=" + ms(s.tunedProbeNs)
+                + " kernel_probe_calls=" + s.kernelProbeCalls
+                + " kernel_probe_ms=" + ms(s.kernelProbeNs)
+                + " helper_calls=" + s.helperCalls;
+    }
+
+    private static double ms(long ns) {
+        return ns / 1_000_000.0;
+    }
+}
