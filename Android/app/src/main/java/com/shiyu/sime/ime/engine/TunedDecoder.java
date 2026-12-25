@@ -193,8 +193,17 @@ public final class TunedDecoder implements Decoder {
     @Override
     public String bestNumUnits(String digits) {
         if (digits == null || digits.isEmpty()) return "";
+        long diagStart = System.nanoTime();
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) diag.bestUnitsCalls++;
         String cached = unitsCache.get(digits);
-        if (cached != null) return cached;
+        if (cached != null) {
+            if (diag != null) {
+                diag.bestUnitsCacheHits++;
+                diag.bestUnitsNs += System.nanoTime() - diagStart;
+            }
+            return cached;
+        }
         String units;
         if (digits.length() == 1 && digits.charAt(0) >= '2' && digits.charAt(0) <= '9') {
             DecodeResult[] lone = loneKey(digits.charAt(0), 0);
@@ -204,6 +213,7 @@ public final class TunedDecoder implements Decoder {
             units = (r.length > 0 && r[0].units != null) ? r[0].units : "";
         }
         unitsCache.put(digits, units);
+        if (diag != null) diag.bestUnitsNs += System.nanoTime() - diagStart;
         return units;
     }
 
