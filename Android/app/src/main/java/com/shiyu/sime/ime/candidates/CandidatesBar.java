@@ -418,6 +418,7 @@ public class CandidatesBar extends FrameLayout {
                     + " causeIndex=" + causeIndex + " first=" + sample);
         }
         boolean hasEnglishInput = !snap.englishBuffer.isEmpty();
+        final long candidatePopulateStartNs = System.nanoTime();
         boolean englishMode = snap.mode == KeyboardMode.ENGLISH;
         // Keep the right-edge button visible while composing T9 pinyin.
         // The weighted candidate scroll view is measured only up to the
@@ -455,6 +456,10 @@ public class CandidatesBar extends FrameLayout {
         } else {
             showIdle();
         }
+        Log.d("SIME_CAND_LATENCY", "stage=populate"
+                + " elapsed_ms=" + ((System.nanoTime() - candidatePopulateStartNs) / 1_000_000.0)
+                + " count=" + (candidates == null ? 0 : candidates.size())
+                + " buffer=" + (state == null ? "" : state.buffer));
         if (pickerMode && (pickerModeChanged || candidateListChanged)) {
             post(this::layoutPickerCells);
         }
