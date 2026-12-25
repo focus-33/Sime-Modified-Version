@@ -36,6 +36,7 @@ public final class DecodeDiagnostics {
         public int tokenCountCalls;
         public int bestUnitsCalls;
         public int bestUnitsCacheHits;
+        public boolean cacheHit;
     }
 
     public static void begin() {
@@ -52,7 +53,8 @@ public final class DecodeDiagnostics {
 
     public static String summary(Stats s) {
         if (s == null) return "diag=none";
-        return "jni_decode_calls=" + s.jniDecodeCalls
+        return "cache_hit=" + s.cacheHit
+                + " jni_decode_calls=" + s.jniDecodeCalls
                 + " jni_decode_ms=" + ms(s.jniDecodeNs)
                 + " result_transfer_calls=" + s.resultTransferCalls
                 + " result_transfer_ms=" + ms(s.resultTransferNs)
