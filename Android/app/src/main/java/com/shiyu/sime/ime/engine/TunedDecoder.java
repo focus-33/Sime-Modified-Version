@@ -75,11 +75,16 @@ public final class TunedDecoder implements Decoder {
 
     @Override
     public DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit) {
+        long diagStart = System.nanoTime();
+        DecodeResult[] result;
         try {
-            return decodeNumTuned(startLetters, digits, limit);
+            result = decodeNumTuned(startLetters, digits, limit);
         } catch (RuntimeException e) {
-            return engNum(startLetters, digits, limit);
+            result = engNum(startLetters, digits, limit);
         }
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) diag.tunedNumNs += System.nanoTime() - diagStart;
+        return result;
     }
 
     private DecodeResult[] decodeNumTuned(String startLetters, String digits, int limit) {
@@ -119,8 +124,15 @@ public final class TunedDecoder implements Decoder {
             if (!firsts.contains(first)) firsts.add(first);
         }
         for (String first : firsts) {
-            for (DecodeResult r : engNum(first,
-                    digits.substring(first.length()), limit)) {
+            long probeStart = System.nanoTime();
+            DecodeResult[] probed = engNum(first,
+                    digits.substring(first.length()), limit);
+            DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+            if (diag != null) {
+                diag.tunedProbeCalls++;
+                diag.tunedProbeNs += System.nanoTime() - probeStart;
+            }
+            for (DecodeResult r : probed) {
                 if (r.consumed <= 0) continue;
                 extras.add(r);
             }
