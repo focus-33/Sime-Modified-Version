@@ -89,6 +89,8 @@ public class InputKernel {
         public final boolean inPunctuationPicker;
         /** Candidate temporarily selected by the 250ms T9 以词定字 gesture; -1 when inactive. */
         public final int wordToCharCandidateIndex;
+        /** Temporary candidate-display diagnostics. */
+        public final long diagId, diagDecodeNs, diagNativeNs, diagProbeNs, diagPublishNs;
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
                  List<PinyinAlt> pinyinAlts, String topUnits,
@@ -103,14 +105,15 @@ public class InputKernel {
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker) {
             this(state, candidates, pinyinAlts, topUnits, mode, chineseLayout,
-                    englishBuffer, inPunctuationPicker, -1);
+                    englishBuffer, inPunctuationPicker, -1, 0L, 0L, 0L, 0L, 0L);
         }
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
                  List<PinyinAlt> pinyinAlts, String topUnits,
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker,
-                 int wordToCharCandidateIndex) {
+                 int wordToCharCandidateIndex, long diagId, long diagDecodeNs,
+                 long diagNativeNs, long diagProbeNs, long diagPublishNs) {
             this.state = state;
             this.candidates = candidates;
             this.pinyinAlts = pinyinAlts;
@@ -120,6 +123,11 @@ public class InputKernel {
             this.englishBuffer = englishBuffer;
             this.inPunctuationPicker = inPunctuationPicker;
             this.wordToCharCandidateIndex = wordToCharCandidateIndex;
+            this.diagId = diagId;
+            this.diagDecodeNs = diagDecodeNs;
+            this.diagNativeNs = diagNativeNs;
+            this.diagProbeNs = diagProbeNs;
+            this.diagPublishNs = diagPublishNs;
         }
     }
 
@@ -1794,6 +1802,10 @@ public class InputKernel {
         return -1;
     }
 
+    /** Temporary diagnostics for candidate-generation latency. */
+    private long lastDecodeDurationNs, lastDecodeNativeNs, lastDecodeProbeNs;
+    private long nextDisplayDiagId;
+
     /** Synchronous decode on engine thread. */
     /** Skip five consecutive eligible T9 probes after a probe round finds no result. */
     private int t9ProbeSkipRemaining;
@@ -1803,10 +1815,14 @@ public class InputKernel {
     private static final long PROBE_BUDGET_MS = 60L;
 
     private void decode() {
+        final long decodeStartNs = System.nanoTime();
+        lastDecodeNativeNs = 0L;
+        lastDecodeProbeNs = 0L;
         if (!isChineseLike() || state.buffer.isEmpty()) {
             candidates = Collections.emptyList();
             pinyinAlts = Collections.emptyList();
             topUnits = "";
+            lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
             return;
         }
 
@@ -1816,6 +1832,7 @@ public class InputKernel {
             candidates = cached.candidates;
             pinyinAlts = cached.pinyinAlts;
             topUnits = cached.topUnits;
+            lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
             return;
         }
 
@@ -1843,6 +1860,7 @@ public class InputKernel {
         int altEnd = digits.indexOf('\'', altStart);
         if (altEnd < 0) altEnd = digits.length();
         String altDigits = digits.substring(altStart, altEnd);
+        final long nativeStartNs = System.nanoTime();
         String[] t9SyllableAlternatives =
                 chineseLayout == ChineseLayout.T9 && !altDigits.isEmpty()
                         ? decoder.t9PinyinSyllables(altDigits, MAX_PINYIN_ALTS)
@@ -1865,7 +1883,7 @@ public class InputKernel {
         } else {
             raw = new DecodeResult[0];
         }
-
+        lastDecodeNativeNs = System.nanoTime() - nativeStartNs;
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
         // [PD-V15] words learned earlier, matched only at the start of longer input
@@ -1902,6 +1920,7 @@ public class InputKernel {
         // If neither the native decode nor an exact learned entry covers the whole input,
         // probe legal first-syllable alternatives. Exact learned matches are already appended
         // below, so probing them again only repeats expensive native decodes.
+        long probeStartNs = System.nanoTime();
         if (chineseLayout == ChineseLayout.T9 && start.isEmpty() && !digits.isEmpty()
                 && digits.indexOf('\'') < 0
                 && !privateField && learnedSentenceStore != null
@@ -1909,7 +1928,7 @@ public class InputKernel {
             raw = probeT9FirstSyllableAlternatives(
                     digits, consumedInput, raw, t9SyllableAlternatives);
         }
-
+        lastDecodeProbeNs = System.nanoTime() - probeStartNs;
 
         // Previously confirmed sentences are collected as fallback candidates. They are
         // appended after native decoder results below, never allowed to reserve native keys.
@@ -2179,6 +2198,7 @@ public class InputKernel {
         }
         decodeCache.put(cacheKey,
                 new DecodedSnapshot(candidates, pinyinAlts, topUnits));
+        lastDecodeDurationNs = System.nanoTime() - decodeStartNs;
     }
 
     /**
@@ -3061,6 +3081,8 @@ public class InputKernel {
     }
 
     private void publish() {
+        final long publishNs = System.nanoTime();
+        final long diagId = ++nextDisplayDiagId;
         Snapshot snap = new Snapshot(
                 state.copy(),
                 tradTransform(candidates),
@@ -3070,7 +3092,9 @@ public class InputKernel {
                 chineseLayout,
                 englishBuffer.toString(),
                 inPunctuationPicker,
-                wordToCharCandidateIndex);
+                wordToCharCandidateIndex,
+                diagId, lastDecodeDurationNs, lastDecodeNativeNs,
+                lastDecodeProbeNs, publishNs);
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
         });
