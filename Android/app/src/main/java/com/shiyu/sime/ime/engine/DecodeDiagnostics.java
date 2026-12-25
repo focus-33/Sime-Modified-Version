@@ -22,6 +22,8 @@ public final class DecodeDiagnostics {
         public long contextualNs;
         public long candidatePostNs;
         public long pinyinDisplayNs;
+        public long tokenCountNs;
+        public long bestUnitsNs;
         public long tunedProbeNs;
         public int jniDecodeCalls;
         public int resultTransferCalls;
@@ -30,7 +32,9 @@ public final class DecodeDiagnostics {
         public int fuzzyNumQueries;
         public int tunedProbeCalls;
         public int kernelProbeCalls;
-        public int helperCalls;
+        public int tokenCountCalls;
+        public int bestUnitsCalls;
+        public int bestUnitsCacheHits;
     }
 
     public static void begin() {
@@ -61,7 +65,11 @@ public final class DecodeDiagnostics {
                 + " tuned_probe_ms=" + ms(s.tunedProbeNs)
                 + " kernel_probe_calls=" + s.kernelProbeCalls
                 + " kernel_probe_ms=" + ms(s.kernelProbeNs)
-                + " helper_calls=" + s.helperCalls
+                + " token_count_calls=" + s.tokenCountCalls
+                + " token_count_ms=" + ms(s.tokenCountNs)
+                + " best_units_calls=" + s.bestUnitsCalls
+                + " best_units_cache_hits=" + s.bestUnitsCacheHits
+                + " best_units_ms=" + ms(s.bestUnitsNs)
                 + " learned_lookup_ms=" + ms(s.learnedLookupNs)
                 + " raw_filter_ms=" + ms(s.rawFilterNs)
                 + " learned_interior_ms=" + ms(s.learnedInteriorNs)
