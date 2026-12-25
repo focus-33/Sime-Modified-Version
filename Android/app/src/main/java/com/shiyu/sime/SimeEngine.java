@@ -3,6 +3,7 @@ package com.shiyu.sime;
 import android.content.Context;
 
 import com.shiyu.sime.ime.engine.DecodeResult;
+import com.shiyu.sime.ime.engine.DecodeDiagnostics;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -237,9 +238,21 @@ public class SimeEngine {
      */
     public DecodeResult[] decodeNumSentence(String prefixLetters, String digits, int extra) {
         if (!ready) return new DecodeResult[0];
+        long started = System.nanoTime();
         int count = nativeDecodeNumSentence(
                 prefixLetters != null ? prefixLetters : "", digits, extra);
+        long nativeElapsed = System.nanoTime() - started;
+        long transferStarted = System.nanoTime();
         DecodeResult[] results = readResults(count);
+        long transferElapsed = System.nanoTime() - transferStarted;
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) {
+            diag.jniDecodeCalls++;
+            diag.jniDecodeNs += nativeElapsed;
+            diag.resultTransferCalls++;
+            diag.resultTransferNs += transferElapsed;
+            diag.numDecodeCalls++;
+        }
         return results;
     }
 
@@ -262,7 +275,14 @@ public class SimeEngine {
     public String[] t9PinyinSyllables(String digits, int limit) {
         if (!ready || digits == null || digits.isEmpty() || limit <= 0)
             return new String[0];
-        return nativeT9PinyinSyllables(digits, limit);
+        long started = System.nanoTime();
+        String[] result = nativeT9PinyinSyllables(digits, limit);
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) {
+            diag.syllableLookupCalls++;
+            diag.syllableLookupNs += System.nanoTime() - started;
+        }
+        return result;
     }
 
     /**
