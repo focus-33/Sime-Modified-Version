@@ -36,10 +36,16 @@ public final class FuzzyPinyinDecoder implements Decoder {
 
     @Override
     public DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit) {
+        final long diagStart = System.nanoTime();
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
         String start = startLetters == null ? "" : startLetters;
         String nums = digits == null ? "" : digits;
+        if (diag != null) diag.fuzzyNumQueries++;
         DecodeResult[] exact = safe(base.decodeNumSentence(start, nums, limit));
-        if (start.isEmpty() && nums.isEmpty()) return exact;
+        if (start.isEmpty() && nums.isEmpty()) {
+            if (diag != null) diag.fuzzyNumNs += System.nanoTime() - diagStart;
+            return exact;
+        }
 
         List<DecodeResult> fuzzy = new ArrayList<>();
         Set<String> exactKeys = keys(exact);
@@ -55,6 +61,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
             if (queries++ >= MAX_T9_QUERIES) {
                 break;
             }
+            if (diag != null) diag.fuzzyNumQueries++;
             DecodeResult[] found = safe(base.decodeNumSentence(v.value, nums, limit));
             collectMappedStart(found, v, exactKeys, best, origins);
         }
@@ -72,6 +79,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
                 if (queries >= MAX_T9_QUERIES) {
                     break;
                 }
+                if (diag != null) diag.fuzzyNumQueries++;
                 found = safe(base.decodeNumSentence(start, v.value, limit));
                 t9QueryCache.put(v.value, found);
                 queries++;
@@ -83,6 +91,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
         fuzzy.addAll(best.values());
         fuzzy.sort((a, b) -> Float.compare(b.score, a.score));
         DecodeResult[] merged = mergeExactAndFuzzy(exact, fuzzy, origins);
+        if (diag != null) diag.fuzzyNumNs += System.nanoTime() - diagStart;
         return merged;
     }
 
