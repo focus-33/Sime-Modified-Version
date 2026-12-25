@@ -1547,6 +1547,8 @@ void Sime::Process(std::vector<Node>& net,
                    bool contextual_t9_pruning) const {
     for (std::size_t col = 0; col < net.size(); ++col) {
         auto& column = net[col];
+        std::vector<std::vector<State>> by_span;
+        if (contextual_t9_pruning) by_span.resize(net.size() - col);
         for (auto it = column.states.begin(); it != column.states.end(); ++it) {
             const auto& value = *it;
             if (!contextual_t9_pruning) {
@@ -1572,11 +1574,10 @@ void Sime::Process(std::vector<Node>& net,
                 continue;
             }
 
-            // T9 sentence decoding: score edges against this exact incoming
-            // language-model state first, then keep the best NodeSize edges
-            // per span. This avoids context-free PruneNode decisions that can
-            // discard a low-unigram but highly suitable continuation.
-            std::vector<std::vector<State>> by_span(net.size() - col);
+            // Reuse span buckets across incoming beam states at this column.
+            // Their contents are copied into destination states before the next
+            // clear, so this removes repeated allocations without changing pruning.
+            for (auto& candidates : by_span) candidates.clear();
             for (const auto& word : column.es) {
                 Scorer::Pos cur_pos = value.pos;
                 Scorer::Pos next_pos{};
