@@ -228,8 +228,19 @@ public class SimeEngine {
     /** Decode unit input to candidates. */
     public DecodeResult[] decodeSentence(String input, int extra) {
         if (!ready) return new DecodeResult[0];
+        long started = System.nanoTime();
         int count = nativeDecodeSentence(input, extra);
+        long nativeElapsed = System.nanoTime() - started;
+        long transferStarted = System.nanoTime();
         DecodeResult[] results = readResults(count);
+        long transferElapsed = System.nanoTime() - transferStarted;
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) {
+            diag.jniDecodeCalls++;
+            diag.jniDecodeNs += nativeElapsed;
+            diag.resultTransferCalls++;
+            diag.resultTransferNs += transferElapsed;
+        }
         return results;
     }
 
