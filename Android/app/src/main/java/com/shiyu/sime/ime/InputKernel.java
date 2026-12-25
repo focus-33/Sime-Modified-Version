@@ -2690,6 +2690,10 @@ public class InputKernel {
             String nextSyl = segs[startSyllables];
             if (nextSyl.isEmpty()) continue;
             if (nextSyl.length() > maxDigits) continue;  // tail-expanded or beyond first group
+            // The left strip displays one complete pinyin syllable at a time.
+            // Reject abbreviations / concatenated fragments before the 12-item
+            // limit is applied, so they cannot displace valid syllables.
+            if (!PinyinSyllables.isSyllable(nextSyl)) continue;
             // If the segment appears literally in the decoded text, it
             // was committed as-is (English / brand name like "iPhone")
             // rather than as pinyin converted to hanzi — skip it.
