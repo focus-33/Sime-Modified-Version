@@ -2144,10 +2144,14 @@ public class InputKernel {
                 if (learned.text == null
                         || learned.text.codePointCount(0, learned.text.length()) < 2) continue;
                 String key = candidateKey(learned);
+                boolean survivedInputFilters = false;
                 for (int i = out.size() - 1; i >= 0; i--) {
-                    if (candidateKey(out.get(i)).equals(key)) out.remove(i);
+                    if (candidateKey(out.get(i)).equals(key)) {
+                        out.remove(i);
+                        survivedInputFilters = true;
+                    }
                 }
-                pinned.add(learned);
+                if (survivedInputFilters) pinned.add(learned);
             }
             if (!pinned.isEmpty()) out.addAll(0, pinned);
         }
