@@ -16,6 +16,12 @@ public final class DecodeDiagnostics {
         public long fuzzyNumNs;
         public long tunedNumNs;
         public long kernelProbeNs;
+        public long learnedLookupNs;
+        public long rawFilterNs;
+        public long learnedInteriorNs;
+        public long contextualNs;
+        public long candidatePostNs;
+        public long pinyinDisplayNs;
         public long tunedProbeNs;
         public int jniDecodeCalls;
         public int resultTransferCalls;
@@ -55,7 +61,13 @@ public final class DecodeDiagnostics {
                 + " tuned_probe_ms=" + ms(s.tunedProbeNs)
                 + " kernel_probe_calls=" + s.kernelProbeCalls
                 + " kernel_probe_ms=" + ms(s.kernelProbeNs)
-                + " helper_calls=" + s.helperCalls;
+                + " helper_calls=" + s.helperCalls
+                + " learned_lookup_ms=" + ms(s.learnedLookupNs)
+                + " raw_filter_ms=" + ms(s.rawFilterNs)
+                + " learned_interior_ms=" + ms(s.learnedInteriorNs)
+                + " contextual_ms=" + ms(s.contextualNs)
+                + " candidate_post_ms=" + ms(s.candidatePostNs)
+                + " pinyin_display_ms=" + ms(s.pinyinDisplayNs);
     }
 
     private static double ms(long ns) {
