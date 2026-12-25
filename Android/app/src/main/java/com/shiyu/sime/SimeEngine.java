@@ -114,7 +114,14 @@ public class SimeEngine {
     /** Character count of each dictionary token, or null when the engine is not ready. */
     public int[] tokenCharCounts(int[] ids) {
         if (!ready || ids == null) return null;
-        return nativeTokenCharCounts(ids);
+        long started = System.nanoTime();
+        int[] result = nativeTokenCharCounts(ids);
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        if (diag != null) {
+            diag.tokenCountCalls++;
+            diag.tokenCountNs += System.nanoTime() - started;
+        }
+        return result;
     }
 
     /**
