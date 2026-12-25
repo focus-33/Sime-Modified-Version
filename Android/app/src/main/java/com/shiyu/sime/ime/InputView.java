@@ -299,18 +299,18 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     /** Temporary timing trace; remove after candidate-display measurements. */
     private void logCandidateDisplayDiagnostic(InputKernel.Snapshot snap,
             long queueNs, long barNs, long uiWorkNs, boolean expandedPanel) {
-        final String buffer = snap.state == null ? "" : snap.state.buffer;
+        final int bufferLength = snap.state == null ? 0 : snap.state.buffer.length();
         final int count = snap.candidates == null ? 0 : snap.candidates.size();
         android.util.Log.d("SIME_CAND_LATENCY",
                 "id=" + snap.diagId + " stage=ui"
                 + " queue_ms=" + (queueNs / 1_000_000.0)
                 + " decode_ms=" + (snap.diagDecodeNs / 1_000_000.0)
-                + " native_ms=" + (snap.diagNativeNs / 1_000_000.0)
+                + " initial_decode_path_ms=" + (snap.diagNativeNs / 1_000_000.0)
                 + " probe_ms=" + (snap.diagProbeNs / 1_000_000.0)
                 + " bar_ms=" + (barNs / 1_000_000.0)
                 + " ui_ms=" + (uiWorkNs / 1_000_000.0)
                 + " candidates=" + count + " expanded=" + expandedPanel
-                + " buffer=" + buffer);
+                + " buffer_len=" + bufferLength);
         final long publishNs = snap.diagPublishNs;
         final long id = snap.diagId;
         final ViewTreeObserver observer = getViewTreeObserver();
