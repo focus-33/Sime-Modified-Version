@@ -105,7 +105,13 @@ public final class TunedDecoder implements Decoder {
             DecodeResult[] lone = loneKey(digits.charAt(0), limit);
             if (lone.length > 0) return finish(Arrays.asList(lone));
         }
-        DecodeResult[] orig = engNum(start, digits, limit);
+        DecodeDiagnostics.Stats diag = DecodeDiagnostics.current();
+        String probeKey = DecodeDiagnostics.probeKey(aliasIn(start), digits, limit);
+        DecodeResult[] reusedProbe = start.isEmpty() || diag == null
+                ? null : diag.tunedProbeResults.get(probeKey);
+        DecodeResult[] orig = reusedProbe != null
+                ? reusedProbe : engNum(start, digits, limit);
+        if (reusedProbe != null) diag.kernelProbeReuseCalls++;
         List<DecodeResult> extras = new ArrayList<>();
         if (start.isEmpty() && digits != null) {
             addFirstSyllableProbes(extras, orig, digits, limit);
@@ -144,6 +150,8 @@ public final class TunedDecoder implements Decoder {
             }
             DecodeResult[] probed = engNum(first, tail, limit);
             if (diag != null) {
+                diag.tunedProbeResults.put(DecodeDiagnostics.probeKey(
+                        aliasIn(first), tail, limit), probed);
                 diag.tunedProbeCalls++;
                 diag.tunedProbeNs += System.nanoTime() - probeStart;
             }
