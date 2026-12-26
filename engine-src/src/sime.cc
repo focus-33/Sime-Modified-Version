@@ -87,12 +87,15 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
     if (!reranker || !reranker->Ready()) return;
     const std::size_t candidate_limit =
         t9 ? kGruT9Candidates : kGruPinyinCandidates;
-    if (candidates.size() > candidate_limit) {
-        candidates.resize(candidate_limit);
-    }
     const float_t scale = t9 ? kGruT9Scale : kGruPinyinScale;
+    std::size_t reranked_count = 0;
     for (auto& candidate : candidates) {
+        // English-DAT results are not candidates of either Chinese input mode.
+        // They must not consume the mode-specific GRU candidate budget.
+        if (candidate.english) continue;
+        if (reranked_count >= candidate_limit) break;
         candidate.score += scale * reranker->Score(candidate.tokens, t9);
+        ++reranked_count;
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
@@ -1325,7 +1328,9 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
 
             l1.push_back({std::move(text), std::move(py),
                           ExtractTokens(path),
-                          -tail[rank].score, full_cnt});
+                          -tail[rank].score, full_cnt,
+                          std::any_of(path.begin(), path.end(),
+                              [](const Link& link) { return link.english; })});
         }
         std::sort(l1.begin(), l1.end(),
                   [](const DecodeResult& a, const DecodeResult& b) {
@@ -1897,7 +1902,7 @@ void Sime::Process(std::vector<Node>& net,
                     float_t next_cost =
                         value.score + step + word.penalty + user_adjust;
                     State next(next_cost, word.end, cur_pos, &value, word.id,
-                               word.pieces);
+                               word.pieces, word.english);
                     net[word.end].states.Insert(next);
                 }
                 continue;
@@ -1922,7 +1927,8 @@ void Sime::Process(std::vector<Node>& net,
                 const float_t next_cost =
                     value.score + step + word.penalty + user_adjust;
                 by_span[word.end - col].emplace_back(
-                    next_cost, word.end, cur_pos, &value, word.id, word.pieces);
+                    next_cost, word.end, cur_pos, &value, word.id, word.pieces,
+                    word.english);
             }
 
             for (auto& candidates : by_span) {
@@ -1951,7 +1957,8 @@ std::vector<Sime::Link> Sime::Backtrace(
         const State* prev = state->backtrace_state;
         path.push_back({prev->now, state->now,
                         state->backtrace_token,
-                        state->backtrace_pieces});
+                        state->backtrace_pieces, 0, false,
+                        state->backtrace_english});
         state = prev;
     }
     std::reverse(path.begin(), path.end());
@@ -2035,7 +2042,9 @@ std::vector<DecodeResult> Sime::DecodeSentence(
             l1.push_back({std::move(text), std::move(py),
                           ExtractTokens(path),
                           -tail[rank].score,
-                          input.size()});
+                          input.size(),
+                          std::any_of(path.begin(), path.end(),
+                              [](const Link& link) { return link.english; })});
         }
         std::sort(l1.begin(), l1.end(),
                   [](const DecodeResult& a, const DecodeResult& b) {
