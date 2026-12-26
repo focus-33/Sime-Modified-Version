@@ -36,7 +36,9 @@ public final class FuzzyPinyinDecoder implements Decoder {
 
     @Override
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
-        DecodeResult[] exact = safe(base.decodeManualRunFromCache(joinedRun));
+        DecodeResult[] exactRaw = base.decodeManualRunFromCache(joinedRun);
+        if (exactRaw == null) return null;
+        DecodeResult[] exact = safe(exactRaw);
         if (joinedRun == null || joinedRun.isEmpty()) return exact;
 
         List<DecodeResult> fuzzy = new ArrayList<>();
