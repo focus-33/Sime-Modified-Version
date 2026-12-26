@@ -208,10 +208,11 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         this.onHideRequest = (r != null) ? r : () -> {};
     }
 
-    /** Consume the hardware/system Back key while a symbol or emoji panel is open. */
+    /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
         if (kernel == null
-                || (!(currentKeyboard instanceof SymbolKeyboardView)
+                || (!(currentKeyboard instanceof NumberKeyboardView)
+                && !(currentKeyboard instanceof SymbolKeyboardView)
                 && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView))) {
             return false;
         }
