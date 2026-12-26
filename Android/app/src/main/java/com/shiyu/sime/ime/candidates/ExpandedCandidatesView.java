@@ -38,6 +38,8 @@ public class ExpandedCandidatesView extends LinearLayout {
     /** Single listener for all panel events with no-op defaults. */
     public interface Listener {
         default void onCandidatePick(int index) {}
+        /** Candidate held for the T9 long-press interval, then released. */
+        default void onCandidateWordToChar(int index) {}
         /** Candidate held for 800 ms; {@code anchor} is the cell view. */
         default void onCandidateLongPress(int index, android.view.View anchor) {}
         default void onPinyinAltPick(int index) {}
@@ -399,7 +401,9 @@ public class ExpandedCandidatesView extends LinearLayout {
         InputFeedbacks.wireClick(tv, () -> listener.onCandidatePick(idx));
         tv.setTag(Integer.valueOf(idx)); // [PD-V18]
         // [PD-V18] hold to drag, or keep holding for the menu
-        CandidateDrag.attach(tv, idx, () -> listener.onCandidateLongPress(idx, tv));
+        CandidateDrag.attach(tv, idx,
+                () -> listener.onCandidateWordToChar(idx),
+                () -> listener.onCandidateLongPress(idx, tv));
         cellsUsed++;
         return tv;
     }
