@@ -929,6 +929,14 @@ public class InputKernel {
         });
     }
 
+    /** Enter the T9 phrase-to-character stage for a long-pressed candidate. */
+    public void onWordToCharCandidatePick(int index) {
+        engineRunner.post(() -> {
+            flushStaleDecode();
+            selectWordToCharCandidate(index);
+        });
+    }
+
     /** Actions of the candidate long-press menu. */
     public enum CandidateAction { MOVE_FIRST, MOVE_LAST, BLOCK }
 
