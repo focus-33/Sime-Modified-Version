@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -112,6 +113,9 @@ public:
         std::string_view start,
         const std::vector<TokenID>& context,
         std::size_t extra = 0) const;
+    bool DecodeManualRunFromCache(
+        std::string_view joined,
+        std::vector<DecodeResult>& results) const;
 private:
     // Lattice types
     struct Link {
@@ -128,6 +132,15 @@ private:
     struct Node {
         std::vector<Link> es;
         NetStates states;
+    };
+
+    struct CachedManualEdge {
+        std::size_t end = 0;
+        TokenID id = 0;
+        std::string pieces;
+        bool expansion = false;
+        bool english = false;
+        bool fuzzy = false;
     };
 
     // Search parameters
@@ -193,6 +206,8 @@ private:
                      std::vector<Node>& net,
                      bool expansion = true,
                      std::deque<std::string>* fuzzy_store = nullptr) const;
+    void CacheManualEdges(std::string_view input,
+                          const std::vector<Node>& net) const;
 
     // Periodic soft trim of trie sep_cache, called from decode entries.
     // Drops cached sep lists every kSepCacheTrimInterval decodes so the
@@ -205,6 +220,8 @@ private:
     // between calls. Serialize public decode/cache entry points so const
     // callers may safely share one Sime instance across threads.
     mutable std::mutex decode_mutex_;
+    mutable std::unordered_map<std::string, std::vector<CachedManualEdge>>
+        manual_edge_cache_;
 
     std::unordered_set<std::string> blocked_texts_;
 
