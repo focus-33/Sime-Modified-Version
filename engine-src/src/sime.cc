@@ -289,7 +289,9 @@ bool RestoreFuzzyPiecesPair(const char* pieces,
         restored->append(syls[j]);
     }
     return true;
-}} // namespace
+}
+
+} // namespace
 
 void Sime::MaybeTrimCaches() const {
     if (++decode_count_ % kSepCacheTrimInterval == 0) {
@@ -441,6 +443,7 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
                 + (edge.expansion ? expansion_penalty : 0.0f)
                 + (edge.fuzzy ? FuzzyPenalty : 0.0f);  // [PD-V23]
         }
+
 
             // Also test pairs of fuzzy finals. This is needed for phrases such as
             // "zheng'zheng'ri'shang", where both "eng" syllables are typed as "en".
