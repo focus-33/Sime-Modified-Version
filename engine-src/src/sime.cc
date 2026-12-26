@@ -908,8 +908,7 @@ void Sime::InitNumNet(std::string_view start,
 
     // Letter-side boundary expansion (mirrors InitNet): fire FWWPP at
     // every later boundary target whose adjacent left segment is not
-    // terminal. English tail completion fires if the suffix contains
-    // any non-terminal segment.
+    // terminal. This path emits Chinese pinyin candidates only.
     if (expansion && p > 0) {
         for (std::size_t s_idx = 0; s_idx + 1 < letter_bounds.size(); ++s_idx) {
             std::size_t s = letter_bounds[s_idx];
@@ -986,38 +985,29 @@ void Sime::InitNumNet(std::string_view start,
         }
     }
 
-    // Two-track per-bucket tier filter: CN edges (!english) and English
-    // edges (english) are filtered on independent tracks, so an exact
-    // edge on one track doesn't suppress edges on the other.
-    //   tier 0: !expansion (exact)
-    //   tier 1: expansion (abbrev / completion)
-    // Keeps both CN exact and English exact alive when they share a
-    // bucket (e.g. 466453 → 攻克 + google), and keeps CN expansion
-    // alongside English exact (e.g. 539 → 可以 + key).
+    // T9 lattice: only Chinese pinyin-DAT edges are generated. Retain the
+    // existing exact-before-expansion preference for each destination and
+    // defensively discard any English edge restored or introduced upstream.
     auto tier_of = [](const Link& e) -> uint8_t {
         if (e.id == NotToken) return 0;
         return e.expansion ? 1 : 0;
     };
     std::vector<uint8_t> best_py(total + 2, 0xFF);
-    std::vector<uint8_t> best_en(total + 2, 0xFF);
     for (std::size_t i = 0; i < total; ++i) {
         auto& edges = net[i].es;
         if (edges.empty()) continue;
+        edges.erase(std::remove_if(edges.begin(), edges.end(),
+            [](const Link& e) { return e.id != NotToken && e.english; }),
+            edges.end());
         for (const auto& e : edges) {
-            uint8_t t = tier_of(e);
-            auto& best = e.english ? best_en : best_py;
-            if (t < best[e.end]) best[e.end] = t;
+            const uint8_t tier = tier_of(e);
+            if (tier < best_py[e.end]) best_py[e.end] = tier;
         }
         edges.erase(std::remove_if(edges.begin(), edges.end(),
             [&](const Link& e) {
-                if (e.id == NotToken) return false;
-                const auto& best = e.english ? best_en : best_py;
-                return tier_of(e) > best[e.end];
+                return e.id != NotToken && tier_of(e) > best_py[e.end];
             }), edges.end());
-        for (const auto& e : edges) {
-            best_py[e.end] = 0xFF;
-            best_en[e.end] = 0xFF;
-        }
+        for (const auto& e : edges) best_py[e.end] = 0xFF;
     }
 
     net[total].es.push_back({total, total + 1, NotToken});
