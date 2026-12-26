@@ -937,6 +937,20 @@ public class InputKernel {
         });
     }
 
+    /** Cancel the temporary phrase-to-character selection and restore normal candidates. */
+    public void cancelWordToCharSelection() {
+        engineRunner.post(() -> {
+            if (!inWordToCharMode) return;
+            inWordToCharMode = false;
+            choosingWordToCharCharacter = false;
+            wordToCharPhrase = "";
+            wordToCharCandidateIndex = -1;
+            // The candidate list and its original ordering were never changed.
+            // Publishing the inactive state restores the normal first candidate.
+            publish();
+        });
+    }
+
     /** Actions of the candidate long-press menu. */
     public enum CandidateAction { MOVE_FIRST, MOVE_LAST, BLOCK }
 
