@@ -1463,7 +1463,6 @@ void Sime::InitNet(std::string_view input,
                     auto en_results = dict_.Dat(Dict::LetterEn)
                         .FindWordsWithPrefix(suffix, 1024);
                     for (const auto& r : en_results) {
-                        if (r.length <= suffix.size()) continue;
                         auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
                         for (uint32_t i = 0; i < entry.count; ++i) {
                             net[s].es.push_back({s, total, entry.items[i].id,
