@@ -363,10 +363,12 @@ public class SimeService extends InputMethodService
             case "undo":  sendCtrlKey(ic, KeyEvent.KEYCODE_Z, false); break;
             case "redo":  sendCtrlKey(ic, KeyEvent.KEYCODE_Z, true); break;
             case "backspace": {
-                // Like Gboard: with a selection, delete it; otherwise one char.
+                // Let the target editor handle selected-text deletion as a
+                // native delete-key event. Some WebView/Chrome editors lose
+                // focus when an empty commitText replaces the selection.
                 CharSequence selected = ic.getSelectedText(0);
                 if (selected != null && selected.length() > 0) {
-                    ic.commitText("", 1);
+                    sendCursorKey(ic, KeyEvent.KEYCODE_DEL, false);
                 } else {
                     ic.deleteSurroundingText(graphemeUnitsBefore(ic, 1), 0);
                 }
