@@ -28,6 +28,12 @@ public final class SimeEngineDecoder implements Decoder {
     }
 
     @Override
+    public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        if (!engine.isReady()) return null;
+        return engine.decodeManualRunFromCache(joinedRun);
+    }
+
+    @Override
     public DecodeResult[] getTokens(String prefix, int limit, boolean enOnly) {
         if (!engine.isReady()) return new DecodeResult[0];
         return engine.getTokens(prefix, limit, enOnly);

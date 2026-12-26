@@ -56,6 +56,7 @@ public class SimeEngine {
     // Decode methods store results in C++, return count.
     private static native int nativeDecodeSentence(String input, int extra);
     private static native int nativeDecodeNumSentence(String prefixLetters, String digits, int extra);
+    private static native int nativeDecodeManualRunFromCache(String joinedRun);
     private static native int nativeGetTokens(String prefix, int limit, boolean enOnly);
     private static native String[] nativeT9PinyinSyllables(String digits, int limit);
 
@@ -241,6 +242,13 @@ public class SimeEngine {
                 prefixLetters != null ? prefixLetters : "", digits, extra);
         DecodeResult[] results = readResults(count);
         return results;
+    }
+
+    /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
+    public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        if (!ready || joinedRun == null || joinedRun.isEmpty()) return null;
+        int count = nativeDecodeManualRunFromCache(joinedRun);
+        return count < 0 ? null : readResults(count);
     }
 
     /**

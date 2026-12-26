@@ -82,6 +82,20 @@ public final class TunedDecoder implements Decoder {
         }
     }
 
+    @Override
+    public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        try {
+            DecodeResult[] cached = base.decodeManualRunFromCache(aliasIn(joinedRun));
+            if (cached == null) return null;
+            DecodeResult[] orig = aliasResultsOut(cached);
+            return finish(limitLongSentences(restrictToTopSegmentation(
+                    demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
+                            dropBannedReadings(Arrays.asList(orig))))))));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private DecodeResult[] decodeNumTuned(String startLetters, String digits, int limit) {
         String start = startLetters == null ? "" : startLetters;
         if (start.isEmpty() && digits != null && digits.length() == 1

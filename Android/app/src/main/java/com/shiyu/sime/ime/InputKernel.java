@@ -229,6 +229,7 @@ public class InputKernel {
 
     private void clearDecodeCache() {
         decodeCache.clear();
+        nativeManualRunCache.clear();
     }
 
     /** Native dictionary candidates for explicit T9 word groups entered with the 1-key separator. */
@@ -239,6 +240,27 @@ public class InputKernel {
                     return size() > 64;
                 }
             };
+
+    /** Native results for manually confirmed T9 syllable runs; accessed only on the engine thread. */
+    private static final int NATIVE_MANUAL_RUN_CACHE_LIMIT = 24;
+    private final LinkedHashMap<String, DecodeResult[]> nativeManualRunCache =
+            new LinkedHashMap<String, DecodeResult[]>(NATIVE_MANUAL_RUN_CACHE_LIMIT, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, DecodeResult[]> eldest) {
+                    return size() > NATIVE_MANUAL_RUN_CACHE_LIMIT;
+                }
+            };
+
+    private DecodeResult[] nativeManualRunResults(String joined) {
+        DecodeResult[] cached = nativeManualRunCache.get(joined);
+        if (cached != null) return cached.clone();
+        DecodeResult[] decoded = decoder.decodeManualRunFromCache(joined);
+        if (decoded == null) decoded = decoder.decodeNumSentence(joined, "", 0);
+        DecodeResult[] snapshot = decoded == null
+                ? new DecodeResult[0] : decoded.clone();
+        nativeManualRunCache.put(joined, snapshot);
+        return snapshot.clone();
+    }
 
     private List<DecodeResult> nativeT9GroupCandidates(String digits) {
         List<DecodeResult> cached = nativeT9GroupCache.get(digits);
@@ -417,7 +439,7 @@ public class InputKernel {
         List<DecodeResult> words = new ArrayList<>();
         List<DecodeResult> chars = new ArrayList<>();
         Map<String, Float> nativeCharacterScores = new java.util.HashMap<>();
-        for (DecodeResult r : decoder.decodeNumSentence(joined, "", 0)) {
+        for (DecodeResult r : nativeManualRunResults(joined)) {
             if (r == null || r.text == null || r.text.isEmpty()) continue;
             if (tuning != null && tuning.isBlocked(r.text)) continue;
             String[] decodedSyllables = splitConfirmedPinyin(

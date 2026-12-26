@@ -301,6 +301,7 @@ void Sime::MaybeTrimCaches() const {
 
 void Sime::ReleaseMemory() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
+    manual_edge_cache_.clear();
     dict_.ResetSepCaches();
     dict_.ReleasePages();
     scorer_.ReleasePages();
@@ -309,6 +310,7 @@ void Sime::ReleaseMemory() const {
 
 void Sime::ResetCaches() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
+    manual_edge_cache_.clear();
     dict_.ResetSepCaches();
 }
 
@@ -446,6 +448,36 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
 
 
 
+    }
+}
+
+void Sime::CacheManualEdges(std::string_view input,
+                            const std::vector<Node>& net) const {
+    if (input.empty() || net.empty()) return;
+    std::vector<std::size_t> boundaries;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (input[i] == '\'' && i > 0) boundaries.push_back(i);
+    }
+    if (input.back() != '\'') boundaries.push_back(input.size());
+    for (std::size_t boundary : boundaries) {
+        std::string key(input.substr(0, boundary));
+        if (key.empty()) continue;
+        std::vector<CachedManualEdge> snapshot;
+        for (const auto& edge : net[0].es) {
+            if (edge.start != 0 || edge.id == NotToken || edge.end > boundary) continue;
+            CachedManualEdge cached;
+            cached.end = edge.end;
+            cached.id = edge.id;
+            cached.pieces = edge.pieces ? edge.pieces : "";
+            cached.expansion = edge.expansion;
+            cached.english = edge.english;
+            cached.fuzzy = edge.fuzzy;
+            snapshot.push_back(std::move(cached));
+        }
+        manual_edge_cache_[std::move(key)] = std::move(snapshot);
+    }
+    while (manual_edge_cache_.size() > 64) {
+        manual_edge_cache_.erase(manual_edge_cache_.begin());
     }
 }
 
@@ -977,6 +1009,68 @@ std::vector<TokenID> Sime::ExtractTokens(
     return ids;
 }
 
+bool Sime::DecodeManualRunFromCache(
+    std::string_view joined,
+    std::vector<DecodeResult>& results) const {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    results.clear();
+    if (!ready_ || joined.empty()) return false;
+    const auto found = manual_edge_cache_.find(std::string(joined));
+    if (found == manual_edge_cache_.end() || found->second.empty()) return false;
+
+    const float_t penalty_per_unit =
+        std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
+    const bool short_input = joined.size() <= 4;
+    const float_t expansion_penalty = short_input
+        ? ExpansionPenaltyShort : ExpansionPenalty;
+    std::vector<DecodeResult> best_entries;
+    std::unordered_map<std::string, std::size_t> index_by_text;
+    for (const auto& cached : found->second) {
+        if (cached.end > joined.size() || cached.id == NotToken) continue;
+        Link edge;
+        edge.start = 0;
+        edge.end = cached.end;
+        edge.id = cached.id;
+        edge.pieces = cached.pieces.c_str();
+        edge.expansion = cached.expansion;
+        edge.english = cached.english;
+        edge.fuzzy = cached.fuzzy;
+        float_t en_penalty = 0.0f;
+        if (edge.english) {
+            const bool full_cover = edge.end == joined.size();
+            en_penalty = (full_cover && !short_input)
+                ? EnglishPenalty : EnglishPenaltyShort;
+        }
+        edge.penalty = en_penalty
+            + (edge.expansion ? expansion_penalty : 0.0f)
+            + (edge.fuzzy ? FuzzyPenalty : 0.0f);
+        std::u32string text_u32 = ToText(edge);
+        if (text_u32.empty()) continue;
+        std::string text_utf8 = TextFromU32(text_u32);
+        if (text_utf8.empty() || blocked_texts_.contains(text_utf8)) continue;
+        const std::size_t distance = joined.size() > edge.end
+            ? joined.size() - edge.end : 0;
+        const float_t dist_penalty =
+            static_cast<float_t>(distance) * penalty_per_unit;
+        const auto slice = joined.substr(0, edge.end);
+        Scorer::Pos pos{};
+        Scorer::Pos next{};
+        const float_t score = -scorer_.ScoreMove(pos, edge.id, next)
+            - dist_penalty - edge.penalty;
+        std::string edge_py = edge.pieces
+            ? AbbreviatePieces(edge.pieces, slice) : "";
+        PushBestLayer2Entry(best_entries, index_by_text,
+            {std::move(text_utf8), std::move(edge_py),
+             ExtractTokens({edge}), score, edge.end});
+    }
+    std::sort(best_entries.begin(), best_entries.end(),
+        [](const DecodeResult& a, const DecodeResult& b) {
+            return a.score > b.score;
+        });
+    results = std::move(best_entries);
+    return true;
+}
+
 std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::string_view nums,
     std::string_view start,
@@ -1010,6 +1104,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::deque<std::string> fuzzy_store;
     InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
     ComputeEdgePenalties(net, combined_input);
+    if (!start.empty()) CacheManualEdges(start, net);
     // Preserve exact one-character matches for a complete T9 input before
     // NodeSize pruning. Common syllables can have a long character tail; a
     // low-frequency but valid character must remain reachable by scrolling.
@@ -1458,6 +1553,19 @@ void Sime::InitNet(std::string_view input,
                                              false});
                     }
                 }
+                if (saw_incomplete) {
+                    std::string_view suffix = input.substr(s);
+                    auto en_results = dict_.Dat(Dict::LetterEn)
+                        .FindWordsWithPrefix(suffix, 1024);
+                    for (const auto& r : en_results) {
+                        auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
+                        for (uint32_t i = 0; i < entry.count; ++i) {
+                            net[s].es.push_back({s, total, entry.items[i].id,
+                                                 entry.items[i].pieces, 0, true,
+                                                 true});
+                        }
+                    }
+                }
             }
         }
     }
@@ -1741,6 +1849,7 @@ std::vector<DecodeResult> Sime::DecodeSentence(
     std::vector<Node> net;
     InitNet(lower, net, /*expansion=*/true);
     ComputeEdgePenalties(net, lower);
+    CacheManualEdges(lower, net);
     for (auto& col : net) PruneNode(col.es);
 
     for (auto& col : net) col.states.SetMaxTop(BeamSize);

@@ -27,6 +27,9 @@ public interface Decoder {
      */
     DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit);
 
+    /** Cached full-input lattice candidates for a confirmed pinyin run; null on cache miss. */
+    default DecodeResult[] decodeManualRunFromCache(String joinedRun) { return null; }
+
     /**
      * Prefix completion: return tokens starting with {@code prefix},
      * sorted by unigram score.
