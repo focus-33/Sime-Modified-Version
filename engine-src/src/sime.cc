@@ -720,11 +720,12 @@ void Sime::InitNumNet(std::string_view start,
                             return x.pos < y.pos;
                         });
                     std::string variant(num_suffix.substr(0, limit));
-                    std::size_t delta = 0;
+                    int delta = 0;
                     std::size_t required_end = 0;
                     int total_delta = 0;
                     for (const auto& site : pair) {
-                        const std::size_t at = site.pos + delta;
+                        const std::size_t at = static_cast<std::size_t>(
+                            static_cast<int>(site.pos) + delta);
                         if (site.add) {
                             variant.insert(at + 2, 1, '4');
                             ++delta;
@@ -738,8 +739,8 @@ void Sime::InitNumNet(std::string_view start,
                         }
                     }
                     const std::size_t mapped_first = pair[0].pos;
-                    const std::size_t mapped_second =
-                        pair[1].pos + (pair[0].add ? 1 : -1);
+                    const std::size_t mapped_second = static_cast<std::size_t>(
+                        static_cast<int>(pair[1].pos) + (pair[0].add ? 1 : -1));
                     std::array<FuzzySite, 2> mapped = {{
                         {mapped_first, pair[0].is_en, pair[0].add},
                         {mapped_second, pair[1].is_en, pair[1].add}
