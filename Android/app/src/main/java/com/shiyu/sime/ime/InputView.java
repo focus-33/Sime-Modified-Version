@@ -211,10 +211,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
         if (kernel == null) return false;
-        // Long-press 1 opens the quick emoji strip in the candidate bar,
-        // not an EmojiPanelView. Dismiss that picker without changing modes.
-        if (quickEmojiPicker && lastSnapshot != null
-                && lastSnapshot.inPunctuationPicker) {
+        // The idle-state 1 key can show either quick punctuation or quick emoji
+        // candidates in the candidate bar. Dismiss the active picker without changing modes.
+        if (lastSnapshot != null && lastSnapshot.inPunctuationPicker) {
             kernel.dismissPunctuationPickerPublic();
             return true;
         }
