@@ -302,6 +302,7 @@ void Sime::MaybeTrimCaches() const {
 void Sime::ReleaseMemory() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     manual_edge_cache_.clear();
+    manual_run_edge_cache_.clear();
     dict_.ResetSepCaches();
     dict_.ReleasePages();
     scorer_.ReleasePages();
@@ -311,6 +312,7 @@ void Sime::ReleaseMemory() const {
 void Sime::ResetCaches() const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     manual_edge_cache_.clear();
+    manual_run_edge_cache_.clear();
     dict_.ResetSepCaches();
 }
 
@@ -454,6 +456,90 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
 void Sime::CacheManualEdges(std::string_view input,
                             const std::vector<Node>& net) const {
     if (input.empty() || net.empty()) return;
+
+    CachedManualLattice snapshot;
+    snapshot.columns.resize(input.size() + 1);
+
+    // Preserve every outgoing candidate edge from every input position.
+    // Store end offsets relative to the edge's own start so a suffix lattice
+    // can be rebuilt with column zero as its new origin.
+    for (std::size_t s = 0; s <= input.size(); ++s) {
+        if (s >= net.size()) break;
+        for (const auto& edge : net[s].es) {
+            if (edge.start != s || edge.end < s
+                    || edge.end > input.size() + 1) continue;
+            CachedManualEdge cached;
+            cached.end = edge.end - s;
+            cached.id = edge.id;
+            cached.pieces = edge.pieces ? edge.pieces : "";
+            cached.expansion = edge.expansion;
+            cached.english = edge.english;
+            cached.fuzzy = edge.fuzzy;
+            snapshot.columns[s].push_back(std::move(cached));
+        }
+    }
+
+    // Reproduce InitNumNet's greedy syllable boundaries. A cached suffix is
+    // eligible only when its origin is a complete syllable boundary; this
+    // keeps tail-expansion generation equivalent to decoding that suffix alone.
+    std::size_t p = input.size();
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (input[i] >= '2' && input[i] <= '9') {
+            p = i;
+            break;
+        }
+    }
+
+    snapshot.syllable_boundaries.push_back(0);
+    std::size_t pos = 0;
+    while (pos < p) {
+        if (input[pos] == '\'') {
+            ++pos;
+            snapshot.syllable_boundaries.push_back(pos);
+            continue;
+        }
+        std::size_t best = 1;
+        for (std::size_t len = std::min(p - pos, std::size_t(6));
+             len >= 2; --len) {
+            if (Dict::IsKnownPinyin(std::string(input.substr(pos, len)))) {
+                best = len;
+                break;
+            }
+        }
+        pos += best;
+        snapshot.syllable_boundaries.push_back(pos);
+    }
+
+    pos = p;
+    while (pos < input.size()) {
+        if (input[pos] == '\'') {
+            ++pos;
+            snapshot.syllable_boundaries.push_back(pos);
+            continue;
+        }
+        std::size_t best = 1;
+        for (std::size_t len = std::min(input.size() - pos, std::size_t(6));
+             len >= 2; --len) {
+            if (Dict::IsKnownT9Syllable(input.substr(pos, len))) {
+                best = len;
+                break;
+            }
+        }
+        pos += best;
+        snapshot.syllable_boundaries.push_back(pos);
+    }
+
+    manual_edge_cache_[std::string(input)] = std::move(snapshot);
+    // Each entry now contains the whole lattice, so a smaller bound avoids
+    // retaining many large sentence graphs on memory-constrained devices.
+    while (manual_edge_cache_.size() > 8) {
+        manual_edge_cache_.erase(manual_edge_cache_.begin());
+    }
+}
+
+void Sime::CacheManualRunEdges(std::string_view input,
+                               const std::vector<Node>& net) const {
+    if (input.empty() || net.empty()) return;
     std::vector<std::size_t> boundaries;
     for (std::size_t i = 0; i < input.size(); ++i) {
         if (input[i] == '\'' && i > 0) boundaries.push_back(i);
@@ -474,11 +560,64 @@ void Sime::CacheManualEdges(std::string_view input,
             cached.fuzzy = edge.fuzzy;
             snapshot.push_back(std::move(cached));
         }
-        manual_edge_cache_[std::move(key)] = std::move(snapshot);
+        manual_run_edge_cache_[std::move(key)] = std::move(snapshot);
     }
-    while (manual_edge_cache_.size() > 64) {
-        manual_edge_cache_.erase(manual_edge_cache_.begin());
+    while (manual_run_edge_cache_.size() > 64) {
+        manual_run_edge_cache_.erase(manual_run_edge_cache_.begin());
     }
+}
+
+bool Sime::RestoreManualEdges(std::string_view input,
+                              std::vector<Node>& net,
+                              std::deque<std::string>* pieces_store) const {
+    if (input.empty() || pieces_store == nullptr) return false;
+
+    const CachedManualLattice* cached_lattice = nullptr;
+    std::size_t source_offset = 0;
+    std::size_t source_length = std::numeric_limits<std::size_t>::max();
+
+    for (const auto& item : manual_edge_cache_) {
+        const std::string& source = item.first;
+        if (source.size() < input.size()) continue;
+        const std::size_t offset = source.size() - input.size();
+        if (source.compare(offset, input.size(), input) != 0) continue;
+        const auto& candidate = item.second;
+        if (std::find(candidate.syllable_boundaries.begin(),
+                      candidate.syllable_boundaries.end(), offset)
+                == candidate.syllable_boundaries.end()) continue;
+        if (source.size() < source_length) {
+            cached_lattice = &candidate;
+            source_offset = offset;
+            source_length = source.size();
+        }
+    }
+
+    if (cached_lattice == nullptr
+            || source_offset + input.size() >= cached_lattice->columns.size()) {
+        return false;
+    }
+
+    net.clear();
+    net.resize(input.size() + 2);
+    for (std::size_t i = 0; i <= input.size(); ++i) {
+        const auto& source_edges = cached_lattice->columns[source_offset + i];
+        for (const auto& cached : source_edges) {
+            const std::size_t max_relative_end =
+                i == input.size() ? 1 : input.size() - i;
+            if (cached.end > max_relative_end) continue;
+            pieces_store->push_back(cached.pieces);
+            Link edge;
+            edge.start = i;
+            edge.end = i + cached.end;
+            edge.id = cached.id;
+            edge.pieces = pieces_store->back().c_str();
+            edge.expansion = cached.expansion;
+            edge.english = cached.english;
+            edge.fuzzy = cached.fuzzy;
+            net[i].es.push_back(edge);
+        }
+    }
+    return true;
 }
 
 void Sime::InitNumNet(std::string_view start,
@@ -1015,8 +1154,8 @@ bool Sime::DecodeManualRunFromCache(
     std::lock_guard<std::mutex> lock(decode_mutex_);
     results.clear();
     if (!ready_ || joined.empty()) return false;
-    const auto found = manual_edge_cache_.find(std::string(joined));
-    if (found == manual_edge_cache_.end() || found->second.empty()) return false;
+    const auto found = manual_run_edge_cache_.find(std::string(joined));
+    if (found == manual_run_edge_cache_.end() || found->second.empty()) return false;
 
     const float_t penalty_per_unit =
         std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
@@ -1102,9 +1241,16 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::vector<Node> net;
     // [PD-V23] Owns the typed-spelling readings of fuzzy edges for this decode.
     std::deque<std::string> fuzzy_store;
-    InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
+    const bool restored_from_cache =
+        RestoreManualEdges(combined_input, net, &fuzzy_store);
+    if (!restored_from_cache) {
+        InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
+        CacheManualEdges(combined_input, net);
+    }
+    // Penalties depend on the new suffix's total length and origin, so they
+    // are recalculated even when the raw candidate edges come from cache.
     ComputeEdgePenalties(net, combined_input);
-    if (!start.empty()) CacheManualEdges(start, net);
+    if (!start.empty()) CacheManualRunEdges(start, net);
     // Preserve exact one-character matches for a complete T9 input before
     // NodeSize pruning. Common syllables can have a long character tail; a
     // low-frequency but valid character must remain reachable by scrolling.
@@ -1850,6 +1996,7 @@ std::vector<DecodeResult> Sime::DecodeSentence(
     InitNet(lower, net, /*expansion=*/true);
     ComputeEdgePenalties(net, lower);
     CacheManualEdges(lower, net);
+    CacheManualRunEdges(lower, net);
     for (auto& col : net) PruneNode(col.es);
 
     for (auto& col : net) col.states.SetMaxTop(BeamSize);
