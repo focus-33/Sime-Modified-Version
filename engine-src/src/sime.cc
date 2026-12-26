@@ -582,33 +582,6 @@ void Sime::InitNumNet(std::string_view start,
             emit_dat(s, Dict::LetterPinyin, suffix, p, true, false);
             emit_dat(s, Dict::LetterEn, suffix, p, false, true);
 
-            // Cross-boundary: search with letters + digits combined.
-            // PrefixSearchT9 now handles letter chars via AdvancePinyin,
-            // so a mixed string like "b'9'3" works directly.
-            // Only search from the last few letter columns — earlier columns
-            // would need impractically long words to span into digit territory.
-            if (!nums.empty() && (p - s) <= 6) {
-                std::string cross(suffix);
-                cross += nums;
-                auto cross_emit = [&](Dict::DatType type,
-                                      trie::DoubleArray::CharExpander expander,
-                                      std::size_t max_num, bool en) {
-                    auto results = dict_.Dat(type).PrefixSearchT9(
-                        cross, expander, max_num);
-                    for (const auto& r : results) {
-                        std::size_t new_col = s + r.length;
-                        if (new_col <= p) continue;  // already covered by letter-only search
-                        if (new_col > total) continue;
-                        auto entry = dict_.GetEntry(type, r.value);
-                        for (uint32_t i = 0; i < entry.count; ++i) {
-                            emit(s, new_col, entry.items[i].id,
-                                 entry.items[i].pieces, en);
-                        }
-                    }
-                };
-                cross_emit(Dict::LetterPinyin, Dict::NumToLettersLower, 512, false);
-                cross_emit(Dict::LetterEn, Dict::NumToLetters, 512, true);
-            }
             continue;
         }
 
