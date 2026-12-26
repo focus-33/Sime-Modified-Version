@@ -84,18 +84,22 @@ std::string StripApostrophes(std::string_view s) {
 void RerankWithGru(std::vector<DecodeResult>& candidates,
                    const GruReranker* reranker,
                    bool t9) {
+    // Chinese input modes never retain English-DAT candidates. Filter them
+    // before checking GRU availability so they cannot leak into the result
+    // list when the reranker is unavailable.
+    candidates.erase(
+        std::remove_if(candidates.begin(), candidates.end(),
+            [](const DecodeResult& candidate) { return candidate.english; }),
+        candidates.end());
     if (!reranker || !reranker->Ready()) return;
+
     const std::size_t candidate_limit =
         t9 ? kGruT9Candidates : kGruPinyinCandidates;
     const float_t scale = t9 ? kGruT9Scale : kGruPinyinScale;
-    std::size_t reranked_count = 0;
-    for (auto& candidate : candidates) {
-        // English-DAT results are not candidates of either Chinese input mode.
-        // They must not consume the mode-specific GRU candidate budget.
-        if (candidate.english) continue;
-        if (reranked_count >= candidate_limit) break;
-        candidate.score += scale * reranker->Score(candidate.tokens, t9);
-        ++reranked_count;
+    const std::size_t reranked_count =
+        std::min(candidate_limit, candidates.size());
+    for (std::size_t i = 0; i < reranked_count; ++i) {
+        candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
@@ -587,7 +591,7 @@ bool Sime::RestoreManualEdges(std::string_view input,
         for (const auto& cached : source_edges) {
             const std::size_t max_relative_end =
                 i == input.size() ? 1 : input.size() - i;
-            if (cached.end > max_relative_end) continue;
+            if (cached.english || cached.end > max_relative_end) continue;
             pieces_store->push_back(cached.pieces);
             Link edge;
             edge.start = i;
@@ -1172,7 +1176,8 @@ bool Sime::DecodeManualRunFromCache(
     std::vector<DecodeResult> best_entries;
     std::unordered_map<std::string, std::size_t> index_by_text;
     for (const auto& cached : cached_edges) {
-        if (cached.end > joined.size() || cached.id == NotToken) continue;
+        if (cached.english || cached.end > joined.size()
+                || cached.id == NotToken) continue;
         Link edge;
         edge.start = 0;
         edge.end = cached.end;
@@ -1707,52 +1712,32 @@ void Sime::InitNet(std::string_view input,
                                              false});
                     }
                 }
-                if (saw_incomplete) {
-                    std::string_view suffix = input.substr(s);
-                    auto en_results = dict_.Dat(Dict::LetterEn)
-                        .FindWordsWithPrefix(suffix, 1024);
-                    for (const auto& r : en_results) {
-                        auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
-                        for (uint32_t i = 0; i < entry.count; ++i) {
-                            net[s].es.push_back({s, total, entry.items[i].id,
-                                                 entry.items[i].pieces, 0, true,
-                                                 true});
-                        }
-                    }
-                }
             }
         }
     }
 
-    // Two-track per-bucket tier filter: CN edges (!english) and English
-    // edges (english) are filtered on independent tracks, so an exact
-    // edge on one track doesn't suppress edges on the other.
-    //   tier 0: !expansion (exact)
-    //   tier 1: expansion (abbrev / completion)
+    // Chinese pinyin lattice: keep only Chinese edges, then retain the
+    // existing exact-before-expansion preference for each destination.
     auto tier_of = [](const Link& e) -> uint8_t {
         if (e.id == NotToken) return 0;
         return e.expansion ? 1 : 0;
     };
     std::vector<uint8_t> best_py(total + 2, 0xFF);
-    std::vector<uint8_t> best_en(total + 2, 0xFF);
     for (std::size_t i = 0; i < total; ++i) {
         auto& edges = net[i].es;
         if (edges.empty()) continue;
+        edges.erase(std::remove_if(edges.begin(), edges.end(),
+            [](const Link& e) { return e.id != NotToken && e.english; }),
+            edges.end());
         for (const auto& e : edges) {
-            uint8_t t = tier_of(e);
-            auto& best = e.english ? best_en : best_py;
-            if (t < best[e.end]) best[e.end] = t;
+            const uint8_t tier = tier_of(e);
+            if (tier < best_py[e.end]) best_py[e.end] = tier;
         }
         edges.erase(std::remove_if(edges.begin(), edges.end(),
             [&](const Link& e) {
-                if (e.id == NotToken) return false;
-                const auto& best = e.english ? best_en : best_py;
-                return tier_of(e) > best[e.end];
+                return e.id != NotToken && tier_of(e) > best_py[e.end];
             }), edges.end());
-        for (const auto& e : edges) {
-            best_py[e.end] = 0xFF;
-            best_en[e.end] = 0xFF;
-        }
+        for (const auto& e : edges) best_py[e.end] = 0xFF;
     }
 
     net[total].es.push_back({total, total + 1, NotToken});
@@ -2159,13 +2144,12 @@ std::vector<DecodeResult> Sime::GetTokens(
         }
     };
 
-    collect(Dict::LetterEn,
-            dict_.Dat(Dict::LetterEn).FindWordsWithPrefix(prefix, num * 4));
-    if (!en) {
-        // Mixed mode: also search the pinyin DAT. Plain prefix match is
-        // exactly what we want — user typed a literal pinyin prefix (possibly
-        // with '\'' syllable separators) and wants every token whose stored
-        // pinyin starts with it, including deeper multi-syllable completions.
+    // Chinese mode (en=false) searches only pinyin. English is available
+    // only when the caller explicitly requests English mode.
+    if (en) {
+        collect(Dict::LetterEn,
+                dict_.Dat(Dict::LetterEn).FindWordsWithPrefix(prefix, num * 4));
+    } else {
         collect(Dict::LetterPinyin,
                 dict_.Dat(Dict::LetterPinyin)
                     .FindWordsWithPrefix(prefix, num * 4));
