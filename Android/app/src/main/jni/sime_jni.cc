@@ -249,6 +249,20 @@ Java_com_shiyu_sime_SimeEngine_nativeDecodeNumSentence(
 }
 
 JNIEXPORT jint JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeDecodeManualRunFromCache(
+    JNIEnv* env, jclass /*clazz*/, jstring joinedRun) {
+    if (!g_sime || !g_sime->Ready()) { g_results.clear(); return -1; }
+    auto joined = jstringToString(env, joinedRun);
+    std::vector<sime::DecodeResult> cached;
+    if (!g_sime->DecodeManualRunFromCache(joined, cached)) {
+        g_results.clear();
+        return -1;
+    }
+    g_results = std::move(cached);
+    return static_cast<jint>(g_results.size());
+}
+
+JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeGetTokens(
     JNIEnv* env, jclass /*clazz*/,
     jstring prefix, jint limit, jboolean enOnly) {
