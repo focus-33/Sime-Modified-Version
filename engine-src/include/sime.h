@@ -27,6 +27,7 @@ struct DecodeResult {
     std::vector<TokenID> tokens;  // token IDs for LM context
     float_t score = 0.0;    // larger is better (negative log probability negated)
     std::size_t cnt = 0;     // bytes of input consumed
+    bool english = false;    // true if any path edge came from the English DAT
 };
 
 class Sime {
@@ -84,8 +85,8 @@ public:
         const std::vector<TokenID>& context,
         std::size_t extra = 0) const;
     // Prefix completion: return tokens starting with `prefix`, sorted by
-    // unigram score. Default searches both English and pinyin DATs (mixed
-    // mode). When `en` is true, only the English DAT is searched.
+    // unigram score. Chinese mode (`en == false`) searches only the pinyin
+    // DAT; English mode (`en == true`) searches only the English DAT.
     std::vector<DecodeResult> GetTokens(
         std::string_view prefix,
         std::size_t num = 10,
@@ -135,12 +136,20 @@ private:
     };
 
     struct CachedManualEdge {
+        // End offset relative to the column where this edge starts.
         std::size_t end = 0;
         TokenID id = 0;
         std::string pieces;
         bool expansion = false;
         bool english = false;
         bool fuzzy = false;
+    };
+
+    struct CachedManualLattice {
+        // One edge list for every input position, including the terminal column.
+        std::vector<std::vector<CachedManualEdge>> columns;
+        // Only complete-syllable boundaries may be used as a new decode origin.
+        std::vector<std::size_t> syllable_boundaries;
     };
 
     // Search parameters
@@ -208,6 +217,9 @@ private:
                      std::deque<std::string>* fuzzy_store = nullptr) const;
     void CacheManualEdges(std::string_view input,
                           const std::vector<Node>& net) const;
+    bool RestoreManualEdges(std::string_view input,
+                            std::vector<Node>& net,
+                            std::deque<std::string>* pieces_store) const;
 
     // Periodic soft trim of trie sep_cache, called from decode entries.
     // Drops cached sep lists every kSepCacheTrimInterval decodes so the
@@ -220,7 +232,10 @@ private:
     // between calls. Serialize public decode/cache entry points so const
     // callers may safely share one Sime instance across threads.
     mutable std::mutex decode_mutex_;
-    mutable std::unordered_map<std::string, std::vector<CachedManualEdge>>
+    // Full pre-pruning lattices keyed by the original input. Each entry
+    // retains edges from every input position so a selected prefix can reuse
+    // the exact suffix lattice without another trie search.
+    mutable std::unordered_map<std::string, CachedManualLattice>
         manual_edge_cache_;
 
     std::unordered_set<std::string> blocked_texts_;

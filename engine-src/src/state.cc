@@ -10,13 +10,15 @@ State::State(float_t score,
              Scorer::Pos pos,
              const State* backtrace_state,
              TokenID backtrace_token,
-             const char* backtrace_pieces)
+             const char* backtrace_pieces,
+             bool backtrace_english)
     : score(score),
       now(now),
       pos(pos),
       backtrace_state(backtrace_state),
       backtrace_token(backtrace_token),
-      backtrace_pieces(backtrace_pieces) {}
+      backtrace_pieces(backtrace_pieces),
+      backtrace_english(backtrace_english) {}
 
 TopStates::TopStates(std::size_t size)
     : size_(size) {}
@@ -64,25 +66,33 @@ std::vector<State> NetStates::GetStates() const {
 
 void NetStates::Insert(const State& state) {
     auto it = pos_map_.find(state.pos);
-    bool inserted = false;
 
     if (it == pos_map_.end()) {
         auto [emp_it, ok] = pos_map_.emplace(state.pos, TopStates(max_top_));
         (void)ok;
         emp_it->second.pos = state.pos;
-        inserted = emp_it->second.Push(state);
-        PushScoreHeap(state.score, &emp_it->second);
+        const std::size_t old_size = emp_it->second.Size();
+        emp_it->second.Push(state);
+        state_size_ += emp_it->second.Size() - old_size;
+        if (emp_it->second.Size() != 0) {
+            PushScoreHeap(emp_it->second.Top().score, &emp_it->second);
+        } else {
+            pos_map_.erase(emp_it);
+        }
     } else {
         TopStates& bucket = it->second;
-        inserted = bucket.Push(state);
+        const std::size_t old_size = bucket.Size();
+        bucket.Push(state);
+        const std::size_t new_size = bucket.Size();
+        if (new_size > old_size) {
+            ++state_size_;
+        } else if (new_size < old_size) {
+            --state_size_;
+        }
         if (bucket.heap_idx < top_score_.size() &&
             top_score_[bucket.heap_idx].second == &bucket) {
             AdjustDown(bucket.heap_idx);
         }
-    }
-
-    if (inserted) {
-        ++state_size_;
     }
 
     while (state_size_ > BeamSize && !top_score_.empty()) {

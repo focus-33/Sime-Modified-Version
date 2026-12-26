@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <sstream>
 #include <system_error>
 #include <unordered_map>
@@ -83,15 +84,22 @@ std::string StripApostrophes(std::string_view s) {
 void RerankWithGru(std::vector<DecodeResult>& candidates,
                    const GruReranker* reranker,
                    bool t9) {
+    // Chinese input modes never retain English-DAT candidates. Filter them
+    // before checking GRU availability so they cannot leak into the result
+    // list when the reranker is unavailable.
+    candidates.erase(
+        std::remove_if(candidates.begin(), candidates.end(),
+            [](const DecodeResult& candidate) { return candidate.english; }),
+        candidates.end());
     if (!reranker || !reranker->Ready()) return;
+
     const std::size_t candidate_limit =
         t9 ? kGruT9Candidates : kGruPinyinCandidates;
-    if (candidates.size() > candidate_limit) {
-        candidates.resize(candidate_limit);
-    }
     const float_t scale = t9 ? kGruT9Scale : kGruPinyinScale;
-    for (auto& candidate : candidates) {
-        candidate.score += scale * reranker->Score(candidate.tokens, t9);
+    const std::size_t reranked_count =
+        std::min(candidate_limit, candidates.size());
+    for (std::size_t i = 0; i < reranked_count; ++i) {
+        candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
@@ -454,31 +462,149 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
 void Sime::CacheManualEdges(std::string_view input,
                             const std::vector<Node>& net) const {
     if (input.empty() || net.empty()) return;
-    std::vector<std::size_t> boundaries;
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        if (input[i] == '\'' && i > 0) boundaries.push_back(i);
-    }
-    if (input.back() != '\'') boundaries.push_back(input.size());
-    for (std::size_t boundary : boundaries) {
-        std::string key(input.substr(0, boundary));
-        if (key.empty()) continue;
-        std::vector<CachedManualEdge> snapshot;
-        for (const auto& edge : net[0].es) {
-            if (edge.start != 0 || edge.id == NotToken || edge.end > boundary) continue;
+
+    CachedManualLattice snapshot;
+    snapshot.columns.resize(input.size() + 1);
+
+    // Preserve every outgoing candidate edge from every input position.
+    // Store end offsets relative to the edge's own start so a suffix lattice
+    // can be rebuilt with column zero as its new origin.
+    for (std::size_t s = 0; s <= input.size(); ++s) {
+        if (s >= net.size()) break;
+        for (const auto& edge : net[s].es) {
+            if (edge.start != s || edge.end < s
+                    || edge.end > input.size() + 1) continue;
             CachedManualEdge cached;
-            cached.end = edge.end;
+            cached.end = edge.end - s;
             cached.id = edge.id;
             cached.pieces = edge.pieces ? edge.pieces : "";
             cached.expansion = edge.expansion;
             cached.english = edge.english;
             cached.fuzzy = edge.fuzzy;
-            snapshot.push_back(std::move(cached));
+            snapshot.columns[s].push_back(std::move(cached));
         }
-        manual_edge_cache_[std::move(key)] = std::move(snapshot);
     }
-    while (manual_edge_cache_.size() > 64) {
-        manual_edge_cache_.erase(manual_edge_cache_.begin());
+
+    // Record every position reachable by a segmentation into complete legal
+    // syllables, not only the single greedy segmentation used by InitNumNet.
+    // Candidate selection can consume a valid alternate syllable split.
+    std::size_t p = input.size();
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (input[i] >= '2' && input[i] <= '9') {
+            p = i;
+            break;
+        }
     }
+
+    auto append_boundary = [&](std::size_t boundary) {
+        if (snapshot.syllable_boundaries.empty()
+                || snapshot.syllable_boundaries.back() != boundary) {
+            snapshot.syllable_boundaries.push_back(boundary);
+        }
+    };
+
+    std::vector<bool> pinyin_reachable(p + 1, false);
+    pinyin_reachable[0] = true;
+    for (std::size_t pos = 0; pos < p; ++pos) {
+        if (!pinyin_reachable[pos]) continue;
+        if (input[pos] == '\'') {
+            pinyin_reachable[pos + 1] = true;
+            continue;
+        }
+        const std::size_t max_len = std::min(p - pos, std::size_t(6));
+        for (std::size_t len = 1; len <= max_len; ++len) {
+            if (Dict::IsKnownPinyin(std::string(input.substr(pos, len)))) {
+                pinyin_reachable[pos + len] = true;
+            }
+        }
+    }
+    for (std::size_t pos = 0; pos <= p; ++pos) {
+        if (pinyin_reachable[pos]) append_boundary(pos);
+    }
+
+    const std::size_t d = input.size() - p;
+    std::vector<bool> digit_reachable(d + 1, false);
+    digit_reachable[0] = true;
+    for (std::size_t pos = 0; pos < d; ++pos) {
+        if (!digit_reachable[pos]) continue;
+        const std::size_t absolute = p + pos;
+        if (input[absolute] == '\'') {
+            digit_reachable[pos + 1] = true;
+            continue;
+        }
+        const std::size_t max_len = std::min(d - pos, std::size_t(6));
+        for (std::size_t len = 1; len <= max_len; ++len) {
+            if (Dict::IsKnownT9Syllable(input.substr(absolute, len))) {
+                digit_reachable[pos + len] = true;
+            }
+        }
+    }
+    for (std::size_t pos = 0; pos <= d; ++pos) {
+        if (digit_reachable[pos]) append_boundary(p + pos);
+    }
+
+    manual_edge_cache_[std::string(input)] = std::move(snapshot);
+    // Each entry now contains the whole lattice, so a smaller bound avoids
+    // retaining many large sentence graphs on memory-constrained devices.
+    while (manual_edge_cache_.size() > 8) {
+        auto victim = manual_edge_cache_.begin();
+        if (victim != manual_edge_cache_.end() && victim->first == input) ++victim;
+        if (victim == manual_edge_cache_.end()) break;
+        manual_edge_cache_.erase(victim);
+    }
+}
+
+bool Sime::RestoreManualEdges(std::string_view input,
+                              std::vector<Node>& net,
+                              std::deque<std::string>* pieces_store) const {
+    if (input.empty() || pieces_store == nullptr) return false;
+
+    const CachedManualLattice* cached_lattice = nullptr;
+    std::size_t source_offset = 0;
+    std::size_t source_length = std::numeric_limits<std::size_t>::max();
+
+    for (const auto& item : manual_edge_cache_) {
+        const std::string& source = item.first;
+        if (source.size() < input.size()) continue;
+        const std::size_t offset = source.size() - input.size();
+        if (source.compare(offset, input.size(), input.data(), input.size()) != 0) continue;
+        const auto& candidate = item.second;
+        if (std::find(candidate.syllable_boundaries.begin(),
+                      candidate.syllable_boundaries.end(), offset)
+                == candidate.syllable_boundaries.end()) continue;
+        if (source.size() < source_length) {
+            cached_lattice = &candidate;
+            source_offset = offset;
+            source_length = source.size();
+        }
+    }
+
+    if (cached_lattice == nullptr
+            || source_offset + input.size() >= cached_lattice->columns.size()) {
+        return false;
+    }
+
+    net.clear();
+    net.resize(input.size() + 2);
+    for (std::size_t i = 0; i <= input.size(); ++i) {
+        const auto& source_edges = cached_lattice->columns[source_offset + i];
+        for (const auto& cached : source_edges) {
+            const std::size_t max_relative_end =
+                i == input.size() ? 1 : input.size() - i;
+            if (cached.english || cached.end > max_relative_end) continue;
+            pieces_store->push_back(cached.pieces);
+            Link edge;
+            edge.start = i;
+            edge.end = i + cached.end;
+            edge.id = cached.id;
+            edge.pieces = pieces_store->back().c_str();
+            edge.expansion = cached.expansion;
+            edge.english = cached.english;
+            edge.fuzzy = cached.fuzzy;
+            net[i].es.push_back(edge);
+        }
+    }
+    return true;
 }
 
 void Sime::InitNumNet(std::string_view start,
@@ -782,8 +908,7 @@ void Sime::InitNumNet(std::string_view start,
 
     // Letter-side boundary expansion (mirrors InitNet): fire FWWPP at
     // every later boundary target whose adjacent left segment is not
-    // terminal. English tail completion fires if the suffix contains
-    // any non-terminal segment.
+    // terminal. This path emits Chinese pinyin candidates only.
     if (expansion && p > 0) {
         for (std::size_t s_idx = 0; s_idx + 1 < letter_bounds.size(); ++s_idx) {
             std::size_t s = letter_bounds[s_idx];
@@ -860,38 +985,29 @@ void Sime::InitNumNet(std::string_view start,
         }
     }
 
-    // Two-track per-bucket tier filter: CN edges (!english) and English
-    // edges (english) are filtered on independent tracks, so an exact
-    // edge on one track doesn't suppress edges on the other.
-    //   tier 0: !expansion (exact)
-    //   tier 1: expansion (abbrev / completion)
-    // Keeps both CN exact and English exact alive when they share a
-    // bucket (e.g. 466453 → 攻克 + google), and keeps CN expansion
-    // alongside English exact (e.g. 539 → 可以 + key).
+    // T9 lattice: only Chinese pinyin-DAT edges are generated. Retain the
+    // existing exact-before-expansion preference for each destination and
+    // defensively discard any English edge restored or introduced upstream.
     auto tier_of = [](const Link& e) -> uint8_t {
         if (e.id == NotToken) return 0;
         return e.expansion ? 1 : 0;
     };
     std::vector<uint8_t> best_py(total + 2, 0xFF);
-    std::vector<uint8_t> best_en(total + 2, 0xFF);
     for (std::size_t i = 0; i < total; ++i) {
         auto& edges = net[i].es;
         if (edges.empty()) continue;
+        edges.erase(std::remove_if(edges.begin(), edges.end(),
+            [](const Link& e) { return e.id != NotToken && e.english; }),
+            edges.end());
         for (const auto& e : edges) {
-            uint8_t t = tier_of(e);
-            auto& best = e.english ? best_en : best_py;
-            if (t < best[e.end]) best[e.end] = t;
+            const uint8_t tier = tier_of(e);
+            if (tier < best_py[e.end]) best_py[e.end] = tier;
         }
         edges.erase(std::remove_if(edges.begin(), edges.end(),
             [&](const Link& e) {
-                if (e.id == NotToken) return false;
-                const auto& best = e.english ? best_en : best_py;
-                return tier_of(e) > best[e.end];
+                return e.id != NotToken && tier_of(e) > best_py[e.end];
             }), edges.end());
-        for (const auto& e : edges) {
-            best_py[e.end] = 0xFF;
-            best_en[e.end] = 0xFF;
-        }
+        for (const auto& e : edges) best_py[e.end] = 0xFF;
     }
 
     net[total].es.push_back({total, total + 1, NotToken});
@@ -1015,8 +1131,32 @@ bool Sime::DecodeManualRunFromCache(
     std::lock_guard<std::mutex> lock(decode_mutex_);
     results.clear();
     if (!ready_ || joined.empty()) return false;
-    const auto found = manual_edge_cache_.find(std::string(joined));
-    if (found == manual_edge_cache_.end() || found->second.empty()) return false;
+    // Reuse the first column of the unified full-lattice cache. A confirmed
+    // run may be a complete prefix of a longer cached input, but it must end
+    // on a recorded complete-syllable boundary.
+    const CachedManualLattice* cached_lattice = nullptr;
+    std::size_t source_length = std::numeric_limits<std::size_t>::max();
+    for (const auto& item : manual_edge_cache_) {
+        const std::string& source = item.first;
+        if (source.size() < joined.size()
+                || source.compare(0, joined.size(), joined.data(), joined.size()) != 0) {
+            continue;
+        }
+        const auto& candidate = item.second;
+        if (joined.size() >= candidate.columns.size()
+                || std::find(candidate.syllable_boundaries.begin(),
+                             candidate.syllable_boundaries.end(), joined.size())
+                    == candidate.syllable_boundaries.end()) {
+            continue;
+        }
+        if (source.size() < source_length) {
+            cached_lattice = &candidate;
+            source_length = source.size();
+        }
+    }
+    if (cached_lattice == nullptr) return false;
+    const auto& cached_edges = cached_lattice->columns[0];
+    if (cached_edges.empty()) return false;
 
     const float_t penalty_per_unit =
         std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
@@ -1025,8 +1165,9 @@ bool Sime::DecodeManualRunFromCache(
         ? ExpansionPenaltyShort : ExpansionPenalty;
     std::vector<DecodeResult> best_entries;
     std::unordered_map<std::string, std::size_t> index_by_text;
-    for (const auto& cached : found->second) {
-        if (cached.end > joined.size() || cached.id == NotToken) continue;
+    for (const auto& cached : cached_edges) {
+        if (cached.english || cached.end > joined.size()
+                || cached.id == NotToken) continue;
         Link edge;
         edge.start = 0;
         edge.end = cached.end;
@@ -1102,9 +1243,15 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     std::vector<Node> net;
     // [PD-V23] Owns the typed-spelling readings of fuzzy edges for this decode.
     std::deque<std::string> fuzzy_store;
-    InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
+    const bool restored_from_cache =
+        RestoreManualEdges(combined_input, net, &fuzzy_store);
+    if (!restored_from_cache) {
+        InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
+        CacheManualEdges(combined_input, net);
+    }
+    // Penalties depend on the new suffix's total length and origin, so they
+    // are recalculated even when the raw candidate edges come from cache.
     ComputeEdgePenalties(net, combined_input);
-    if (!start.empty()) CacheManualEdges(start, net);
     // Preserve exact one-character matches for a complete T9 input before
     // NodeSize pruning. Common syllables can have a long character tail; a
     // low-frequency but valid character must remain reachable by scrolling.
@@ -1176,7 +1323,9 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
 
             l1.push_back({std::move(text), std::move(py),
                           ExtractTokens(path),
-                          -tail[rank].score, full_cnt});
+                          -tail[rank].score, full_cnt,
+                          std::any_of(path.begin(), path.end(),
+                              [](const Link& link) { return link.english; })});
         }
         std::sort(l1.begin(), l1.end(),
                   [](const DecodeResult& a, const DecodeResult& b) {
@@ -1553,52 +1702,32 @@ void Sime::InitNet(std::string_view input,
                                              false});
                     }
                 }
-                if (saw_incomplete) {
-                    std::string_view suffix = input.substr(s);
-                    auto en_results = dict_.Dat(Dict::LetterEn)
-                        .FindWordsWithPrefix(suffix, 1024);
-                    for (const auto& r : en_results) {
-                        auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
-                        for (uint32_t i = 0; i < entry.count; ++i) {
-                            net[s].es.push_back({s, total, entry.items[i].id,
-                                                 entry.items[i].pieces, 0, true,
-                                                 true});
-                        }
-                    }
-                }
             }
         }
     }
 
-    // Two-track per-bucket tier filter: CN edges (!english) and English
-    // edges (english) are filtered on independent tracks, so an exact
-    // edge on one track doesn't suppress edges on the other.
-    //   tier 0: !expansion (exact)
-    //   tier 1: expansion (abbrev / completion)
+    // Chinese pinyin lattice: keep only Chinese edges, then retain the
+    // existing exact-before-expansion preference for each destination.
     auto tier_of = [](const Link& e) -> uint8_t {
         if (e.id == NotToken) return 0;
         return e.expansion ? 1 : 0;
     };
     std::vector<uint8_t> best_py(total + 2, 0xFF);
-    std::vector<uint8_t> best_en(total + 2, 0xFF);
     for (std::size_t i = 0; i < total; ++i) {
         auto& edges = net[i].es;
         if (edges.empty()) continue;
+        edges.erase(std::remove_if(edges.begin(), edges.end(),
+            [](const Link& e) { return e.id != NotToken && e.english; }),
+            edges.end());
         for (const auto& e : edges) {
-            uint8_t t = tier_of(e);
-            auto& best = e.english ? best_en : best_py;
-            if (t < best[e.end]) best[e.end] = t;
+            const uint8_t tier = tier_of(e);
+            if (tier < best_py[e.end]) best_py[e.end] = tier;
         }
         edges.erase(std::remove_if(edges.begin(), edges.end(),
             [&](const Link& e) {
-                if (e.id == NotToken) return false;
-                const auto& best = e.english ? best_en : best_py;
-                return tier_of(e) > best[e.end];
+                return e.id != NotToken && tier_of(e) > best_py[e.end];
             }), edges.end());
-        for (const auto& e : edges) {
-            best_py[e.end] = 0xFF;
-            best_en[e.end] = 0xFF;
-        }
+        for (const auto& e : edges) best_py[e.end] = 0xFF;
     }
 
     net[total].es.push_back({total, total + 1, NotToken});
@@ -1748,7 +1877,7 @@ void Sime::Process(std::vector<Node>& net,
                     float_t next_cost =
                         value.score + step + word.penalty + user_adjust;
                     State next(next_cost, word.end, cur_pos, &value, word.id,
-                               word.pieces);
+                               word.pieces, word.english);
                     net[word.end].states.Insert(next);
                 }
                 continue;
@@ -1773,7 +1902,8 @@ void Sime::Process(std::vector<Node>& net,
                 const float_t next_cost =
                     value.score + step + word.penalty + user_adjust;
                 by_span[word.end - col].emplace_back(
-                    next_cost, word.end, cur_pos, &value, word.id, word.pieces);
+                    next_cost, word.end, cur_pos, &value, word.id, word.pieces,
+                    word.english);
             }
 
             for (auto& candidates : by_span) {
@@ -1802,7 +1932,8 @@ std::vector<Sime::Link> Sime::Backtrace(
         const State* prev = state->backtrace_state;
         path.push_back({prev->now, state->now,
                         state->backtrace_token,
-                        state->backtrace_pieces});
+                        state->backtrace_pieces, 0, false,
+                        state->backtrace_english});
         state = prev;
     }
     std::reverse(path.begin(), path.end());
@@ -1886,7 +2017,9 @@ std::vector<DecodeResult> Sime::DecodeSentence(
             l1.push_back({std::move(text), std::move(py),
                           ExtractTokens(path),
                           -tail[rank].score,
-                          input.size()});
+                          input.size(),
+                          std::any_of(path.begin(), path.end(),
+                              [](const Link& link) { return link.english; })});
         }
         std::sort(l1.begin(), l1.end(),
                   [](const DecodeResult& a, const DecodeResult& b) {
@@ -2001,13 +2134,12 @@ std::vector<DecodeResult> Sime::GetTokens(
         }
     };
 
-    collect(Dict::LetterEn,
-            dict_.Dat(Dict::LetterEn).FindWordsWithPrefix(prefix, num * 4));
-    if (!en) {
-        // Mixed mode: also search the pinyin DAT. Plain prefix match is
-        // exactly what we want — user typed a literal pinyin prefix (possibly
-        // with '\'' syllable separators) and wants every token whose stored
-        // pinyin starts with it, including deeper multi-syllable completions.
+    // Chinese mode (en=false) searches only pinyin. English is available
+    // only when the caller explicitly requests English mode.
+    if (en) {
+        collect(Dict::LetterEn,
+                dict_.Dat(Dict::LetterEn).FindWordsWithPrefix(prefix, num * 4));
+    } else {
         collect(Dict::LetterPinyin,
                 dict_.Dat(Dict::LetterPinyin)
                     .FindWordsWithPrefix(prefix, num * 4));

@@ -18,6 +18,7 @@ struct State {
     const State* backtrace_state = nullptr;
     TokenID backtrace_token = 0;
     const char* backtrace_pieces = nullptr;
+    bool backtrace_english = false;
 
     State() = default;
 
@@ -26,7 +27,8 @@ struct State {
           Scorer::Pos pos,
           const State* backtrace_state,
           TokenID backtrace_token,
-          const char* backtrace_pieces = nullptr);
+          const char* backtrace_pieces = nullptr,
+          bool backtrace_english = false);
 
     bool operator<(const State& r) const {
         return score < r.score;
