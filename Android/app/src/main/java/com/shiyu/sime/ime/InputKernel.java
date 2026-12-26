@@ -1075,18 +1075,27 @@ public class InputKernel {
             return;
         }
         if (inWordToCharMode) {
-            // Stage 2: ordinary short taps 1–4 select a character from
-            // the phrase selected by the preceding 1–9 press gesture.
+            // Space confirms the complete phrase selected by the preceding
+            // long press, using the normal candidate-pick/learning path.
+            if (key.type == KeyType.SPACE) {
+                int candidateIndex = wordToCharCandidateIndex;
+                inWordToCharMode = false;
+                choosingWordToCharCharacter = false;
+                wordToCharPhrase = "";
+                wordToCharCandidateIndex = -1;
+                onHanziCandidatePickInternal(candidateIndex);
+                return;
+            }
+            // Stage 2: short taps select a character from the selected phrase.
+            // Digit 1 is delivered as SEPARATOR on the idle T9 key.
             if (key.type == KeyType.SEPARATOR) {
                 pickWordCharacter(0);
                 return;
             }
-            if (key.type == KeyType.DIGIT && key.ch >= '2' && key.ch <= '4') {
-                pickWordCharacter(key.ch - '1');
+            if (key.type == KeyType.DIGIT && key.ch >= '2' && key.ch <= '9') {
+                int count = wordToCharPhrase.codePointCount(0, wordToCharPhrase.length());
+                pickWordCharacter(Math.min(key.ch - '1', count - 1));
                 return;
-            }
-            if (key.type == KeyType.DIGIT && key.ch >= '5' && key.ch <= '9') {
-                return; // Unsupported character index; keep the second stage active.
             }
             // Non-selection keys leave the mode and continue with normal handling.
             inWordToCharMode = false;
