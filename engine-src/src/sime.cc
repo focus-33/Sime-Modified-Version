@@ -534,7 +534,10 @@ void Sime::CacheManualEdges(std::string_view input,
     // Each entry now contains the whole lattice, so a smaller bound avoids
     // retaining many large sentence graphs on memory-constrained devices.
     while (manual_edge_cache_.size() > 8) {
-        manual_edge_cache_.erase(manual_edge_cache_.begin());
+        auto victim = manual_edge_cache_.begin();
+        if (victim != manual_edge_cache_.end() && victim->first == input) ++victim;
+        if (victim == manual_edge_cache_.end()) break;
+        manual_edge_cache_.erase(victim);
     }
 }
 
