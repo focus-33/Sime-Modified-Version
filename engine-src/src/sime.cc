@@ -1999,7 +1999,6 @@ std::vector<DecodeResult> Sime::DecodeSentence(
     std::vector<Node> net;
     InitNet(lower, net, /*expansion=*/true);
     ComputeEdgePenalties(net, lower);
-    CacheManualEdges(lower, net);
     CacheManualRunEdges(lower, net);
     for (auto& col : net) PruneNode(col.es);
 
