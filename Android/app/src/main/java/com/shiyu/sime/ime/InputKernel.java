@@ -254,7 +254,8 @@ public class InputKernel {
     private DecodeResult[] nativeManualRunResults(String joined) {
         DecodeResult[] cached = nativeManualRunCache.get(joined);
         if (cached != null) return cached.clone();
-        DecodeResult[] decoded = decoder.decodeNumSentence(joined, "", 0);
+        DecodeResult[] decoded = decoder.decodeManualRunFromCache(joined);
+        if (decoded == null) decoded = decoder.decodeNumSentence(joined, "", 0);
         DecodeResult[] snapshot = decoded == null
                 ? new DecodeResult[0] : decoded.clone();
         nativeManualRunCache.put(joined, snapshot);
