@@ -214,6 +214,12 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
         if (kernel == null) return false;
+        // Back cancels either way of entering the temporary 以词定字 state.
+        // Keep the decoded candidate list intact so the original first candidate is restored.
+        if (lastSnapshot != null && lastSnapshot.wordToCharCandidateIndex >= 0) {
+            kernel.cancelWordToCharSelection();
+            return true;
+        }
         // The idle-state 1 key can show either quick punctuation or quick emoji
         // candidates in the candidate bar. Dismiss the active picker without changing modes.
         if (lastSnapshot != null && lastSnapshot.inPunctuationPicker) {
