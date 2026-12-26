@@ -210,10 +210,17 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
-        if (kernel == null
-                || (!(currentKeyboard instanceof NumberKeyboardView)
+        if (kernel == null) return false;
+        // Long-press 1 opens the quick emoji strip in the candidate bar,
+        // not an EmojiPanelView. Dismiss that picker without changing modes.
+        if (quickEmojiPicker && lastSnapshot != null
+                && lastSnapshot.inPunctuationPicker) {
+            kernel.dismissPunctuationPickerPublic();
+            return true;
+        }
+        if (!(currentKeyboard instanceof NumberKeyboardView)
                 && !(currentKeyboard instanceof SymbolKeyboardView)
-                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView))) {
+                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView)) {
             return false;
         }
         kernel.onKey(SimeKey.toBack());
