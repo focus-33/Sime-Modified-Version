@@ -216,8 +216,6 @@ private:
                      std::deque<std::string>* fuzzy_store = nullptr) const;
     void CacheManualEdges(std::string_view input,
                           const std::vector<Node>& net) const;
-    void CacheManualRunEdges(std::string_view input,
-                             const std::vector<Node>& net) const;
     bool RestoreManualEdges(std::string_view input,
                             std::vector<Node>& net,
                             std::deque<std::string>* pieces_store) const;
@@ -238,9 +236,6 @@ private:
     // the exact suffix lattice without another trie search.
     mutable std::unordered_map<std::string, CachedManualLattice>
         manual_edge_cache_;
-    // Small first-column snapshots retained for explicit left-strip syllable picks.
-    mutable std::unordered_map<std::string, std::vector<CachedManualEdge>>
-        manual_run_edge_cache_;
 
     std::unordered_set<std::string> blocked_texts_;
 
