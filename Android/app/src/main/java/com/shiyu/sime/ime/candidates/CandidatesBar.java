@@ -51,6 +51,8 @@ public class CandidatesBar extends FrameLayout {
      */
     public interface Listener {
         default void onCandidatePick(int index) {}
+        /** Candidate held for the T9 long-press interval, then released. */
+        default void onCandidateWordToChar(int index) {}
         /** Candidate held for 800 ms; {@code anchor} is the cell view. */
         default void onCandidateLongPress(int index, View anchor) {}
         default void onSettingsClick() {}
@@ -776,6 +778,7 @@ public class CandidatesBar extends FrameLayout {
                         } else {
                             // [PD-V18] hold to drag, or keep holding for the menu
                             CandidateDrag.attach(tv, idx,
+                                    () -> listener.onCandidateWordToChar(idx),
                                     () -> listener.onCandidateLongPress(idx, tv));
                         }
                         boundClickTargets.set(i, clickTarget);
