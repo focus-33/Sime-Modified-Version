@@ -480,9 +480,9 @@ void Sime::CacheManualEdges(std::string_view input,
         }
     }
 
-    // Reproduce InitNumNet's greedy syllable boundaries. A cached suffix is
-    // eligible only when its origin is a complete syllable boundary; this
-    // keeps tail-expansion generation equivalent to decoding that suffix alone.
+    // Record every position reachable by a segmentation into complete legal
+    // syllables, not only the single greedy segmentation used by InitNumNet.
+    // Candidate selection can consume a valid alternate syllable split.
     std::size_t p = input.size();
     for (std::size_t i = 0; i < input.size(); ++i) {
         if (input[i] >= '2' && input[i] <= '9') {
@@ -491,43 +491,51 @@ void Sime::CacheManualEdges(std::string_view input,
         }
     }
 
-    snapshot.syllable_boundaries.push_back(0);
-    std::size_t pos = 0;
-    while (pos < p) {
+    auto append_boundary = [&](std::size_t boundary) {
+        if (snapshot.syllable_boundaries.empty()
+                || snapshot.syllable_boundaries.back() != boundary) {
+            snapshot.syllable_boundaries.push_back(boundary);
+        }
+    };
+
+    std::vector<bool> pinyin_reachable(p + 1, false);
+    pinyin_reachable[0] = true;
+    for (std::size_t pos = 0; pos < p; ++pos) {
+        if (!pinyin_reachable[pos]) continue;
         if (input[pos] == '\'') {
-            ++pos;
-            snapshot.syllable_boundaries.push_back(pos);
+            pinyin_reachable[pos + 1] = true;
             continue;
         }
-        std::size_t best = 1;
-        for (std::size_t len = std::min(p - pos, std::size_t(6));
-             len >= 2; --len) {
+        const std::size_t max_len = std::min(p - pos, std::size_t(6));
+        for (std::size_t len = 1; len <= max_len; ++len) {
             if (Dict::IsKnownPinyin(std::string(input.substr(pos, len)))) {
-                best = len;
-                break;
+                pinyin_reachable[pos + len] = true;
             }
         }
-        pos += best;
-        snapshot.syllable_boundaries.push_back(pos);
+    }
+    for (std::size_t pos = 0; pos <= p; ++pos) {
+        if (pinyin_reachable[pos]) append_boundary(pos);
     }
 
-    pos = p;
-    while (pos < input.size()) {
-        if (input[pos] == '\'') {
-            ++pos;
-            snapshot.syllable_boundaries.push_back(pos);
+    const std::size_t d = input.size() - p;
+    std::vector<bool> digit_reachable(d + 1, false);
+    digit_reachable[0] = true;
+    for (std::size_t pos = 0; pos < d; ++pos) {
+        if (!digit_reachable[pos]) continue;
+        const std::size_t absolute = p + pos;
+        if (input[absolute] == '\'') {
+            digit_reachable[pos + 1] = true;
             continue;
         }
-        std::size_t best = 1;
-        for (std::size_t len = std::min(input.size() - pos, std::size_t(6));
-             len >= 2; --len) {
-            if (Dict::IsKnownT9Syllable(input.substr(pos, len))) {
-                best = len;
-                break;
+        const std::size_t max_len = std::min(d - pos, std::size_t(6));
+        for (std::size_t len = 1; len <= max_len; ++len) {
+            if (Dict::IsKnownT9Syllable(input.substr(absolute, len))) {
+                digit_reachable[pos + len] = true;
             }
         }
-        pos += best;
-        snapshot.syllable_boundaries.push_back(pos);
+    }
+    for (std::size_t pos = 0; pos <= d; ++pos) {
+        if (digit_reachable[pos]) append_boundary(p + pos);
     }
 
     manual_edge_cache_[std::string(input)] = std::move(snapshot);
