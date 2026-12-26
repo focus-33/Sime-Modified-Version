@@ -27,6 +27,7 @@ struct DecodeResult {
     std::vector<TokenID> tokens;  // token IDs for LM context
     float_t score = 0.0;    // larger is better (negative log probability negated)
     std::size_t cnt = 0;     // bytes of input consumed
+    bool english = false;    // true if any path edge came from the English DAT
 };
 
 class Sime {
