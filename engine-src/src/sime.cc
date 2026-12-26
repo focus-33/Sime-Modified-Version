@@ -445,87 +445,7 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
         }
 
 
-            // Also test pairs of fuzzy finals. This is needed for phrases such as
-            // "zheng'zheng'ri'shang", where both "eng" syllables are typed as "en".
-            std::vector<FuzzySite> sites;
-            for (std::size_t i = 0; i + 2 <= limit; ++i) {
-                const char c0 = num_suffix[i];
-                if ((c0 == '3' || c0 == '4') && num_suffix[i + 1] == '6') {
-                    sites.push_back({i, c0 == '3', true});
-                }
-                if ((c0 == '3' || c0 == '4') && num_suffix[i + 1] == '6'
-                        && i + 2 < limit && num_suffix[i + 2] == '4') {
-                    sites.push_back({i, c0 == '3', false});
-                }
-            }
-            for (std::size_t a = 0; a < sites.size(); ++a) {
-                for (std::size_t b = a + 1; b < sites.size(); ++b) {
-                    const auto& first = sites[a];
-                    const auto& second = sites[b];
-                    const std::size_t first_end = first.pos + (first.add ? 2 : 3);
-                    const std::size_t second_end = second.pos + (second.add ? 2 : 3);
-                    if (first.pos < second_end && second.pos < first_end) continue;
 
-                    std::array<FuzzySite, 2> pair = {first, second};
-                    std::sort(pair.begin(), pair.end(),
-                        [](const FuzzySite& x, const FuzzySite& y) {
-                            return x.pos < y.pos;
-                        });
-                    std::string variant(num_suffix.substr(0, limit));
-                    std::size_t delta = 0;
-                    std::size_t required_end = 0;
-                    int total_delta = 0;
-                    for (const auto& site : pair) {
-                        const std::size_t at = site.pos + delta;
-                        if (site.add) {
-                            variant.insert(at + 2, 1, '4');
-                            ++delta;
-                            ++total_delta;
-                            required_end = std::max(required_end, at + 3);
-                        } else {
-                            variant.erase(at + 2, 1);
-                            --delta;
-                            --total_delta;
-                            required_end = std::max(required_end, at + 2);
-                        }
-                    }
-                    const std::size_t mapped_first = pair[0].pos;
-                    const std::size_t mapped_second =
-                        pair[1].pos + (pair[0].add ? 1 : -1);
-                    std::array<FuzzySite, 2> mapped = {{
-                        {mapped_first, pair[0].is_en, pair[0].add},
-                        {mapped_second, pair[1].is_en, pair[1].add}
-                    }};
-                    auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
-                        variant, Dict::NumToLettersLower, 256);
-                    for (const auto& r : results) {
-                        if (r.length < required_end) continue;
-                        const int typed_len_signed =
-                            static_cast<int>(r.length) - total_delta;
-                        if (typed_len_signed < 0) continue;
-                        const std::size_t new_col =
-                            s + static_cast<std::size_t>(typed_len_signed);
-                        if (new_col > total) continue;
-                        auto entry = dict_.GetEntry(Dict::LetterPinyin, r.value);
-                        for (uint32_t k = 0; k < entry.count; ++k) {
-                            std::string restored;
-                            if (!RestoreFuzzyPiecesPair(entry.items[k].pieces,
-                                                        mapped, &restored)) continue;
-                            std::string key = std::to_string(entry.items[k].id);
-                            key += '@';
-                            key += std::to_string(new_col);
-                            key += '@';
-                            key += restored;
-                            if (!fuzzy_seen.insert(std::move(key)).second) continue;
-                            fuzzy_store->push_back(std::move(restored));
-                            net[s].es.push_back({s, new_col, entry.items[k].id,
-                                                 fuzzy_store->back().c_str(), 0, false,
-                                                 false, true});
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -773,6 +693,87 @@ void Sime::InitNumNet(std::string_view start,
                     }
                 }
             }
+            // Also test pairs of fuzzy finals. This is needed for phrases such as
+            // "zheng'zheng'ri'shang", where both "eng" syllables are typed as "en".
+            std::vector<FuzzySite> sites;
+            for (std::size_t i = 0; i + 2 <= limit; ++i) {
+                const char c0 = num_suffix[i];
+                if ((c0 == '3' || c0 == '4') && num_suffix[i + 1] == '6') {
+                    sites.push_back({i, c0 == '3', true});
+                }
+                if ((c0 == '3' || c0 == '4') && num_suffix[i + 1] == '6'
+                        && i + 2 < limit && num_suffix[i + 2] == '4') {
+                    sites.push_back({i, c0 == '3', false});
+                }
+            }
+            for (std::size_t a = 0; a < sites.size(); ++a) {
+                for (std::size_t b = a + 1; b < sites.size(); ++b) {
+                    const auto& first = sites[a];
+                    const auto& second = sites[b];
+                    const std::size_t first_end = first.pos + (first.add ? 2 : 3);
+                    const std::size_t second_end = second.pos + (second.add ? 2 : 3);
+                    if (first.pos < second_end && second.pos < first_end) continue;
+
+                    std::array<FuzzySite, 2> pair = {first, second};
+                    std::sort(pair.begin(), pair.end(),
+                        [](const FuzzySite& x, const FuzzySite& y) {
+                            return x.pos < y.pos;
+                        });
+                    std::string variant(num_suffix.substr(0, limit));
+                    std::size_t delta = 0;
+                    std::size_t required_end = 0;
+                    int total_delta = 0;
+                    for (const auto& site : pair) {
+                        const std::size_t at = site.pos + delta;
+                        if (site.add) {
+                            variant.insert(at + 2, 1, '4');
+                            ++delta;
+                            ++total_delta;
+                            required_end = std::max(required_end, at + 3);
+                        } else {
+                            variant.erase(at + 2, 1);
+                            --delta;
+                            --total_delta;
+                            required_end = std::max(required_end, at + 2);
+                        }
+                    }
+                    const std::size_t mapped_first = pair[0].pos;
+                    const std::size_t mapped_second =
+                        pair[1].pos + (pair[0].add ? 1 : -1);
+                    std::array<FuzzySite, 2> mapped = {{
+                        {mapped_first, pair[0].is_en, pair[0].add},
+                        {mapped_second, pair[1].is_en, pair[1].add}
+                    }};
+                    auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
+                        variant, Dict::NumToLettersLower, 256);
+                    for (const auto& r : results) {
+                        if (r.length < required_end) continue;
+                        const int typed_len_signed =
+                            static_cast<int>(r.length) - total_delta;
+                        if (typed_len_signed < 0) continue;
+                        const std::size_t new_col =
+                            s + static_cast<std::size_t>(typed_len_signed);
+                        if (new_col > total) continue;
+                        auto entry = dict_.GetEntry(Dict::LetterPinyin, r.value);
+                        for (uint32_t k = 0; k < entry.count; ++k) {
+                            std::string restored;
+                            if (!RestoreFuzzyPiecesPair(entry.items[k].pieces,
+                                                        mapped, &restored)) continue;
+                            std::string key = std::to_string(entry.items[k].id);
+                            key += '@';
+                            key += std::to_string(new_col);
+                            key += '@';
+                            key += restored;
+                            if (!fuzzy_seen.insert(std::move(key)).second) continue;
+                            fuzzy_store->push_back(std::move(restored));
+                            net[s].es.push_back({s, new_col, entry.items[k].id,
+                                                 fuzzy_store->back().c_str(), 0, false,
+                                                 false, true});
+                        }
+                    }
+                }
+            }
+        }
         }
 
     }
