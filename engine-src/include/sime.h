@@ -85,8 +85,8 @@ public:
         const std::vector<TokenID>& context,
         std::size_t extra = 0) const;
     // Prefix completion: return tokens starting with `prefix`, sorted by
-    // unigram score. Default searches both English and pinyin DATs (mixed
-    // mode). When `en` is true, only the English DAT is searched.
+    // unigram score. Chinese mode (`en == false`) searches only the pinyin
+    // DAT; English mode (`en == true`) searches only the English DAT.
     std::vector<DecodeResult> GetTokens(
         std::string_view prefix,
         std::size_t num = 10,
