@@ -71,16 +71,17 @@ public final class CandidateDrag {
     }
 
     /** Replace the plain long-press of a candidate cell by hold-to-drag plus the long-press menu. */
-    public static void attach(View v, int idx, Runnable onMenu) {
-        v.setOnTouchListener(new DragTouch(v, idx, onMenu));
+    public static void attach(View v, int idx, Runnable onWordToChar, Runnable onMenu) {
+        v.setOnTouchListener(new DragTouch(v, idx, onWordToChar, onMenu));
     }
 
     private static final class DragTouch implements View.OnTouchListener {
         private final View v;
         private final int idx;
+        private final Runnable onWordToChar;
         private final Runnable onMenu;
         private final int slop;
-        private boolean armed, dragging, menuFired, expandRequested, pageScheduled;
+        private boolean armed, wordSelectArmed, dragging, menuFired, expandRequested, pageScheduled;
         private int lastTarget = Integer.MIN_VALUE;
         private float downX, downY, lastX, lastY;
         private PopupWindow ghost;
@@ -94,6 +95,12 @@ public final class CandidateDrag {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 // From now on scroll containers must not steal the gesture.
                 if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        };
+
+        private final Runnable wordSelectTask = new Runnable() {
+            @Override public void run() {
+                if (!dragging) wordSelectArmed = true;
             }
         };
 
@@ -122,9 +129,10 @@ public final class CandidateDrag {
             @Override public void run() { if (dragging) updatePreview(); }
         };
 
-        DragTouch(View v, int idx, Runnable onMenu) {
+        DragTouch(View v, int idx, Runnable onWordToChar, Runnable onMenu) {
             this.v = v;
             this.idx = idx;
+            this.onWordToChar = onWordToChar;
             this.onMenu = onMenu;
             this.slop = ViewConfiguration.get(v.getContext()).getScaledTouchSlop();
         }
@@ -135,16 +143,18 @@ public final class CandidateDrag {
             lastY = e.getRawY();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    armed = dragging = menuFired = expandRequested = pageScheduled = false;
+                    armed = wordSelectArmed = dragging = menuFired = expandRequested = pageScheduled = false;
                     downX = lastX;
                     downY = lastY;
                     view.postDelayed(armTask, KeyView.LONG_PRESS_DELAY_MS);
+                    view.postDelayed(wordSelectTask, KeyView.LONG_PRESS_DELAY_MS);
                     view.postDelayed(menuTask, CandidateMenu.LONG_PRESS_MS);
                     return false;
                 case MotionEvent.ACTION_MOVE:
                     if (dragging) { updateDrag(); return true; }
                     if (menuFired) return true;
                     if (Math.abs(lastX - downX) > slop || Math.abs(lastY - downY) > slop) {
+                        wordSelectArmed = false;
                         if (armed) { startDrag(); return true; }
                         cancelTimers(); // an ordinary swipe: let the parent scroll
                     }
@@ -153,6 +163,12 @@ public final class CandidateDrag {
                     cancelTimers();
                     if (dragging) { finishDrag(true); return true; }
                     if (menuFired) { menuFired = false; return true; }
+                    if (wordSelectArmed) {
+                        wordSelectArmed = false;
+                        armed = false;
+                        onWordToChar.run();
+                        return true;
+                    }
                     armed = false;
                     return false;
                 case MotionEvent.ACTION_CANCEL:
@@ -168,6 +184,7 @@ public final class CandidateDrag {
 
         private void cancelTimers() {
             v.removeCallbacks(armTask);
+            v.removeCallbacks(wordSelectTask);
             v.removeCallbacks(menuTask);
         }
 
@@ -175,6 +192,7 @@ public final class CandidateDrag {
             dragging = true;
             lastTarget = Integer.MIN_VALUE;
             v.removeCallbacks(menuTask);
+            wordSelectArmed = false;
             v.setPressed(false);
             showGhost();
             updateDrag();
