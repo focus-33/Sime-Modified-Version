@@ -1016,7 +1016,7 @@ bool Sime::DecodeManualRunFromCache(
     results.clear();
     if (!ready_ || joined.empty()) return false;
     const auto found = manual_edge_cache_.find(std::string(joined));
-    if (found == manual_edge_cache_.end()) return false;
+    if (found == manual_edge_cache_.end() || found->second.empty()) return false;
 
     const float_t penalty_per_unit =
         std::abs(scorer_.UnknownPenalty()) / DistancePenalty;
