@@ -771,10 +771,6 @@ void Sime::InitNumNet(std::string_view start,
                 auto prefix = start.substr(s, target - s);
                 expand_dat(s, Dict::LetterPinyin, prefix, target, 512, true, false);
             }
-            if (saw_incomplete && p == total) {
-                std::string_view suffix = start.substr(s);
-                expand_dat(s, Dict::LetterEn, suffix, p, 1024, false, true);
-            }
         }
     }
 
@@ -789,7 +785,6 @@ void Sime::InitNumNet(std::string_view start,
             if (s_dpos >= d || nums[s_dpos] == '\'') continue;
 
             auto py_states = dict_.Dat(Dict::LetterPinyin).StartPinyinStates();
-            auto en_states = dict_.Dat(Dict::LetterEn).StartPinyinStates();
             bool saw_incomplete = false;
             std::size_t next_bi = s_bi + 1;
 
@@ -799,11 +794,7 @@ void Sime::InitNumNet(std::string_view start,
                     dict_.Dat(Dict::LetterPinyin).AdvanceT9States(
                         py_states, ch, Dict::NumToLettersLower);
                 }
-                if (!en_states.empty()) {
-                    dict_.Dat(Dict::LetterEn).AdvanceT9States(
-                        en_states, ch, Dict::NumToLetters);
-                }
-                if (py_states.empty() && en_states.empty()) break;
+                if (py_states.empty()) break;
 
                 std::size_t target_dpos = pos + 1;
                 if (next_bi >= digit_bounds.size()
@@ -835,21 +826,7 @@ void Sime::InitNumNet(std::string_view start,
                         }
                     }
                 };
-                auto emit_en = [&](const std::vector<trie::DoubleArray::PinyinState>& sts) {
-                    auto comps = dict_.Dat(Dict::LetterEn)
-                        .CollectCompletionsPinyin(sts, k, 1024, /*stop_at_sep=*/true);
-                    for (const auto& r : comps) {
-                        if (r.length <= k) continue;
-                        auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
-                        for (uint32_t i = 0; i < entry.count; ++i) {
-                            net[s].es.push_back({s, s + k, entry.items[i].id,
-                                                 entry.items[i].pieces, 0, true,
-                                                 true});
-                        }
-                    }
-                };
                 emit_cn(py_states);
-                emit_en(en_states);
             }
         }
     }
@@ -1485,20 +1462,6 @@ void Sime::InitNet(std::string_view input,
                         net[s].es.push_back({s, target, entry.items[i].id,
                                              entry.items[i].pieces, 0, true,
                                              false});
-                    }
-                }
-            }
-            if (saw_incomplete) {
-                std::string_view suffix = input.substr(s);
-                auto results = dict_.Dat(Dict::LetterEn)
-                    .FindWordsWithPrefix(suffix, 1024);
-                for (const auto& r : results) {
-                    if (r.length <= suffix.size()) continue;
-                    auto entry = dict_.GetEntry(Dict::LetterEn, r.value);
-                    for (uint32_t i = 0; i < entry.count; ++i) {
-                        net[s].es.push_back({s, total, entry.items[i].id,
-                                             entry.items[i].pieces, 0, true,
-                                             true});
                     }
                 }
             }
