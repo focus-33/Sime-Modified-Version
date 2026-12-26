@@ -775,7 +775,6 @@ void Sime::InitNumNet(std::string_view start,
                 }
             }
         }
-        }
 
     }
 
