@@ -580,7 +580,6 @@ void Sime::InitNumNet(std::string_view start,
 
             std::string_view suffix = start.substr(s);
             emit_dat(s, Dict::LetterPinyin, suffix, p, true, false);
-            emit_dat(s, Dict::LetterEn, suffix, p, false, true);
 
             continue;
         }
@@ -610,8 +609,6 @@ void Sime::InitNumNet(std::string_view start,
         };
         // Pinyin DAT: lowercase only (no uppercase in pinyin)
         t9_emit(Dict::LetterPinyin, Dict::NumToLettersLower, 512, false);
-        // English DAT: both cases
-        t9_emit(Dict::LetterEn, Dict::NumToLetters, 512, true);
 
         // [PD-V23] Fuzzy en/eng, in/ing handled here, in the lattice, so one decode covers
         // both readings and the language model picks the fitting words. The typed keys of
@@ -1419,9 +1416,6 @@ void Sime::InitNet(std::string_view input,
         emit_results(
             dict_.Dat(Dict::LetterPinyin).PrefixSearchPinyin(suffix, 512, 2),
             Dict::LetterPinyin, false);
-        emit_results(
-            dict_.Dat(Dict::LetterEn).PrefixSearch(suffix, 512),
-            Dict::LetterEn, true);
     }
 
     // Boundary-driven expansion: walk forward; once any segment in the
