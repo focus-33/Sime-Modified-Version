@@ -186,6 +186,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         com.shiyu.sime.ime.candidates.CandidateDrag.setHost(dragHost);
         this.lastSnapshot = initialSnapshot;
         candidatesBar.setListener(new CandidatesBar.Listener() {
+            @Override public void onCandidateWordToChar(int idx) {
+                kernel.onWordToCharCandidatePick(idx);
+            }
             @Override public void onCandidateLongPress(int idx, View anchor) {
                 showCandidateMenu(idx, anchor);
             }
@@ -375,6 +378,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                     cancelExpandedClose();
                     expandedCloseScheduled = true;
                     postDelayed(expandedCloseRunnable, EXPANDED_CLOSE_DELAY_MS);
+                }
+                @Override public void onCandidateWordToChar(int idx) {
+                    kernel.onWordToCharCandidatePick(idx);
                 }
                 @Override public void onCandidateLongPress(int idx, View anchor) {
                     showCandidateMenu(idx, anchor);
