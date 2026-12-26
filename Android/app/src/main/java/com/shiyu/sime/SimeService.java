@@ -286,19 +286,10 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onDeleteBefore(int count) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
-        // A selected range must be deleted as a whole before applying
-        // the normal grapheme-aware backspace behavior.
-        CharSequence selected = ic.getSelectedText(0);
-        if (selected != null && selected.length() > 0) {
-            ic.commitText("", 1);
-            return;
-        }
-        // Walk back `count` grapheme clusters and delete that many UTF-16
-        // chars in one call. Without this, emoji (surrogate pairs) and
-        // ZWJ sequences (家庭表情等) take multiple presses to disappear.
-        ic.deleteSurroundingText(graphemeUnitsBefore(ic, count), 0);
+        // Route the keyboard's delete key through the same backspace action
+        // used by the text-edit panel. This keeps selected-text deletion
+        // and grapheme-aware deletion in one implementation.
+        onEditAction("backspace");
     }
 
     private static int graphemeUnitsBefore(InputConnection ic, int graphemes) {
