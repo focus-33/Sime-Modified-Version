@@ -454,6 +454,9 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
 void Sime::CacheManualEdges(std::string_view input,
                             const std::vector<Node>& net) const {
     if (input.empty() || net.empty()) return;
+    // Keep only the most recent full-input lattice to prevent stale prefixes
+    // from an earlier composition being reused.
+    manual_edge_cache_.clear();
     std::vector<std::size_t> boundaries;
     for (std::size_t i = 0; i < input.size(); ++i) {
         if (input[i] == '\'' && i > 0) boundaries.push_back(i);
