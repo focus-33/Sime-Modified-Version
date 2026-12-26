@@ -35,6 +35,24 @@ public final class FuzzyPinyinDecoder implements Decoder {
     }
 
     @Override
+    public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        DecodeResult[] exact = safe(base.decodeManualRunFromCache(joinedRun));
+        if (joinedRun == null || joinedRun.isEmpty()) return exact;
+
+        List<DecodeResult> fuzzy = new ArrayList<>();
+        Set<String> exactKeys = keys(exact);
+        Map<String, DecodeResult> best = new HashMap<>();
+        Map<String, FuzzyOrigin> origins = new HashMap<>();
+        for (FuzzyVariant variant : FuzzyPinyinEngine.expandPinyin(joinedRun)) {
+            DecodeResult[] found = safe(base.decodeManualRunFromCache(variant.value));
+            collectMappedStart(found, variant, exactKeys, best, origins);
+        }
+        fuzzy.addAll(best.values());
+        fuzzy.sort((a, b) -> Float.compare(b.score, a.score));
+        return mergeExactAndFuzzy(exact, fuzzy, origins);
+    }
+
+    @Override
     public DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit) {
         String start = startLetters == null ? "" : startLetters;
         String nums = digits == null ? "" : digits;
