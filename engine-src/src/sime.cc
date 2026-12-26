@@ -584,7 +584,7 @@ bool Sime::RestoreManualEdges(std::string_view input,
         const std::string& source = item.first;
         if (source.size() < input.size()) continue;
         const std::size_t offset = source.size() - input.size();
-        if (source.compare(offset, input.size(), input) != 0) continue;
+        if (source.compare(offset, input.size(), input.data(), input.size()) != 0) continue;
         const auto& candidate = item.second;
         if (std::find(candidate.syllable_boundaries.begin(),
                       candidate.syllable_boundaries.end(), offset)
