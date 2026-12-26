@@ -220,7 +220,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         }
         if (!(currentKeyboard instanceof NumberKeyboardView)
                 && !(currentKeyboard instanceof SymbolKeyboardView)
-                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView)) {
+                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView)
+                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.TextEditKeyboardView)
+                && !(currentKeyboard instanceof PickerPanelView)) {
             return false;
         }
         kernel.onKey(SimeKey.toBack());
