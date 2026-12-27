@@ -34,7 +34,7 @@ namespace sime {
 namespace {
 
 constexpr std::size_t kGruPinyinCandidates = 10;
-constexpr std::size_t kGruT9Candidates = 12;
+constexpr std::size_t kGruT9Candidates = 10;
 constexpr float_t kGruPinyinScale = 0.60;
 constexpr float_t kGruT9Scale = 0.72;
 
@@ -1415,6 +1415,11 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                   [](const DecodeResult& a, const DecodeResult& b) {
                       return a.score > b.score;
                   });
+        // Keep the original GRU candidate range: only Beam Top 10 candidates
+        // enter the unified T9 GRU reranking pool.
+        if (l1.size() > kGruT9Candidates) {
+            l1.resize(kGruT9Candidates);
+        }
         RerankWithGru(l1, gru_.get(), true,
                       collect_long_t9_diagnostics ? &long_t9_diagnostics : nullptr);
         ApplyWordPhraseWeights(l1, user_sentence_, word_phrase_weight_model_,
