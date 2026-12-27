@@ -21,6 +21,14 @@
 #include <utility>
 #include <tuple>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#define SIME_LONG_T9_LOG(...) \
+    __android_log_print(ANDROID_LOG_INFO, "SIME_LONG_T9_STAGE", __VA_ARGS__)
+#else
+#define SIME_LONG_T9_LOG(...) std::fprintf(stderr, __VA_ARGS__)
+#endif
+
 namespace sime {
 
 namespace {
@@ -1420,8 +1428,8 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                     candidate.score - item->beam_score - item->gru_applied_gain;
                 const char* inference_status = !item->gru_run
                     ? "not_run" : (item->gru_inference_ok ? "true" : "false");
-                std::fprintf(stderr,
-                    "SIME_LONG_T9_STAGE input=%.*s candidate=%s pinyin=%s "
+                SIME_LONG_T9_LOG(
+                    "input=%.*s candidate=%s pinyin=%s "
                     "beamRank=%zu beamScore=%.6f beamUserGain=%.6f "
                     "gruReady=%d gruRank=%zu gruRawScore=%.6f "
                     "gruAppliedGain=%.6f gruInferenceOK=%s "
