@@ -25,6 +25,8 @@ public final class TunedDecoder implements Decoder {
     private static final int PROBE_MAX = 2;
     /** Extra Native full-sentence results requested only by the long-T9 experiment. */
     private static final int LONG_T9_EXTRA_SENTENCES = 2;
+    /** Slightly relaxed only for the long-T9 expanded pass; admits the measured -4.98 sentence. */
+    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -5.0f;
     /**
      * Composed (multi-word) sentences below this average score per syllable
      * are almost always nonsense stitched from unrelated words
@@ -133,7 +135,7 @@ public final class TunedDecoder implements Decoder {
         // every remaining stage in the same order. This list is never returned.
         List<DecodeResult> withoutNonsenseFilter = new ArrayList<>(stage);
 
-        stage = dropNonsenseSentences(stage);
+        stage = dropNonsenseSentences(stage, LONG_T9_NONSENSE_PER_SYLLABLE);
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterNonsense=" + describeLongT9Results(stage));
         stage = demoteWeakSentences(stage);
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterWeak=" + describeLongT9Results(stage));
@@ -467,12 +469,22 @@ public final class TunedDecoder implements Decoder {
      * something sensible is always left to pick.
      */
     static List<DecodeResult> dropNonsenseSentences(List<DecodeResult> in) {
+        return dropNonsenseSentences(in, NONSENSE_PER_SYLLABLE);
+    }
+
+    /**
+     * Threshold overload used only by the long-T9 expanded candidate pass.
+     * The baseline and all other input modes retain NONSENSE_PER_SYLLABLE.
+     */
+    private static List<DecodeResult> dropNonsenseSentences(
+            List<DecodeResult> in, float perSyllableThreshold) {
         int full = 0;
         for (DecodeResult r : in) if (isChinese(r)) full = Math.max(full, r.consumed);
         if (full <= 0) return in;
         List<DecodeResult> kept = new ArrayList<>(in.size());
         for (DecodeResult r : in) {
-            if (isChinese(r) && r.consumed == full && isNonsenseSentence(r)) continue;
+            if (isChinese(r) && r.consumed == full
+                    && isNonsenseSentence(r, perSyllableThreshold)) continue;
             kept.add(r);
         }
         if (kept.isEmpty()) return in;
@@ -494,10 +506,15 @@ public final class TunedDecoder implements Decoder {
     }
 
     private static boolean isNonsenseSentence(DecodeResult r) {
+        return isNonsenseSentence(r, NONSENSE_PER_SYLLABLE);
+    }
+
+    private static boolean isNonsenseSentence(
+            DecodeResult r, float perSyllableThreshold) {
         if (r.tokenIds == null || r.tokenIds.length < 2) return false;
         int syl = r.units.split("'").length;
         if (syl < NONSENSE_MIN_SYLLABLES || syl > NONSENSE_MAX_SYLLABLES) return false;
-        return r.score / syl < NONSENSE_PER_SYLLABLE;
+        return r.score / syl < perSyllableThreshold;
     }
 
     /** True if any pinyin piece is not a complete syllable (an initial only). */
