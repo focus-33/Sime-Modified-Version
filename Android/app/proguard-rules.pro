@@ -1,9 +1,6 @@
 # Keep all native method declarations — names must match the JNI symbols
-# in libsime_jni.so. JNI also calls back into Java to construct DecodeResult
-# objects, so that constructor must be retained with its exact JVM signature.
--keep class com.shiyu.sime.ime.engine.DecodeResult {
-    public <init>(java.lang.String, java.lang.String, int, int[], float, int, float);
-}
+# in libsime_jni.so. The C++ side never calls back into Java, so no other
+# class members need to be kept on its behalf.
 -keepclasseswithmembers class * {
     native <methods>;
 }

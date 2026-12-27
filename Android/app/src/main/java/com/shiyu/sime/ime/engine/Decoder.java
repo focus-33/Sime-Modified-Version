@@ -66,9 +66,6 @@ public interface Decoder {
      */
     default int[] tokenCharCounts(int[] tokenIds) { return null; }
 
-    /** UTF-8 dictionary text for each token id, or null when unavailable. */
-    default String[] tokenTexts(int[] tokenIds) { return null; }
-
     /** Release transient native decode results at an input-session boundary. */
     default void clearTransientResults() {}
 
