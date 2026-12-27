@@ -43,6 +43,14 @@ public class InputKernel {
      * default {@code nbest=0}.
      */
     private static final int EXTRA_SENTENCES = 0;
+    /**
+     * [PD-V37] On long T9 input the intended reading is often the 2nd or 3rd best whole
+     * sentence (two readings of the same keys differ by a fraction of a point: 身边发生 /
+     * 生产大省). Ask the engine for up to this many extra whole sentences, one per distinct
+     * reading, once the input has at least {@link #T9_EXTRA_SENTENCES_MIN_KEYS} keys.
+     */
+    private static final int T9_EXTRA_SENTENCES = 2;
+    private static final int T9_EXTRA_SENTENCES_MIN_KEYS = 8;
 
     /** Maximum number of English prefix completions to request. */
     private static final int ENGLISH_COMPLETION_LIMIT = 10;
@@ -269,8 +277,7 @@ public class InputKernel {
         List<DecodeResult> nativeResults = new ArrayList<>();
         if (decoded != null) {
             for (DecodeResult result : decoded) {
-                if (!result.experimentalExtra && isNativeDictionaryToken(result)
-                        && result.consumed == digits.length()
+                if (isNativeDictionaryToken(result) && result.consumed == digits.length()
                         && result.text != null && !result.text.isEmpty()
                         && result.units != null && !result.units.isEmpty()) {
                     nativeResults.add(result);
@@ -1908,49 +1915,26 @@ public class InputKernel {
             startStripped++;
         }
 
-        boolean longT9Diagnostic = chineseLayout == ChineseLayout.T9
-                && start.isEmpty() && digits.indexOf('\'') < 0 && digits.length() >= 15;
         DecodeResult[] raw;
         if (chineseLayout == ChineseLayout.T9 && !decodeDigits.isEmpty()) {
             // The 1-key apostrophe is a Java-side word-group constraint, not
             // a native decoder syllable boundary. Decode the same uninterrupted
             // digit stream as ordinary T9 input, then validate group edges below.
-            raw = decoder.decodeNumSentence(start, decodeDigits, EXTRA_SENTENCES);
+            raw = decoder.decodeNumSentence(start, decodeDigits,
+                    decodeDigits.length() >= T9_EXTRA_SENTENCES_MIN_KEYS
+                            ? T9_EXTRA_SENTENCES : EXTRA_SENTENCES);
         } else if (!start.isEmpty()) {
             raw = decoder.decodeSentence(start, EXTRA_SENTENCES);
         } else {
             raw = new DecodeResult[0];
         }
 
-        // Separate experimental additions before any kernel-side learning or
-        // ranking. The original raw list must continue through the legacy path.
-        List<DecodeResult> experimentalRaw = new ArrayList<>();
-        if (raw != null && raw.length > 0) {
-            List<DecodeResult> baselineRaw = new ArrayList<>(raw.length);
-            boolean allowLongT9Extras = chineseLayout == ChineseLayout.T9
-                    && start.isEmpty() && digits.indexOf('\'') < 0;
-            for (DecodeResult result : raw) {
-                if (result == null) continue;
-                if (result.experimentalExtra) {
-                    if (allowLongT9Extras) experimentalRaw.add(result);
-                } else {
-                    baselineRaw.add(result);
-                }
-            }
-            raw = baselineRaw.toArray(new DecodeResult[0]);
-        }
-        if (longT9Diagnostic) {
-            android.util.Log.d("SIME_LONG_T9_DIAG", "kernel input=" + digits
-                    + " experimentalRaw=" + describeLongT9Kernel(experimentalRaw)
-                    + " baselineRaw=" + describeLongT9Kernel(Arrays.asList(raw)));
-        }
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
         // [PD-V15] words learned earlier, matched only at the start of longer input
         List<DecodeResult> learnedPrefixCandidates = new ArrayList<>();
         List<DecodeResult> manualCandidates = new ArrayList<>();
         List<DecodeResult> decoded = new ArrayList<>(raw.length);
-        List<DecodeResult> additionalCandidates = new ArrayList<>();
         // Keep user-memory de-duplication separate from native results. Memory candidates
         // must not reserve a key before the decoder has had a chance to return its candidate.
         java.util.HashSet<String> seenKeys = new java.util.HashSet<>();
@@ -2055,46 +2039,6 @@ public class InputKernel {
             else decoded.add(candidate);
         }
 
-        // Convert the isolated long-T9 additions using the same input-span mapping.
-        // They are kept out of the legacy candidate lists so later memories cannot
-        // reorder or replace any baseline candidate.
-        for (DecodeResult r : experimentalRaw) {
-            if (r.text == null || r.text.isEmpty()) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject empty text");
-                continue;
-            }
-            if (tuning != null && tuning.isBlocked(r.text)) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject blocked=" + r.text);
-                continue;
-            }
-            int consumed = r.consumed + startStripped;
-            if (chineseLayout == ChineseLayout.T9 && !digits.isEmpty()) {
-                int consumedDigits = Math.max(0, r.consumed - start.length());
-                int rawDigitSpan = t9RawDigitSpan(digits, consumedDigits);
-                if (rawDigitSpan < 0) {
-                    if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                            "kernel reject invalidDigitSpan text=" + r.text
-                                    + " consumed=" + r.consumed);
-                    continue;
-                }
-                consumed += rawDigitSpan - consumedDigits;
-            }
-            if (consumed < consumedInput) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject partial text=" + r.text + " consumed=" + consumed
-                                + " required=" + consumedInput);
-                continue;
-            }
-            additionalCandidates.add(new DecodeResult(r.text,
-                    r.units != null ? r.units : "", consumed, r.tokenIds,
-                    r.score, r.fuzzyMatchCount, r.fuzzyPenalty));
-            if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                    "kernel accepted addition=" + r.text + " units=" + r.units
-                            + " consumed=" + consumed);
-        }
-
         // Replace a learned word inside a complete native sentence when its reading
         // occupies an exact contiguous syllable span. A bare interior word cannot be
         // returned as a candidate for the whole buffer: selecting it would consume the
@@ -2131,31 +2075,6 @@ public class InputKernel {
                 }
                 while (next < ranked.size()) merged.add(ranked.get(next++));
                 decoded = merged;
-            }
-        }
-
-        // Apply contextual selection memory to the isolated additions only.
-        // This preserves the legacy decoded list's exact ordering and positions.
-        if (!privateField && contextualSelectionMemory != null
-                && !additionalCandidates.isEmpty()) {
-            List<DecodeResult> unindexed = new ArrayList<>();
-            for (DecodeResult r : additionalCandidates) {
-                if (r.tokenIds == null || r.tokenIds.length == 0) unindexed.add(r);
-            }
-            if (!unindexed.isEmpty()) {
-                List<DecodeResult> ranked = contextualSelectionMemory.apply(
-                        unindexed, currentLearningContext());
-                int next = 0;
-                List<DecodeResult> merged = new ArrayList<>(additionalCandidates.size());
-                for (DecodeResult r : additionalCandidates) {
-                    if (r.tokenIds == null || r.tokenIds.length == 0) {
-                        if (next < ranked.size()) merged.add(ranked.get(next++));
-                    } else {
-                        merged.add(r);
-                    }
-                }
-                while (next < ranked.size()) merged.add(ranked.get(next++));
-                additionalCandidates = merged;
             }
         }
 
@@ -2276,14 +2195,6 @@ public class InputKernel {
             repeatedCandidateMemory.applyPromotions(typedCode, out);
         }
 
-        // Apply persisted T9 promotions to the additions separately. Their
-        // ordering may change within the appended group, never against baseline items.
-        if (!privateField && chineseLayout == ChineseLayout.T9
-                && repeatedCandidateMemory != null && !typedCode.isEmpty()
-                && !additionalCandidates.isEmpty()) {
-            repeatedCandidateMemory.applyPromotions(typedCode, additionalCandidates);
-        }
-
         // A single explicit confirmation is enough to pin a learned multi-character
         // exact-input match. This pin has no time limit; it is displaced only when a
         // later selection for the same complete input lowers its learned frequency.
@@ -2310,26 +2221,6 @@ public class InputKernel {
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
         DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
-
-        // Run the final user ordering rules on additions as their own group, then
-        // append them. A rule targeting an addition cannot displace the legacy
-        // first candidate or alter the order of any legacy short-word candidate.
-        if (!additionalCandidates.isEmpty()) {
-            if (tuning != null) {
-                additionalCandidates = new ArrayList<>(tuning.apply(additionalCandidates));
-            }
-            java.util.HashSet<String> finalKeys = new java.util.HashSet<>();
-            for (DecodeResult r : out) finalKeys.add(candidateKey(r));
-            for (DecodeResult r : additionalCandidates) {
-                if (finalKeys.add(candidateKey(r))) out.add(r);
-                else if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject finalDuplicate=" + r.text + " units=" + r.units);
-            }
-        }
-        if (longT9Diagnostic) {
-            android.util.Log.d("SIME_LONG_T9_DIAG", "kernel finalCandidates="
-                    + describeLongT9Kernel(out));
-        }
         candidates = out;
 
         String topU = topCandidate != null ? topCandidate.units : "";
@@ -2426,25 +2317,6 @@ public class InputKernel {
             t9ProbeSkipRemaining = addedResults > 0 ? 0 : 5;
         }
         return expanded.toArray(new DecodeResult[0]);
-    }
-
-    private static String describeLongT9Kernel(List<DecodeResult> results) {
-        StringBuilder out = new StringBuilder("[");
-        if (results != null) {
-            for (int i = 0; i < results.size(); i++) {
-                DecodeResult r = results.get(i);
-                if (i > 0) out.append("; ");
-                if (r == null) {
-                    out.append("null");
-                    continue;
-                }
-                out.append(i).append(':').append(r.text)
-                        .append("|py=").append(r.units)
-                        .append("|consumed=").append(r.consumed)
-                        .append("|score=").append(r.score);
-            }
-        }
-        return out.append(']').toString();
     }
 
     private static String candidateKey(DecodeResult result) {
