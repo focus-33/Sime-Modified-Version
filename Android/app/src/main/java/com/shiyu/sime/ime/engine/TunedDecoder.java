@@ -25,8 +25,8 @@ public final class TunedDecoder implements Decoder {
     private static final int PROBE_MAX = 2;
     /** Extra Native full-sentence results requested only by the long-T9 experiment. */
     private static final int LONG_T9_EXTRA_SENTENCES = 2;
-    /** Slightly relaxed only for the long-T9 expanded pass; admits the measured -4.98 sentence. */
-    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -5.0f;
+    /** Relaxed for all long unseparated T9 candidates, baseline and expanded passes. */
+    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -7.5f;
     /**
      * Composed (multi-word) sentences below this average score per syllable
      * are almost always nonsense stitched from unrelated words
@@ -112,11 +112,15 @@ public final class TunedDecoder implements Decoder {
         if (start.isEmpty() && digits != null) {
             addFirstSyllableProbes(extras, orig, digits, limit);
         }
-        List<DecodeResult> filtered = restrictToTopSegmentation(
-                demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
-                        dropBannedReadings(merge(orig, extras))))));
+        boolean longUnseparatedT9 = isLongUnseparatedT9(start, digits);
+        List<DecodeResult> filtered = dropBannedReadings(merge(orig, extras));
+        filtered = dropAbbreviations(filtered);
+        filtered = dropNonsenseSentences(filtered, longUnseparatedT9
+                ? LONG_T9_NONSENSE_PER_SYLLABLE : NONSENSE_PER_SYLLABLE);
+        filtered = demoteWeakSentences(filtered);
+        filtered = restrictToTopSegmentation(filtered);
         DecodeResult[] baseline = finish(limitLongSentences(filtered));
-        if (!isLongUnseparatedT9(start, digits)) return baseline;
+        if (!longUnseparatedT9) return baseline;
 
         // Experimental: decode two additional full-input sentences separately.
         // They go through the same Java filters, pronunciation weights and user
@@ -473,8 +477,8 @@ public final class TunedDecoder implements Decoder {
     }
 
     /**
-     * Threshold overload used only by the long-T9 expanded candidate pass.
-     * The baseline and all other input modes retain NONSENSE_PER_SYLLABLE.
+     * Threshold overload for long unseparated T9 baseline and expanded passes.
+     * Other input modes retain NONSENSE_PER_SYLLABLE.
      */
     private static List<DecodeResult> dropNonsenseSentences(
             List<DecodeResult> in, float perSyllableThreshold) {
