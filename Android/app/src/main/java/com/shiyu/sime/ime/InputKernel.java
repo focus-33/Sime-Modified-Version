@@ -1925,9 +1925,15 @@ public class InputKernel {
         List<DecodeResult> experimentalRaw = new ArrayList<>();
         if (raw != null && raw.length > 0) {
             List<DecodeResult> baselineRaw = new ArrayList<>(raw.length);
+            boolean allowLongT9Extras = chineseLayout == ChineseLayout.T9
+                    && start.isEmpty() && digits.indexOf('\'') < 0;
             for (DecodeResult result : raw) {
-                if (result != null && result.experimentalExtra) experimentalRaw.add(result);
-                else if (result != null) baselineRaw.add(result);
+                if (result == null) continue;
+                if (result.experimentalExtra) {
+                    if (allowLongT9Extras) experimentalRaw.add(result);
+                } else {
+                    baselineRaw.add(result);
+                }
             }
             raw = baselineRaw.toArray(new DecodeResult[0]);
         }
