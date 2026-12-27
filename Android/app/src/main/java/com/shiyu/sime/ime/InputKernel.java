@@ -1919,12 +1919,24 @@ public class InputKernel {
             raw = new DecodeResult[0];
         }
 
+        // Separate experimental additions before any kernel-side learning or
+        // ranking. The original raw list must continue through the legacy path.
+        List<DecodeResult> experimentalRaw = new ArrayList<>();
+        if (raw != null && raw.length > 0) {
+            List<DecodeResult> baselineRaw = new ArrayList<>(raw.length);
+            for (DecodeResult result : raw) {
+                if (result != null && result.experimentalExtra) experimentalRaw.add(result);
+                else if (result != null) baselineRaw.add(result);
+            }
+            raw = baselineRaw.toArray(new DecodeResult[0]);
+        }
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
         // [PD-V15] words learned earlier, matched only at the start of longer input
         List<DecodeResult> learnedPrefixCandidates = new ArrayList<>();
         List<DecodeResult> manualCandidates = new ArrayList<>();
         List<DecodeResult> decoded = new ArrayList<>(raw.length);
+        List<DecodeResult> additionalCandidates = new ArrayList<>();
         // Keep user-memory de-duplication separate from native results. Memory candidates
         // must not reserve a key before the decoder has had a chance to return its candidate.
         java.util.HashSet<String> seenKeys = new java.util.HashSet<>();
@@ -2029,6 +2041,25 @@ public class InputKernel {
             else decoded.add(candidate);
         }
 
+        // Convert the isolated long-T9 additions using the same input-span mapping.
+        // They are kept out of the legacy candidate lists so later memories cannot
+        // reorder or replace any baseline candidate.
+        for (DecodeResult r : experimentalRaw) {
+            if (r.text == null || r.text.isEmpty()
+                    || (tuning != null && tuning.isBlocked(r.text))) continue;
+            int consumed = r.consumed + startStripped;
+            if (chineseLayout == ChineseLayout.T9 && !digits.isEmpty()) {
+                int consumedDigits = Math.max(0, r.consumed - start.length());
+                int rawDigitSpan = t9RawDigitSpan(digits, consumedDigits);
+                if (rawDigitSpan < 0) continue;
+                consumed += rawDigitSpan - consumedDigits;
+            }
+            if (consumed < consumedInput) continue;
+            additionalCandidates.add(new DecodeResult(r.text,
+                    r.units != null ? r.units : "", consumed, r.tokenIds,
+                    r.score, r.fuzzyMatchCount, r.fuzzyPenalty));
+        }
+
         // Replace a learned word inside a complete native sentence when its reading
         // occupies an exact contiguous syllable span. A bare interior word cannot be
         // returned as a candidate for the whole buffer: selecting it would consume the
@@ -2065,6 +2096,31 @@ public class InputKernel {
                 }
                 while (next < ranked.size()) merged.add(ranked.get(next++));
                 decoded = merged;
+            }
+        }
+
+        // Apply contextual selection memory to the isolated additions only.
+        // This preserves the legacy decoded list's exact ordering and positions.
+        if (!privateField && contextualSelectionMemory != null
+                && !additionalCandidates.isEmpty()) {
+            List<DecodeResult> unindexed = new ArrayList<>();
+            for (DecodeResult r : additionalCandidates) {
+                if (r.tokenIds == null || r.tokenIds.length == 0) unindexed.add(r);
+            }
+            if (!unindexed.isEmpty()) {
+                List<DecodeResult> ranked = contextualSelectionMemory.apply(
+                        unindexed, currentLearningContext());
+                int next = 0;
+                List<DecodeResult> merged = new ArrayList<>(additionalCandidates.size());
+                for (DecodeResult r : additionalCandidates) {
+                    if (r.tokenIds == null || r.tokenIds.length == 0) {
+                        if (next < ranked.size()) merged.add(ranked.get(next++));
+                    } else {
+                        merged.add(r);
+                    }
+                }
+                while (next < ranked.size()) merged.add(ranked.get(next++));
+                additionalCandidates = merged;
             }
         }
 
@@ -2185,6 +2241,14 @@ public class InputKernel {
             repeatedCandidateMemory.applyPromotions(typedCode, out);
         }
 
+        // Apply persisted T9 promotions to the additions separately. Their
+        // ordering may change within the appended group, never against baseline items.
+        if (!privateField && chineseLayout == ChineseLayout.T9
+                && repeatedCandidateMemory != null && !typedCode.isEmpty()
+                && !additionalCandidates.isEmpty()) {
+            repeatedCandidateMemory.applyPromotions(typedCode, additionalCandidates);
+        }
+
         // A single explicit confirmation is enough to pin a learned multi-character
         // exact-input match. This pin has no time limit; it is displaced only when a
         // later selection for the same complete input lowers its learned frequency.
@@ -2211,6 +2275,20 @@ public class InputKernel {
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
         DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
+
+        // Run the final user ordering rules on additions as their own group, then
+        // append them. A rule targeting an addition cannot displace the legacy
+        // first candidate or alter the order of any legacy short-word candidate.
+        if (!additionalCandidates.isEmpty()) {
+            if (tuning != null) {
+                additionalCandidates = new ArrayList<>(tuning.apply(additionalCandidates));
+            }
+            java.util.HashSet<String> finalKeys = new java.util.HashSet<>();
+            for (DecodeResult r : out) finalKeys.add(candidateKey(r));
+            for (DecodeResult r : additionalCandidates) {
+                if (finalKeys.add(candidateKey(r))) out.add(r);
+            }
+        }
         candidates = out;
 
         String topU = topCandidate != null ? topCandidate.units : "";
