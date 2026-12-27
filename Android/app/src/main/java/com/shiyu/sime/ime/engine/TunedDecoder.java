@@ -121,11 +121,46 @@ public final class TunedDecoder implements Decoder {
         // tuning, but can only be appended; the baseline list remains untouched.
         DecodeResult[] expandedRaw = engNum(start, digits,
                 Math.max(limit, LONG_T9_EXTRA_SENTENCES));
-        List<DecodeResult> expandedFiltered = restrictToTopSegmentation(
-                demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
-                        dropBannedReadings(Arrays.asList(expandedRaw))))));
+        android.util.Log.d("SIME_LONG_T9_DIAG", "input=" + digits
+                + " nativeRaw=" + describeLongT9Results(Arrays.asList(expandedRaw)));
+        List<DecodeResult> stage = dropBannedReadings(Arrays.asList(expandedRaw));
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterBanned=" + describeLongT9Results(stage));
+        stage = dropAbbreviations(stage);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterAbbrev=" + describeLongT9Results(stage));
+        stage = dropNonsenseSentences(stage);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterNonsense=" + describeLongT9Results(stage));
+        stage = demoteWeakSentences(stage);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterWeak=" + describeLongT9Results(stage));
+        List<DecodeResult> expandedFiltered = restrictToTopSegmentation(stage);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterTopSeg=" + describeLongT9Results(expandedFiltered));
         DecodeResult[] expanded = finish(expandedFiltered);
-        return appendAdditionalFullSentences(baseline, expanded, digits.length());
+        DecodeResult[] appended = appendAdditionalFullSentences(
+                baseline, expanded, digits.length());
+        android.util.Log.d("SIME_LONG_T9_DIAG", "baseline="
+                + describeLongT9Results(Arrays.asList(baseline))
+                + " expandedFinal=" + describeLongT9Results(Arrays.asList(expanded))
+                + " appended=" + describeLongT9Results(Arrays.asList(appended)));
+        return appended;
+    }
+
+    private static String describeLongT9Results(List<DecodeResult> results) {
+        StringBuilder out = new StringBuilder("[");
+        if (results != null) {
+            for (int i = 0; i < results.size(); i++) {
+                DecodeResult r = results.get(i);
+                if (i > 0) out.append("; ");
+                if (r == null) {
+                    out.append("null");
+                    continue;
+                }
+                out.append(i).append(':').append(r.text)
+                        .append("|py=").append(r.units)
+                        .append("|consumed=").append(r.consumed)
+                        .append("|score=").append(r.score)
+                        .append("|tokens=").append(r.tokenIds == null ? -1 : r.tokenIds.length);
+            }
+        }
+        return out.append(']').toString();
     }
 
     /**
