@@ -121,6 +121,21 @@ public final class TunedDecoder implements Decoder {
     }
 
     /**
+     * This experiment is limited to uninterrupted numeric T9 input of at least
+     * 15 digits. Short input and manually separated syllable runs keep the
+     * original single-pass decoder path.
+     */
+    private static boolean isLongUnseparatedT9(String start, String digits) {
+        if (start == null || !start.isEmpty() || digits == null
+                || digits.length() < 15) return false;
+        for (int i = 0; i < digits.length(); i++) {
+            char c = digits.charAt(i);
+            if (c < '2' || c > '9') return false;
+        }
+        return true;
+    }
+
+    /**
      * The nine-key engine searches ambiguous digits with a limited beam, so
      * a rarer four-character word can be missed (e.g. 7487449838 finds
      * 舒适祖父 but not 熟视无睹), yet it is found at once when the first
