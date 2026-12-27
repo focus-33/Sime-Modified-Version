@@ -19,11 +19,11 @@ public final class TunedDecoder implements Decoder {
     /** a / e / o are whole syllables; keep them below real initials. */
     private static final float SYLLABLE_KEY_PENALTY = 4.0f;
     /** Longest input for which first-syllable probing is done. */
-    private static final int PROBE_MIN_DIGITS = 48;
-    private static final int PROBE_MAX_DIGITS = 148;
+    private static final int PROBE_MIN_DIGITS = 107;
+    private static final int PROBE_MAX_DIGITS = 114;
     private static final int PROBE_MAX = 2;
     /** Relaxed threshold for all long unseparated T9 candidates. */
-    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -9.5f;
+    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -7.5f;
     /**
      * Composed (multi-word) sentences below this average score per syllable
      * are almost always nonsense stitched from unrelated words
@@ -138,7 +138,7 @@ public final class TunedDecoder implements Decoder {
                 return false;
             }
         }
-        return digitCount >= 4;
+        return digitCount >= 6;
     }
 
     /**
@@ -448,7 +448,7 @@ public final class TunedDecoder implements Decoder {
         if (top == null) return in;
         int syllables = top.units.split("'").length;
         if (syllables <= 3) return in;
-        final int keepFull = (syllables == 4) ? 2 : 1;
+        final int keepFull = (syllables == 4) ? 2 : 2;
 
         Set<DecodeResult> keep = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<DecodeResult, Boolean>());
