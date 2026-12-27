@@ -134,6 +134,9 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
         std::min(candidate_limit, candidates.size());
     for (std::size_t i = 0; i < reranked_count; ++i) {
         if (diagnostics) {
+            // Empty token paths receive the same zero gain as before, but no
+            // NCNN inference was attempted; keep their status as not_run.
+            if (candidates[i].tokens.empty()) continue;
             bool inference_ok = false;
             float_t raw_score = 0.0;
             const float_t score = reranker->ScoreWithStatus(
