@@ -114,9 +114,12 @@ public final class TunedDecoder implements Decoder {
         filtered = dropAbbreviations(filtered);
         filtered = dropNonsenseSentences(filtered, longUnseparatedT9
                 ? LONG_T9_NONSENSE_PER_SYLLABLE : NONSENSE_PER_SYLLABLE);
-        filtered = demoteWeakSentences(filtered);
+        float weakSentenceThreshold = longUnseparatedT9
+                ? LONG_T9_NONSENSE_PER_SYLLABLE : WEAK_SENTENCE_PER_SYLLABLE;
+        filtered = demoteWeakSentences(filtered, weakSentenceThreshold);
         filtered = restrictToTopSegmentation(filtered);
-        DecodeResult[] baseline = finish(limitLongSentences(filtered));
+        DecodeResult[] baseline = finish(limitLongSentences(
+                filtered, weakSentenceThreshold));
         return baseline;
     }
 
@@ -258,12 +261,17 @@ public final class TunedDecoder implements Decoder {
      * other candidates (still available, no longer the default).
      */
     static List<DecodeResult> demoteWeakSentences(List<DecodeResult> in) {
+        return demoteWeakSentences(in, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static List<DecodeResult> demoteWeakSentences(
+            List<DecodeResult> in, float weakThreshold) {
         int full = 0;
         for (DecodeResult r : in) full = Math.max(full, r.consumed);
         List<DecodeResult> keep = new ArrayList<>(in.size());
         List<DecodeResult> weak = new ArrayList<>();
         for (DecodeResult r : in) {
-            if (isWeakSentence(r, full)) weak.add(r); else keep.add(r);
+            if (isWeakSentence(r, full, weakThreshold)) weak.add(r); else keep.add(r);
         }
         if (weak.isEmpty() || keep.isEmpty()) return in;
         keep.addAll(Math.min(WEAK_KEEP_AHEAD, keep.size()), weak);
@@ -271,11 +279,16 @@ public final class TunedDecoder implements Decoder {
     }
 
     private static boolean isWeakSentence(DecodeResult r, int full) {
+        return isWeakSentence(r, full, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static boolean isWeakSentence(
+            DecodeResult r, int full, float weakThreshold) {
         if (r.consumed != full || r.tokenIds == null || r.tokenIds.length < 2) return false;
         if (r.text == null || isAscii(r.text) || r.units == null) return false;
         int syl = r.units.split("'").length;
         if (syl < WEAK_MIN_SYLLABLES || syl > WEAK_MAX_SYLLABLES) return false;
-        return r.score / syl < WEAK_SENTENCE_PER_SYLLABLE;
+        return r.score / syl < weakThreshold;
     }
 
     // ===== Nonsense whole-input sentences: do not show them at all =====
@@ -381,6 +394,11 @@ public final class TunedDecoder implements Decoder {
      * candidates appear the same way.
      */
     static List<DecodeResult> limitLongSentences(List<DecodeResult> in) {
+        return limitLongSentences(in, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static List<DecodeResult> limitLongSentences(
+            List<DecodeResult> in, float weakThreshold) {
         int full = 0;
         for (DecodeResult r : in) if (isChinese(r)) full = Math.max(full, r.consumed);
         if (full <= 0) return in;
@@ -389,7 +407,7 @@ public final class TunedDecoder implements Decoder {
         List<DecodeResult> weak = new ArrayList<>();
         for (DecodeResult r : in) {
             if (!isChinese(r) || r.consumed != full) continue;
-            if (isWeakSentence(r, full)) weak.add(r); else solid.add(r);
+            if (isWeakSentence(r, full, weakThreshold)) weak.add(r); else solid.add(r);
         }
         DecodeResult top = !solid.isEmpty() ? solid.get(0)
                 : (!weak.isEmpty() ? weak.get(0) : null);
@@ -408,7 +426,7 @@ public final class TunedDecoder implements Decoder {
         for (DecodeResult r : in) {
             boolean wholeInput = isChinese(r) && r.consumed == full;
             if (wholeInput && !keep.contains(r)) continue;       // dropped
-            if (wholeInput && !isWeakSentence(r, full)) lead.add(r);
+            if (wholeInput && !isWeakSentence(r, full, weakThreshold)) lead.add(r);
             else rest.add(r);
         }
         List<DecodeResult> out = new ArrayList<>(lead);
