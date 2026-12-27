@@ -24,6 +24,9 @@ public:
     void ReleasePages() const;
 
     float_t Score(const std::vector<TokenID>& tokens, bool t9) const;
+    // Diagnostic variant: reports raw model output and NCNN inference status.
+    float_t ScoreWithStatus(const std::vector<TokenID>& tokens, bool t9,
+                            bool* inference_ok, float_t* raw_score) const;
 
 private:
     class Impl;

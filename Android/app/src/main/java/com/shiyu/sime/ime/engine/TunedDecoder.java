@@ -3,7 +3,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +22,8 @@ public final class TunedDecoder implements Decoder {
     private static final int PROBE_MIN_DIGITS = 7;
     private static final int PROBE_MAX_DIGITS = 14;
     private static final int PROBE_MAX = 2;
+    /** Relaxed threshold for all long unseparated T9 candidates. */
+    private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -7.5f;
     /**
      * Composed (multi-word) sentences below this average score per syllable
      * are almost always nonsense stitched from unrelated words
@@ -108,9 +109,33 @@ public final class TunedDecoder implements Decoder {
         if (start.isEmpty() && digits != null) {
             addFirstSyllableProbes(extras, orig, digits, limit);
         }
-        return finish(limitLongSentences(restrictToTopSegmentation(
-                demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
-                        dropBannedReadings(merge(orig, extras))))))));
+        boolean longUnseparatedT9 = isLongUnseparatedT9(start, digits);
+        List<DecodeResult> filtered = dropBannedReadings(merge(orig, extras));
+        filtered = dropAbbreviations(filtered);
+        filtered = dropNonsenseSentences(filtered, longUnseparatedT9
+                ? LONG_T9_NONSENSE_PER_SYLLABLE : NONSENSE_PER_SYLLABLE);
+        float weakSentenceThreshold = longUnseparatedT9
+                ? LONG_T9_NONSENSE_PER_SYLLABLE : WEAK_SENTENCE_PER_SYLLABLE;
+        filtered = demoteWeakSentences(filtered, weakSentenceThreshold);
+        filtered = restrictToTopSegmentation(filtered);
+        DecodeResult[] baseline = finish(limitLongSentences(
+                filtered, weakSentenceThreshold));
+        return baseline;
+    }
+
+    /**
+     * This experiment is limited to uninterrupted numeric T9 input of at least
+     * 15 digits. Short input and manually separated syllable runs keep the
+     * original single-pass decoder path.
+     */
+    private static boolean isLongUnseparatedT9(String start, String digits) {
+        if (start == null || !start.isEmpty() || digits == null
+                || digits.length() < 15) return false;
+        for (int i = 0; i < digits.length(); i++) {
+            char c = digits.charAt(i);
+            if (c < '2' || c > '9') return false;
+        }
+        return true;
     }
 
     /**
@@ -236,12 +261,17 @@ public final class TunedDecoder implements Decoder {
      * other candidates (still available, no longer the default).
      */
     static List<DecodeResult> demoteWeakSentences(List<DecodeResult> in) {
+        return demoteWeakSentences(in, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static List<DecodeResult> demoteWeakSentences(
+            List<DecodeResult> in, float weakThreshold) {
         int full = 0;
         for (DecodeResult r : in) full = Math.max(full, r.consumed);
         List<DecodeResult> keep = new ArrayList<>(in.size());
         List<DecodeResult> weak = new ArrayList<>();
         for (DecodeResult r : in) {
-            if (isWeakSentence(r, full)) weak.add(r); else keep.add(r);
+            if (isWeakSentence(r, full, weakThreshold)) weak.add(r); else keep.add(r);
         }
         if (weak.isEmpty() || keep.isEmpty()) return in;
         keep.addAll(Math.min(WEAK_KEEP_AHEAD, keep.size()), weak);
@@ -249,11 +279,16 @@ public final class TunedDecoder implements Decoder {
     }
 
     private static boolean isWeakSentence(DecodeResult r, int full) {
+        return isWeakSentence(r, full, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static boolean isWeakSentence(
+            DecodeResult r, int full, float weakThreshold) {
         if (r.consumed != full || r.tokenIds == null || r.tokenIds.length < 2) return false;
         if (r.text == null || isAscii(r.text) || r.units == null) return false;
         int syl = r.units.split("'").length;
         if (syl < WEAK_MIN_SYLLABLES || syl > WEAK_MAX_SYLLABLES) return false;
-        return r.score / syl < WEAK_SENTENCE_PER_SYLLABLE;
+        return r.score / syl < weakThreshold;
     }
 
     // ===== Nonsense whole-input sentences: do not show them at all =====
@@ -286,12 +321,22 @@ public final class TunedDecoder implements Decoder {
      * something sensible is always left to pick.
      */
     static List<DecodeResult> dropNonsenseSentences(List<DecodeResult> in) {
+        return dropNonsenseSentences(in, NONSENSE_PER_SYLLABLE);
+    }
+
+    /**
+     * Threshold overload for long unseparated T9 input.
+     * Other input modes retain NONSENSE_PER_SYLLABLE.
+     */
+    private static List<DecodeResult> dropNonsenseSentences(
+            List<DecodeResult> in, float perSyllableThreshold) {
         int full = 0;
         for (DecodeResult r : in) if (isChinese(r)) full = Math.max(full, r.consumed);
         if (full <= 0) return in;
         List<DecodeResult> kept = new ArrayList<>(in.size());
         for (DecodeResult r : in) {
-            if (isChinese(r) && r.consumed == full && isNonsenseSentence(r)) continue;
+            if (isChinese(r) && r.consumed == full
+                    && isNonsenseSentence(r, perSyllableThreshold)) continue;
             kept.add(r);
         }
         if (kept.isEmpty()) return in;
@@ -313,10 +358,15 @@ public final class TunedDecoder implements Decoder {
     }
 
     private static boolean isNonsenseSentence(DecodeResult r) {
+        return isNonsenseSentence(r, NONSENSE_PER_SYLLABLE);
+    }
+
+    private static boolean isNonsenseSentence(
+            DecodeResult r, float perSyllableThreshold) {
         if (r.tokenIds == null || r.tokenIds.length < 2) return false;
         int syl = r.units.split("'").length;
         if (syl < NONSENSE_MIN_SYLLABLES || syl > NONSENSE_MAX_SYLLABLES) return false;
-        return r.score / syl < NONSENSE_PER_SYLLABLE;
+        return r.score / syl < perSyllableThreshold;
     }
 
     /** True if any pinyin piece is not a complete syllable (an initial only). */
@@ -344,6 +394,11 @@ public final class TunedDecoder implements Decoder {
      * candidates appear the same way.
      */
     static List<DecodeResult> limitLongSentences(List<DecodeResult> in) {
+        return limitLongSentences(in, WEAK_SENTENCE_PER_SYLLABLE);
+    }
+
+    private static List<DecodeResult> limitLongSentences(
+            List<DecodeResult> in, float weakThreshold) {
         int full = 0;
         for (DecodeResult r : in) if (isChinese(r)) full = Math.max(full, r.consumed);
         if (full <= 0) return in;
@@ -352,7 +407,7 @@ public final class TunedDecoder implements Decoder {
         List<DecodeResult> weak = new ArrayList<>();
         for (DecodeResult r : in) {
             if (!isChinese(r) || r.consumed != full) continue;
-            if (isWeakSentence(r, full)) weak.add(r); else solid.add(r);
+            if (isWeakSentence(r, full, weakThreshold)) weak.add(r); else solid.add(r);
         }
         DecodeResult top = !solid.isEmpty() ? solid.get(0)
                 : (!weak.isEmpty() ? weak.get(0) : null);
@@ -371,7 +426,7 @@ public final class TunedDecoder implements Decoder {
         for (DecodeResult r : in) {
             boolean wholeInput = isChinese(r) && r.consumed == full;
             if (wholeInput && !keep.contains(r)) continue;       // dropped
-            if (wholeInput && !isWeakSentence(r, full)) lead.add(r);
+            if (wholeInput && !isWeakSentence(r, full, weakThreshold)) lead.add(r);
             else rest.add(r);
         }
         List<DecodeResult> out = new ArrayList<>(lead);
@@ -396,8 +451,12 @@ public final class TunedDecoder implements Decoder {
             DecodeResult r = out.get(i);
             if (!isChinese(r)) { kept.add(r); continue; }          // keeps its slot
             boolean prefixOfSentence = haveRef && r.consumed < full
-                    && r.tokenIds.length > 0 && isTokenPrefix(r.tokenIds, ref);
-            if (haveRef && r.tokenIds.length >= 2 && !prefixOfSentence) continue;  // dropped
+                    && r.tokenIds != null && r.tokenIds.length > 0
+                    && isTokenPrefix(r.tokenIds, ref);
+            // TEMPORARY EXPERIMENT: disable TokenID-prefix rejection.
+            // Keep non-aligned multi-token candidates so their effect can be tested.
+            // if (haveRef && r.tokenIds != null && r.tokenIds.length >= 2
+            //         && !prefixOfSentence) continue;
             slots.add(kept.size());
             kept.add(r);
             if (prefixOfSentence) aligned.add(r); else others.add(r);

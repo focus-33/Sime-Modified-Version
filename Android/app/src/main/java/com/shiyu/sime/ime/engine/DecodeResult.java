@@ -28,8 +28,17 @@ public final class DecodeResult {
         this(text, units, consumed, tokenIds, score, 0, 0f);
     }
 
+    /** True only for long-T9 experiment candidates appended after normal Java ranking. */
+    public final boolean experimentalExtra;
+
     public DecodeResult(String text, String units, int consumed, int[] tokenIds,
                         float score, int fuzzyMatchCount, float fuzzyPenalty) {
+        this(text, units, consumed, tokenIds, score, fuzzyMatchCount, fuzzyPenalty, false);
+    }
+
+    public DecodeResult(String text, String units, int consumed, int[] tokenIds,
+                        float score, int fuzzyMatchCount, float fuzzyPenalty,
+                        boolean experimentalExtra) {
         this.score = score;
         this.text = text;
         this.units = units;
@@ -37,6 +46,7 @@ public final class DecodeResult {
         this.tokenIds = tokenIds == null ? EMPTY_IDS : tokenIds;
         this.fuzzyMatchCount = fuzzyMatchCount;
         this.fuzzyPenalty = fuzzyPenalty;
+        this.experimentalExtra = experimentalExtra;
     }
 
     private static final int[] EMPTY_IDS = new int[0];

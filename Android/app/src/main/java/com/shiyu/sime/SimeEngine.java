@@ -47,6 +47,7 @@ public class SimeEngine {
     private static native boolean nativeIsReady();
     private static native int nativeContextSize();
     private static native int[] nativeTokenCharCounts(int[] ids);
+    private static native String[] nativeTokenTexts(int[] ids);
     private static native void nativeResetCaches();
     private static native void nativeReleaseMemory();
     private static native void nativePurgeAllocator();
@@ -115,6 +116,12 @@ public class SimeEngine {
     public int[] tokenCharCounts(int[] ids) {
         if (!ready || ids == null) return null;
         return nativeTokenCharCounts(ids);
+    }
+
+    /** UTF-8 dictionary text for each token id, or null when the engine is not ready. */
+    public String[] tokenTexts(int[] ids) {
+        if (!ready || ids == null) return null;
+        return nativeTokenTexts(ids);
     }
 
     /**

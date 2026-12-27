@@ -174,6 +174,38 @@ Java_com_shiyu_sime_SimeEngine_nativeTokenCharCounts(
     return out;
 }
 
+// UTF-8 dictionary text for each token id; unknown IDs map to an empty string.
+JNIEXPORT jobjectArray JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeTokenTexts(
+    JNIEnv* env, jclass /*clazz*/, jintArray ids) {
+    if (!ids) return nullptr;
+    const jsize n = env->GetArrayLength(ids);
+    jclass string_class = env->FindClass("java/lang/String");
+    if (!string_class) return nullptr;
+    jstring empty = env->NewStringUTF("");
+    if (!empty) {
+        env->DeleteLocalRef(string_class);
+        return nullptr;
+    }
+    jobjectArray out = env->NewObjectArray(n, string_class, empty);
+    env->DeleteLocalRef(empty);
+    env->DeleteLocalRef(string_class);
+    if (!out || n == 0 || !g_sime || !g_sime->Ready()) return out;
+
+    std::vector<jint> in(static_cast<std::size_t>(n));
+    env->GetIntArrayRegion(ids, 0, n, in.data());
+    for (jsize i = 0; i < n; ++i) {
+        const jint id = in[static_cast<std::size_t>(i)];
+        if (id < 0) continue;
+        const std::string text = g_sime->TokenText(static_cast<sime::TokenID>(id));
+        jstring value = env->NewStringUTF(text.c_str());
+        if (!value) return out;
+        env->SetObjectArrayElement(out, i, value);
+        env->DeleteLocalRef(value);
+    }
+    return out;
+}
+
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeReleaseMemory(
     JNIEnv* /*env*/, jclass /*clazz*/) {
