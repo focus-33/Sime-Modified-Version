@@ -19,6 +19,8 @@ struct State {
     TokenID backtrace_token = 0;
     const char* backtrace_pieces = nullptr;
     bool backtrace_english = false;
+    // Diagnostic-only transition gain; zero outside long-T9 diagnostics.
+    float_t backtrace_user_adjust = 0.0;
 
     State() = default;
 
@@ -28,7 +30,8 @@ struct State {
           const State* backtrace_state,
           TokenID backtrace_token,
           const char* backtrace_pieces = nullptr,
-          bool backtrace_english = false);
+          bool backtrace_english = false,
+          float_t backtrace_user_adjust = 0.0);
 
     bool operator<(const State& r) const {
         return score < r.score;
