@@ -130,10 +130,10 @@ public final class TunedDecoder implements Decoder {
      */
     private static boolean isLongUnseparatedT9(String start, String digits) {
         if (start == null || !start.isEmpty() || digits == null
-                || digits.length() < 15) return false;
+                || digits.length() < 5) return false;
         for (int i = 0; i < digits.length(); i++) {
             char c = digits.charAt(i);
-            if (c < '2' || c > '9') return false;
+            if ((c < '2' || c > '9') && c != '\'') return false;
         }
         return true;
     }
