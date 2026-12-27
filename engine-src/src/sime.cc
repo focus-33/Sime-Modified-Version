@@ -11,6 +11,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <limits>
 #include <sstream>
@@ -20,14 +21,45 @@
 #include <utility>
 #include <tuple>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#define SIME_LONG_T9_LOG(...) \
+    __android_log_print(ANDROID_LOG_INFO, "SIME_LONG_T9_STAGE", __VA_ARGS__)
+#else
+#define SIME_LONG_T9_LOG(...) std::fprintf(stderr, __VA_ARGS__)
+#endif
+
 namespace sime {
 
 namespace {
 
 constexpr std::size_t kGruPinyinCandidates = 10;
-constexpr std::size_t kGruT9Candidates = 12;
+constexpr std::size_t kGruT9Candidates = 10;
 constexpr float_t kGruPinyinScale = 0.60;
 constexpr float_t kGruT9Scale = 0.72;
+
+struct LongT9CandidateDiagnostic {
+    std::string text;
+    std::size_t beam_rank = 0;
+    float_t beam_score = 0.0;
+    float_t beam_user_gain = 0.0;
+    bool gru_ready = false;
+    std::size_t gru_rank = 0;
+    float_t gru_raw_score = 0.0;
+    float_t gru_applied_gain = 0.0;
+    bool gru_run = false;
+    bool gru_inference_ok = false;
+};
+
+LongT9CandidateDiagnostic* FindLongT9Diagnostic(
+    std::vector<LongT9CandidateDiagnostic>* diagnostics,
+    const std::string& text) {
+    if (!diagnostics) return nullptr;
+    for (auto& item : *diagnostics) {
+        if (item.text == text) return &item;
+    }
+    return nullptr;
+}
 
 // ---- Strict readings for expansion (completion) edges ----
 // An expansion edge may only finish the syllable that is still being typed
@@ -83,7 +115,8 @@ std::string StripApostrophes(std::string_view s) {
 
 void RerankWithGru(std::vector<DecodeResult>& candidates,
                    const GruReranker* reranker,
-                   bool t9) {
+                   bool t9,
+                   std::vector<LongT9CandidateDiagnostic>* diagnostics = nullptr) {
     // Chinese input modes never retain English-DAT candidates. Filter them
     // before checking GRU availability so they cannot leak into the result
     // list when the reranker is unavailable.
@@ -91,7 +124,16 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
         std::remove_if(candidates.begin(), candidates.end(),
             [](const DecodeResult& candidate) { return candidate.english; }),
         candidates.end());
-    if (!reranker || !reranker->Ready()) return;
+    const bool ready = reranker && reranker->Ready();
+    if (diagnostics) {
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (auto* item = FindLongT9Diagnostic(diagnostics, candidates[i].text)) {
+                item->gru_ready = ready;
+                item->gru_rank = i + 1;
+            }
+        }
+    }
+    if (!ready) return;
 
     const std::size_t candidate_limit =
         t9 ? kGruT9Candidates : kGruPinyinCandidates;
@@ -99,7 +141,25 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
     const std::size_t reranked_count =
         std::min(candidate_limit, candidates.size());
     for (std::size_t i = 0; i < reranked_count; ++i) {
-        candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
+        if (diagnostics) {
+            // Empty token paths receive the same zero gain as before, but no
+            // NCNN inference was attempted; keep their status as not_run.
+            if (candidates[i].tokens.empty()) continue;
+            bool inference_ok = false;
+            float_t raw_score = 0.0;
+            const float_t score = reranker->ScoreWithStatus(
+                candidates[i].tokens, t9, &inference_ok, &raw_score);
+            const float_t applied_gain = inference_ok ? scale * score : 0.0;
+            candidates[i].score += applied_gain;
+            if (auto* item = FindLongT9Diagnostic(diagnostics, candidates[i].text)) {
+                item->gru_raw_score = raw_score;
+                item->gru_applied_gain = applied_gain;
+                item->gru_run = true;
+                item->gru_inference_ok = inference_ok;
+            }
+        } else {
+            candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
+        }
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
@@ -1234,6 +1294,9 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     }
     if (nums.empty() && start.empty()) return results;
 
+    const bool collect_long_t9_diagnostics =
+        start.empty() && nums.size() >= 15
+        && nums.find('\'') == std::string_view::npos;
     const std::size_t p = start.size();
     const std::size_t d = nums.size();
     const std::size_t total = p + d;
@@ -1299,6 +1362,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
         const std::size_t full_cnt = start.size() + d;
         std::vector<DecodeResult> l1;
         l1.reserve(scan);
+        std::vector<LongT9CandidateDiagnostic> long_t9_diagnostics;
         std::unordered_set<std::string> l1_seen;
         for (std::size_t rank = 0; rank < scan; ++rank) {
             auto path = Backtrace(tail[rank], total + 1);
@@ -1326,14 +1390,66 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                           -tail[rank].score, full_cnt,
                           std::any_of(path.begin(), path.end(),
                               [](const Link& link) { return link.english; })});
+            if (collect_long_t9_diagnostics) {
+                float_t beam_user_gain = 0.0;
+                for (const State* state = &tail[rank];
+                     state && state->backtrace_state;
+                     state = state->backtrace_state) {
+                    const State* previous = state->backtrace_state;
+                    Scorer::Pos next_pos{};
+                    const float_t lm_step = scorer_.ScoreMove(
+                        previous->pos, state->backtrace_token, next_pos);
+                    scorer_.Back(next_pos);
+                    if (user_sentence_enabled_) {
+                        beam_user_gain -= user_sentence_.CostAdjustment(
+                            previous->backtrace_token,
+                            state->backtrace_token, lm_step);
+                    }
+                }
+                long_t9_diagnostics.push_back({
+                    l1.back().text, rank + 1, -tail[rank].score,
+                    beam_user_gain});
+            }
         }
         std::sort(l1.begin(), l1.end(),
                   [](const DecodeResult& a, const DecodeResult& b) {
                       return a.score > b.score;
                   });
-        RerankWithGru(l1, gru_.get(), true);
+        // Keep the original GRU candidate range: only Beam Top 10 candidates
+        // enter the unified T9 GRU reranking pool.
+        if (l1.size() > kGruT9Candidates) {
+            l1.resize(kGruT9Candidates);
+        }
+        RerankWithGru(l1, gru_.get(), true,
+                      collect_long_t9_diagnostics ? &long_t9_diagnostics : nullptr);
         ApplyWordPhraseWeights(l1, user_sentence_, word_phrase_weight_model_,
                                user_sentence_enabled_);
+        if (collect_long_t9_diagnostics) {
+            for (const auto& candidate : l1) {
+                const auto* item =
+                    FindLongT9Diagnostic(&long_t9_diagnostics, candidate.text);
+                if (!item) continue;
+                const float_t post_user_gain =
+                    candidate.score - item->beam_score - item->gru_applied_gain;
+                const char* inference_status = !item->gru_run
+                    ? "not_run" : (item->gru_inference_ok ? "true" : "false");
+                SIME_LONG_T9_LOG(
+                    "input=%.*s candidate=%s pinyin=%s "
+                    "beamRank=%zu beamScore=%.6f beamUserGain=%.6f "
+                    "gruReady=%d gruRank=%zu gruRawScore=%.6f "
+                    "gruAppliedGain=%.6f gruInferenceOK=%s "
+                    "postUserGain=%.6f finalScore=%.6f\n",
+                    static_cast<int>(nums.size()), nums.data(),
+                    candidate.text.c_str(), candidate.units.c_str(),
+                    item->beam_rank, static_cast<double>(item->beam_score),
+                    static_cast<double>(item->beam_user_gain),
+                    item->gru_ready ? 1 : 0, item->gru_rank,
+                    static_cast<double>(item->gru_raw_score),
+                    static_cast<double>(item->gru_applied_gain),
+                    inference_status, static_cast<double>(post_user_gain),
+                    static_cast<double>(candidate.score));
+            }
+        }
         const std::size_t full_limit = 1 + extra;
         for (std::size_t i = 0; i < l1.size() && results.size() < full_limit;
              ++i) {

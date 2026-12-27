@@ -257,6 +257,12 @@ public final class FuzzyPinyinDecoder implements Decoder {
         base.learnUserSentence(context, tokens);
     }
     @Override public void flushUserSentence() { base.flushUserSentence(); }
+    @Override public int[] tokenCharCounts(int[] tokenIds) {
+        return base.tokenCharCounts(tokenIds);
+    }
+    @Override public String[] tokenTexts(int[] tokenIds) {
+        return base.tokenTexts(tokenIds);
+    }
     @Override public void clearTransientResults() { base.clearTransientResults(); }
     @Override public void onUserCommit(String text) { base.onUserCommit(text); }
     @Override public String bestNumUnits(String digits) { return base.bestNumUnits(digits); }

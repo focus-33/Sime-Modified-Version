@@ -209,9 +209,20 @@ void GruReranker::ReleasePages() const {
 }
 
 float_t GruReranker::Score(const std::vector<TokenID>& tokens, bool t9) const {
+    return ScoreWithStatus(tokens, t9, nullptr, nullptr);
+}
+
+float_t GruReranker::ScoreWithStatus(
+    const std::vector<TokenID>& tokens, bool t9,
+    bool* inference_ok, float_t* raw_score) const {
+    if (inference_ok) *inference_ok = false;
+    if (raw_score) *raw_score = 0.0;
     if (!Ready() || tokens.empty()) return 0.0;
     bool failed = false;
-    return impl_->Score(tokens, t9, &failed);
+    const float_t score = impl_->Score(tokens, t9, &failed);
+    if (inference_ok) *inference_ok = !failed;
+    if (raw_score) *raw_score = score;
+    return score;
 }
 
 
