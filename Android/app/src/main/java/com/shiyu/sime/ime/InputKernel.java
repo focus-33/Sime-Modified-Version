@@ -1908,8 +1908,6 @@ public class InputKernel {
             startStripped++;
         }
 
-        boolean longT9Diagnostic = chineseLayout == ChineseLayout.T9
-                && start.isEmpty() && digits.indexOf('\'') < 0 && digits.length() >= 15;
         DecodeResult[] raw;
         if (chineseLayout == ChineseLayout.T9 && !decodeDigits.isEmpty()) {
             // The 1-key apostrophe is a Java-side word-group constraint, not
@@ -1938,11 +1936,6 @@ public class InputKernel {
                 }
             }
             raw = baselineRaw.toArray(new DecodeResult[0]);
-        }
-        if (longT9Diagnostic) {
-            android.util.Log.d("SIME_LONG_T9_DIAG", "kernel input=" + digits
-                    + " experimentalRaw=" + describeLongT9Kernel(experimentalRaw)
-                    + " baselineRaw=" + describeLongT9Kernel(Arrays.asList(raw)));
         }
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
@@ -2060,13 +2053,9 @@ public class InputKernel {
         // reorder or replace any baseline candidate.
         for (DecodeResult r : experimentalRaw) {
             if (r.text == null || r.text.isEmpty()) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject empty text");
                 continue;
             }
             if (tuning != null && tuning.isBlocked(r.text)) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject blocked=" + r.text);
                 continue;
             }
             int consumed = r.consumed + startStripped;
@@ -2074,25 +2063,16 @@ public class InputKernel {
                 int consumedDigits = Math.max(0, r.consumed - start.length());
                 int rawDigitSpan = t9RawDigitSpan(digits, consumedDigits);
                 if (rawDigitSpan < 0) {
-                    if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                            "kernel reject invalidDigitSpan text=" + r.text
-                                    + " consumed=" + r.consumed);
                     continue;
                 }
                 consumed += rawDigitSpan - consumedDigits;
             }
             if (consumed < consumedInput) {
-                if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject partial text=" + r.text + " consumed=" + consumed
-                                + " required=" + consumedInput);
                 continue;
             }
             additionalCandidates.add(new DecodeResult(r.text,
                     r.units != null ? r.units : "", consumed, r.tokenIds,
                     r.score, r.fuzzyMatchCount, r.fuzzyPenalty));
-            if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                    "kernel accepted addition=" + r.text + " units=" + r.units
-                            + " consumed=" + consumed);
         }
 
         // Replace a learned word inside a complete native sentence when its reading
@@ -2322,13 +2302,7 @@ public class InputKernel {
             for (DecodeResult r : out) finalKeys.add(candidateKey(r));
             for (DecodeResult r : additionalCandidates) {
                 if (finalKeys.add(candidateKey(r))) out.add(r);
-                else if (longT9Diagnostic) android.util.Log.d("SIME_LONG_T9_DIAG",
-                        "kernel reject finalDuplicate=" + r.text + " units=" + r.units);
             }
-        }
-        if (longT9Diagnostic) {
-            android.util.Log.d("SIME_LONG_T9_DIAG", "kernel finalCandidates="
-                    + describeLongT9Kernel(out));
         }
         candidates = out;
 
@@ -2426,25 +2400,6 @@ public class InputKernel {
             t9ProbeSkipRemaining = addedResults > 0 ? 0 : 5;
         }
         return expanded.toArray(new DecodeResult[0]);
-    }
-
-    private static String describeLongT9Kernel(List<DecodeResult> results) {
-        StringBuilder out = new StringBuilder("[");
-        if (results != null) {
-            for (int i = 0; i < results.size(); i++) {
-                DecodeResult r = results.get(i);
-                if (i > 0) out.append("; ");
-                if (r == null) {
-                    out.append("null");
-                    continue;
-                }
-                out.append(i).append(':').append(r.text)
-                        .append("|py=").append(r.units)
-                        .append("|consumed=").append(r.consumed)
-                        .append("|score=").append(r.score);
-            }
-        }
-        return out.append(']').toString();
     }
 
     private static String candidateKey(DecodeResult result) {
