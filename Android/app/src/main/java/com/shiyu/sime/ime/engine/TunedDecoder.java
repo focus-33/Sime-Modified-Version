@@ -3,7 +3,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,7 @@ public final class TunedDecoder implements Decoder {
     private static final int PROBE_MIN_DIGITS = 7;
     private static final int PROBE_MAX_DIGITS = 14;
     private static final int PROBE_MAX = 2;
-    /** Relaxed for all long unseparated T9 candidates, baseline and expanded passes. */
+    /** Relaxed threshold for all long unseparated T9 candidates. */
     private static final float LONG_T9_NONSENSE_PER_SYLLABLE = -7.5f;
     /**
      * Composed (multi-word) sentences below this average score per syllable
@@ -298,7 +297,7 @@ public final class TunedDecoder implements Decoder {
     }
 
     /**
-     * Threshold overload for long unseparated T9 baseline and expanded passes.
+     * Threshold overload for long unseparated T9 input.
      * Other input modes retain NONSENSE_PER_SYLLABLE.
      */
     private static List<DecodeResult> dropNonsenseSentences(
