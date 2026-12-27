@@ -157,7 +157,10 @@ public final class TunedDecoder implements Decoder {
         for (DecodeResult r : expanded) {
             if (!isChinese(r) || r.consumed != fullLength) continue;
             String id = CandidateTuning.idOf(r);
-            if (seen.add(id)) out.add(r);
+            if (seen.add(id)) {
+                out.add(new DecodeResult(r.text, r.units, r.consumed, r.tokenIds,
+                        r.score, r.fuzzyMatchCount, r.fuzzyPenalty, true));
+            }
         }
         return out.toArray(new DecodeResult[0]);
     }
