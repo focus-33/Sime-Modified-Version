@@ -122,18 +122,35 @@ public final class TunedDecoder implements Decoder {
         DecodeResult[] expandedRaw = engNum(start, digits,
                 Math.max(limit, LONG_T9_EXTRA_SENTENCES));
         android.util.Log.d("SIME_LONG_T9_DIAG", "input=" + digits
-                + " nativeRaw=" + describeLongT9ResultsWithTokens(Arrays.asList(expandedRaw)));
+                + " nativeRaw=" + describeLongT9ResultsWithTokens(
+                        Arrays.asList(expandedRaw), digits.length()));
         List<DecodeResult> stage = dropBannedReadings(Arrays.asList(expandedRaw));
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterBanned=" + describeLongT9Results(stage));
         stage = dropAbbreviations(stage);
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterAbbrev=" + describeLongT9Results(stage));
+
+        // Diagnostic control only: skip exactly dropNonsenseSentences(), then run
+        // every remaining stage in the same order. This list is never returned.
+        List<DecodeResult> withoutNonsenseFilter = new ArrayList<>(stage);
+
         stage = dropNonsenseSentences(stage);
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterNonsense=" + describeLongT9Results(stage));
         stage = demoteWeakSentences(stage);
         android.util.Log.d("SIME_LONG_T9_DIAG", "afterWeak=" + describeLongT9Results(stage));
         List<DecodeResult> expandedFiltered = restrictToTopSegmentation(stage);
-        android.util.Log.d("SIME_LONG_T9_DIAG", "afterTopSeg=" + describeLongT9Results(expandedFiltered));
+        android.util.Log.d("SIME_LONG_T9_DIAG", "afterTopSeg="
+                + describeLongT9ResultsWithTokens(expandedFiltered, digits.length()));
         DecodeResult[] expanded = finish(expandedFiltered);
+
+        List<DecodeResult> controlAfterWeak = demoteWeakSentences(withoutNonsenseFilter);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "controlAfterWeak="
+                + describeLongT9Results(controlAfterWeak));
+        List<DecodeResult> controlAfterTopSeg = restrictToTopSegmentation(controlAfterWeak);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "controlAfterTopSeg="
+                + describeLongT9ResultsWithTokens(controlAfterTopSeg, digits.length()));
+        DecodeResult[] controlFinal = finish(controlAfterTopSeg);
+        android.util.Log.d("SIME_LONG_T9_DIAG", "controlFinal="
+                + describeLongT9ResultsWithTokens(Arrays.asList(controlFinal), digits.length()));
         DecodeResult[] appended = appendAdditionalFullSentences(
                 baseline, expanded, digits.length());
         android.util.Log.d("SIME_LONG_T9_DIAG", "baseline="
@@ -143,7 +160,7 @@ public final class TunedDecoder implements Decoder {
         return appended;
     }
 
-    private String describeLongT9ResultsWithTokens(List<DecodeResult> results) {
+    private String describeLongT9ResultsWithTokens(List<DecodeResult> results, int fullLength) {
         int totalTokens = 0;
         if (results != null) {
             for (DecodeResult r : results) {
@@ -173,10 +190,32 @@ public final class TunedDecoder implements Decoder {
                     out.append("null");
                     continue;
                 }
+                String[] syllables = r.units == null
+                        ? new String[0] : r.units.split("'", -1);
+                int syllableCount = 0;
+                boolean syllablesValid = true;
+                StringBuilder syllableStatus = new StringBuilder("[");
+                for (String syllable : syllables) {
+                    if (syllable.isEmpty()) continue;
+                    if (syllableCount > 0) syllableStatus.append(',');
+                    syllableCount++;
+                    boolean exact = PinyinSyllables.isSyllable(syllable);
+                    boolean fuzzy = !exact && isCompleteSyllableOrFuzzyVariant(syllable);
+                    if (!exact && !fuzzy) syllablesValid = false;
+                    syllableStatus.append(syllable).append(':')
+                            .append(exact ? "exact" : fuzzy ? "fuzzy" : "invalid");
+                }
+                syllableStatus.append(']');
                 out.append(i).append(':').append(r.text)
                         .append("|py=").append(r.units)
                         .append("|consumed=").append(r.consumed)
+                        .append("|full=").append(r.consumed == fullLength)
                         .append("|score=").append(r.score)
+                        .append("|syllables=").append(syllableCount)
+                        .append("|syllablesValid=").append(syllablesValid)
+                        .append("|syllableParts=").append(syllableStatus)
+                        .append("|avgPerSyllable=")
+                        .append(syllableCount == 0 ? "n/a" : r.score / syllableCount)
                         .append("|tokens=[");
                 int count = r.tokenIds == null ? 0 : r.tokenIds.length;
                 for (int j = 0; j < count; j++) {
