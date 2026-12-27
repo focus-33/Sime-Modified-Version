@@ -138,7 +138,7 @@ public final class TunedDecoder implements Decoder {
                 return false;
             }
         }
-        return digitCount >= 6;
+        return digitCount >= 114;
     }
 
     /**
