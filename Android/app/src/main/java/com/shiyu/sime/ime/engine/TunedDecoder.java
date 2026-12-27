@@ -448,7 +448,7 @@ public final class TunedDecoder implements Decoder {
         if (top == null) return in;
         int syllables = top.units.split("'").length;
         if (syllables <= 3) return in;
-        final int keepFull = (syllables == 4) ? 2 : 6;
+        final int keepFull = (syllables == 4) ? 2 : 8;
 
         Set<DecodeResult> keep = java.util.Collections.newSetFromMap(
                 new java.util.IdentityHashMap<DecodeResult, Boolean>());
