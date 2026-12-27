@@ -1333,8 +1333,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     for (auto& col : net) col.states.SetMaxTop(T9BeamSize);
     State init = InitialState(context);
     net[0].states.Insert(init);
-    Process(net, /*contextual_t9_pruning=*/true,
-            collect_long_t9_diagnostics);
+    Process(net, /*contextual_t9_pruning=*/true);
 
     // See DecodeSentence: Layer 1 dedups with a local set so beam members
     // that don't make the 1+extra cut remain eligible for Layer 2.
@@ -1388,7 +1387,16 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
                 for (const State* state = &tail[rank];
                      state && state->backtrace_state;
                      state = state->backtrace_state) {
-                    beam_user_gain -= state->backtrace_user_adjust;
+                    const State* previous = state->backtrace_state;
+                    Scorer::Pos next_pos{};
+                    const float_t lm_step = scorer_.ScoreMove(
+                        previous->pos, state->backtrace_token, next_pos);
+                    scorer_.Back(next_pos);
+                    if (user_sentence_enabled_) {
+                        beam_user_gain -= user_sentence_.CostAdjustment(
+                            previous->backtrace_token,
+                            state->backtrace_token, lm_step);
+                    }
                 }
                 long_t9_diagnostics.push_back({
                     l1.back().text, rank + 1, -tail[rank].score,
@@ -1948,8 +1956,7 @@ State Sime::InitialState(const std::vector<TokenID>& context) const {
 }
 
 void Sime::Process(std::vector<Node>& net,
-                   bool contextual_t9_pruning,
-                   bool collect_long_t9_diagnostics) const {
+                   bool contextual_t9_pruning) const {
     for (std::size_t col = 0; col < net.size(); ++col) {
         auto& column = net[col];
         std::vector<std::vector<State>> by_span;
@@ -1973,8 +1980,7 @@ void Sime::Process(std::vector<Node>& net,
                     float_t next_cost =
                         value.score + step + word.penalty + user_adjust;
                     State next(next_cost, word.end, cur_pos, &value, word.id,
-                               word.pieces, word.english,
-                               collect_long_t9_diagnostics ? user_adjust : 0.0);
+                               word.pieces, word.english);
                     net[word.end].states.Insert(next);
                 }
                 continue;
@@ -2000,8 +2006,7 @@ void Sime::Process(std::vector<Node>& net,
                     value.score + step + word.penalty + user_adjust;
                 by_span[word.end - col].emplace_back(
                     next_cost, word.end, cur_pos, &value, word.id, word.pieces,
-                    word.english,
-                    collect_long_t9_diagnostics ? user_adjust : 0.0);
+                    word.english);
             }
 
             for (auto& candidates : by_span) {
