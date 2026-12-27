@@ -269,7 +269,8 @@ public class InputKernel {
         List<DecodeResult> nativeResults = new ArrayList<>();
         if (decoded != null) {
             for (DecodeResult result : decoded) {
-                if (isNativeDictionaryToken(result) && result.consumed == digits.length()
+                if (!result.experimentalExtra && isNativeDictionaryToken(result)
+                        && result.consumed == digits.length()
                         && result.text != null && !result.text.isEmpty()
                         && result.units != null && !result.units.isEmpty()) {
                     nativeResults.add(result);
