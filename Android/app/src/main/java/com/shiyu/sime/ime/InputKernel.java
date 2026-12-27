@@ -42,7 +42,7 @@ public class InputKernel {
      * alternatives are always returned in full. Mirrors Linux fcitx5
      * default {@code nbest=0}.
      */
-    private static final int EXTRA_SENTENCES = 3;
+    private static final int EXTRA_SENTENCES = 5;
 
     /** Maximum number of English prefix completions to request. */
     private static final int ENGLISH_COMPLETION_LIMIT = 10;
