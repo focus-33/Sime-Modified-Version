@@ -19,7 +19,7 @@ public final class TunedDecoder implements Decoder {
     /** a / e / o are whole syllables; keep them below real initials. */
     private static final float SYLLABLE_KEY_PENALTY = 4.0f;
     /** Longest input for which first-syllable probing is done. */
-    private static final int PROBE_MIN_DIGITS = 7;
+    private static final int PROBE_MIN_DIGITS = 6;
     private static final int PROBE_MAX_DIGITS = 14;
     private static final int PROBE_MAX = 2;
     /** Relaxed threshold for all long unseparated T9 candidates. */
