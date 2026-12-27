@@ -11,16 +11,14 @@ State::State(float_t score,
              const State* backtrace_state,
              TokenID backtrace_token,
              const char* backtrace_pieces,
-             bool backtrace_english,
-             float_t backtrace_user_adjust)
+             bool backtrace_english)
     : score(score),
       now(now),
       pos(pos),
       backtrace_state(backtrace_state),
       backtrace_token(backtrace_token),
       backtrace_pieces(backtrace_pieces),
-      backtrace_english(backtrace_english),
-      backtrace_user_adjust(backtrace_user_adjust) {}
+      backtrace_english(backtrace_english) {}
 
 TopStates::TopStates(std::size_t size)
     : size_(size) {}
