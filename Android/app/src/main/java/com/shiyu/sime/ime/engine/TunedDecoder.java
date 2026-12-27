@@ -215,7 +215,8 @@ public final class TunedDecoder implements Decoder {
                         .append("|syllablesValid=").append(syllablesValid)
                         .append("|syllableParts=").append(syllableStatus)
                         .append("|avgPerSyllable=")
-                        .append(syllableCount == 0 ? "n/a" : r.score / syllableCount)
+                        .append(syllableCount == 0 ? "n/a"
+                                : Float.toString(r.score / syllableCount))
                         .append("|tokens=[");
                 int count = r.tokenIds == null ? 0 : r.tokenIds.length;
                 for (int j = 0; j < count; j++) {
