@@ -23,6 +23,8 @@ public final class TunedDecoder implements Decoder {
     private static final int PROBE_MIN_DIGITS = 7;
     private static final int PROBE_MAX_DIGITS = 14;
     private static final int PROBE_MAX = 2;
+    /** Extra Native full-sentence results requested only by the long-T9 experiment. */
+    private static final int LONG_T9_EXTRA_SENTENCES = 2;
     /**
      * Composed (multi-word) sentences below this average score per syllable
      * are almost always nonsense stitched from unrelated words
@@ -108,9 +110,56 @@ public final class TunedDecoder implements Decoder {
         if (start.isEmpty() && digits != null) {
             addFirstSyllableProbes(extras, orig, digits, limit);
         }
-        return finish(limitLongSentences(restrictToTopSegmentation(
+        List<DecodeResult> filtered = restrictToTopSegmentation(
                 demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
-                        dropBannedReadings(merge(orig, extras))))))));
+                        dropBannedReadings(merge(orig, extras))))));
+        DecodeResult[] baseline = finish(limitLongSentences(filtered));
+        if (!isLongUnseparatedT9(start, digits)) return baseline;
+
+        // Experimental: decode two additional full-input sentences separately.
+        // They go through the same Java filters, pronunciation weights and user
+        // tuning, but can only be appended; the baseline list remains untouched.
+        DecodeResult[] expandedRaw = engNum(start, digits,
+                Math.max(limit, LONG_T9_EXTRA_SENTENCES));
+        List<DecodeResult> expandedFiltered = restrictToTopSegmentation(
+                demoteWeakSentences(dropNonsenseSentences(dropAbbreviations(
+                        dropBannedReadings(Arrays.asList(expandedRaw))))));
+        DecodeResult[] expanded = finish(expandedFiltered);
+        return appendAdditionalFullSentences(baseline, expanded, digits.length());
+    }
+
+    /**
+     * This experiment is limited to uninterrupted numeric T9 input of at least
+     * 15 digits. Short input and manually separated syllable runs keep the
+     * original single-pass decoder path.
+     */
+    private static boolean isLongUnseparatedT9(String start, String digits) {
+        if (start == null || !start.isEmpty() || digits == null
+                || digits.length() < 15) return false;
+        for (int i = 0; i < digits.length(); i++) {
+            char c = digits.charAt(i);
+            if (c < '2' || c > '9') return false;
+        }
+        return true;
+    }
+
+    /**
+     * Keep the fully processed baseline list byte-for-byte in its original
+     * order. Only genuinely new Chinese full-input candidates from the
+     * expanded pass may be appended. Candidate identity matches the user's
+     * ordering store: pronunciation plus displayed text.
+     */
+    private static DecodeResult[] appendAdditionalFullSentences(
+            DecodeResult[] baseline, DecodeResult[] expanded, int fullLength) {
+        List<DecodeResult> out = new ArrayList<>(Arrays.asList(baseline));
+        Set<String> seen = new HashSet<>();
+        for (DecodeResult r : baseline) seen.add(CandidateTuning.idOf(r));
+        for (DecodeResult r : expanded) {
+            if (!isChinese(r) || r.consumed != fullLength) continue;
+            String id = CandidateTuning.idOf(r);
+            if (seen.add(id)) out.add(r);
+        }
+        return out.toArray(new DecodeResult[0]);
     }
 
     /**
