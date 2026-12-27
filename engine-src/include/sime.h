@@ -196,7 +196,8 @@ private:
     // Beam search
     State InitialState(const std::vector<TokenID>& context = {}) const;
     void Process(std::vector<Node>& net,
-                 bool contextual_t9_pruning = false) const;
+                 bool contextual_t9_pruning = false,
+                 bool collect_long_t9_diagnostics = false) const;
     static std::vector<Link> Backtrace(const State& tail_state,
                                        std::size_t end);
 
