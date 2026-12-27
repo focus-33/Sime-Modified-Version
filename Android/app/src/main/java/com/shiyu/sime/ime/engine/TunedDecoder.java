@@ -124,18 +124,21 @@ public final class TunedDecoder implements Decoder {
     }
 
     /**
-     * This experiment is limited to uninterrupted numeric T9 input of at least
-     * 15 digits. Short input and manually separated syllable runs keep the
-     * original single-pass decoder path.
+     * This experiment applies to numeric T9 input with at least 5 digits.
+     * Apostrophe syllable separators are accepted but do not count as digits.
      */
     private static boolean isLongUnseparatedT9(String start, String digits) {
-        if (start == null || !start.isEmpty() || digits == null
-                || digits.length() < 5) return false;
+        if (start == null || !start.isEmpty() || digits == null) return false;
+        int digitCount = 0;
         for (int i = 0; i < digits.length(); i++) {
             char c = digits.charAt(i);
-            if ((c < '2' || c > '9') && c != '\'') return false;
+            if (c >= '2' && c <= '9') {
+                digitCount++;
+            } else if (c != '\'') {
+                return false;
+            }
         }
-        return true;
+        return digitCount >= 5;
     }
 
     /**
@@ -147,23 +150,54 @@ public final class TunedDecoder implements Decoder {
      */
     private void addFirstSyllableProbes(List<DecodeResult> extras, DecodeResult[] orig,
                                         String digits, int limit) {
-        if (digits.length() < PROBE_MIN_DIGITS || digits.length() > PROBE_MAX_DIGITS
-                || digits.indexOf('\'') >= 0) return;
+        int digitCount = countT9Digits(digits);
+        if (digitCount < PROBE_MIN_DIGITS || digitCount > PROBE_MAX_DIGITS) return;
         List<String> firsts = new ArrayList<>();
         for (DecodeResult r : orig) {
             if (firsts.size() >= PROBE_MAX) break;
             if (!isChinese(r)) continue;
             String first = r.units.split("'")[0];
-            if (first.length() >= digits.length() || !PinyinSyllables.isSyllable(first)) continue;
+            if (first.length() >= digitCount || !PinyinSyllables.isSyllable(first)) continue;
             if (!firsts.contains(first)) firsts.add(first);
         }
         for (String first : firsts) {
-            for (DecodeResult r : engNum(first,
-                    digits.substring(first.length()), limit)) {
+            String remainingDigits = suffixAfterT9Digits(digits, first.length());
+            if (remainingDigits.isEmpty()) continue;
+            for (DecodeResult r : engNum(first, remainingDigits, limit)) {
                 if (r.consumed <= 0) continue;
                 extras.add(r);
             }
         }
+    }
+
+    /** Counts only T9 digits, excluding apostrophe syllable separators. */
+    private static int countT9Digits(String digits) {
+        int count = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            char c = digits.charAt(i);
+            if (c >= '2' && c <= '9') count++;
+        }
+        return count;
+    }
+
+    /**
+     * Returns the input after its first {@code count} T9 digits. Separators
+     * before that point are consumed; separators within the remaining input
+     * are preserved.
+     */
+    private static String suffixAfterT9Digits(String digits, int count) {
+        StringBuilder suffix = new StringBuilder();
+        int seen = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            char c = digits.charAt(i);
+            if (c >= '2' && c <= '9') {
+                if (seen >= count) suffix.append(c);
+                seen++;
+            } else if (c == '\'' && seen >= count && suffix.length() > 0) {
+                suffix.append(c);
+            }
+        }
+        return suffix.toString();
     }
 
     /** First keystroke on a T9 key: most frequent characters of all its letters. */
