@@ -11,6 +11,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <limits>
 #include <sstream>
@@ -28,6 +29,29 @@ constexpr std::size_t kGruPinyinCandidates = 10;
 constexpr std::size_t kGruT9Candidates = 12;
 constexpr float_t kGruPinyinScale = 0.60;
 constexpr float_t kGruT9Scale = 0.72;
+
+struct LongT9CandidateDiagnostic {
+    std::string text;
+    std::size_t beam_rank = 0;
+    float_t beam_score = 0.0;
+    float_t beam_user_gain = 0.0;
+    bool gru_ready = false;
+    std::size_t gru_rank = 0;
+    float_t gru_raw_score = 0.0;
+    float_t gru_applied_gain = 0.0;
+    bool gru_run = false;
+    bool gru_inference_ok = false;
+};
+
+LongT9CandidateDiagnostic* FindLongT9Diagnostic(
+    std::vector<LongT9CandidateDiagnostic>* diagnostics,
+    const std::string& text) {
+    if (!diagnostics) return nullptr;
+    for (auto& item : *diagnostics) {
+        if (item.text == text) return &item;
+    }
+    return nullptr;
+}
 
 // ---- Strict readings for expansion (completion) edges ----
 // An expansion edge may only finish the syllable that is still being typed
@@ -83,7 +107,8 @@ std::string StripApostrophes(std::string_view s) {
 
 void RerankWithGru(std::vector<DecodeResult>& candidates,
                    const GruReranker* reranker,
-                   bool t9) {
+                   bool t9,
+                   std::vector<LongT9CandidateDiagnostic>* diagnostics = nullptr) {
     // Chinese input modes never retain English-DAT candidates. Filter them
     // before checking GRU availability so they cannot leak into the result
     // list when the reranker is unavailable.
@@ -91,7 +116,16 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
         std::remove_if(candidates.begin(), candidates.end(),
             [](const DecodeResult& candidate) { return candidate.english; }),
         candidates.end());
-    if (!reranker || !reranker->Ready()) return;
+    const bool ready = reranker && reranker->Ready();
+    if (diagnostics) {
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (auto* item = FindLongT9Diagnostic(diagnostics, candidates[i].text)) {
+                item->gru_ready = ready;
+                item->gru_rank = i + 1;
+            }
+        }
+    }
+    if (!ready) return;
 
     const std::size_t candidate_limit =
         t9 ? kGruT9Candidates : kGruPinyinCandidates;
@@ -99,7 +133,22 @@ void RerankWithGru(std::vector<DecodeResult>& candidates,
     const std::size_t reranked_count =
         std::min(candidate_limit, candidates.size());
     for (std::size_t i = 0; i < reranked_count; ++i) {
-        candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
+        if (diagnostics) {
+            bool inference_ok = false;
+            float_t raw_score = 0.0;
+            const float_t score = reranker->ScoreWithStatus(
+                candidates[i].tokens, t9, &inference_ok, &raw_score);
+            const float_t applied_gain = inference_ok ? scale * score : 0.0;
+            candidates[i].score += applied_gain;
+            if (auto* item = FindLongT9Diagnostic(diagnostics, candidates[i].text)) {
+                item->gru_raw_score = raw_score;
+                item->gru_applied_gain = applied_gain;
+                item->gru_run = true;
+                item->gru_inference_ok = inference_ok;
+            }
+        } else {
+            candidates[i].score += scale * reranker->Score(candidates[i].tokens, t9);
+        }
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
@@ -1234,6 +1283,9 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     }
     if (nums.empty() && start.empty()) return results;
 
+    const bool collect_long_t9_diagnostics =
+        start.empty() && nums.size() >= 15
+        && nums.find('\'') == std::string_view::npos;
     const std::size_t p = start.size();
     const std::size_t d = nums.size();
     const std::size_t total = p + d;
@@ -1278,7 +1330,8 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     for (auto& col : net) col.states.SetMaxTop(T9BeamSize);
     State init = InitialState(context);
     net[0].states.Insert(init);
-    Process(net, /*contextual_t9_pruning=*/true);
+    Process(net, /*contextual_t9_pruning=*/true,
+            collect_long_t9_diagnostics);
 
     // See DecodeSentence: Layer 1 dedups with a local set so beam members
     // that don't make the 1+extra cut remain eligible for Layer 2.
@@ -1892,7 +1945,8 @@ State Sime::InitialState(const std::vector<TokenID>& context) const {
 }
 
 void Sime::Process(std::vector<Node>& net,
-                   bool contextual_t9_pruning) const {
+                   bool contextual_t9_pruning,
+                   bool collect_long_t9_diagnostics) const {
     for (std::size_t col = 0; col < net.size(); ++col) {
         auto& column = net[col];
         std::vector<std::vector<State>> by_span;
@@ -1916,7 +1970,8 @@ void Sime::Process(std::vector<Node>& net,
                     float_t next_cost =
                         value.score + step + word.penalty + user_adjust;
                     State next(next_cost, word.end, cur_pos, &value, word.id,
-                               word.pieces, word.english);
+                               word.pieces, word.english,
+                               collect_long_t9_diagnostics ? user_adjust : 0.0);
                     net[word.end].states.Insert(next);
                 }
                 continue;
@@ -1942,7 +1997,8 @@ void Sime::Process(std::vector<Node>& net,
                     value.score + step + word.penalty + user_adjust;
                 by_span[word.end - col].emplace_back(
                     next_cost, word.end, cur_pos, &value, word.id, word.pieces,
-                    word.english);
+                    word.english,
+                    collect_long_t9_diagnostics ? user_adjust : 0.0);
             }
 
             for (auto& candidates : by_span) {
