@@ -598,8 +598,12 @@ public final class TunedDecoder implements Decoder {
             DecodeResult r = out.get(i);
             if (!isChinese(r)) { kept.add(r); continue; }          // keeps its slot
             boolean prefixOfSentence = haveRef && r.consumed < full
-                    && r.tokenIds.length > 0 && isTokenPrefix(r.tokenIds, ref);
-            if (haveRef && r.tokenIds.length >= 2 && !prefixOfSentence) continue;  // dropped
+                    && r.tokenIds != null && r.tokenIds.length > 0
+                    && isTokenPrefix(r.tokenIds, ref);
+            // TEMPORARY EXPERIMENT: disable TokenID-prefix rejection.
+            // Keep non-aligned multi-token candidates so their effect can be tested.
+            // if (haveRef && r.tokenIds != null && r.tokenIds.length >= 2
+            //         && !prefixOfSentence) continue;
             slots.add(kept.size());
             kept.add(r);
             if (prefixOfSentence) aligned.add(r); else others.add(r);
