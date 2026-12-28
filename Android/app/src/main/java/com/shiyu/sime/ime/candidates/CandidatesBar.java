@@ -461,6 +461,12 @@ public class CandidatesBar extends FrameLayout {
             post(this::layoutPickerCells);
         }
         if (pickerModeChanged) post(this::applyPickerRaise);
+        // Re-rendering candidate cells makes the recycled views visible again.
+        // While expanded, keep the strip clipped to the fully visible cells so
+        // its index range continues to match the overflow grid below.
+        if (expanded) {
+            candidateScroll.post(this::hideTruncatedCandidates);
+        }
     }
 
     private void showIdle() {
