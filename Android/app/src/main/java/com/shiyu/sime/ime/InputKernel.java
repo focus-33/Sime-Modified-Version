@@ -269,7 +269,7 @@ public class InputKernel {
         List<DecodeResult> nativeResults = new ArrayList<>();
         if (decoded != null) {
             for (DecodeResult result : decoded) {
-                if (!result.experimentalExtra && isNativeDictionaryToken(result)
+                if (!result.experimentalExtra && hasNativeDictionaryTokens(result)
                         && result.consumed == digits.length()
                         && result.text != null && !result.text.isEmpty()
                         && result.units != null && !result.units.isEmpty()) {
@@ -283,8 +283,9 @@ public class InputKernel {
 
     /**
      * Enforce the word groups explicitly separated with the T9 1-key separator.
-     * Each completed group must resolve to one native dictionary token; when that
-     * token contains multiple syllables, every syllable must also exist natively.
+     * Each completed group must resolve entirely to native dictionary tokens. A group
+     * may be one multi-syllable token or a sequence of native tokens; every syllable
+     * must also exist natively.
      */
     private boolean matchesManualT9Groups(DecodeResult candidate, String digits) {
         if (candidate == null || digits == null || digits.indexOf('\'') < 0
@@ -2569,6 +2570,11 @@ public class InputKernel {
                 }
             }
         }
+    }
+
+    private static boolean hasNativeDictionaryTokens(DecodeResult result) {
+        return result != null && result.tokenIds != null
+                && result.tokenIds.length > 0;
     }
 
     private static boolean isNativeDictionaryToken(DecodeResult result) {
