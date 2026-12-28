@@ -2359,6 +2359,9 @@ public class InputKernel {
         // Apply user-defined ordering once, to the final candidate set, after all
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
+        // Keep the original primary-candidate boundary: experimental additions
+        // remain appended and must not become the source of topUnits.
+        List<DecodeResult> primaryCandidates = new ArrayList<>(out);
 
         // Run the final user ordering rules on additions as their own group, then
         // append them. A rule targeting an addition cannot displace the legacy
@@ -2419,12 +2422,24 @@ public class InputKernel {
             if (!redundantEntries.isEmpty()) {
                 com.shiyu.sime.ime.engine.LearningFileIO.runWithDeferredWrites(
                         () -> learnedSentenceStore.removeEntries(redundantEntries));
+                // Other cached buffers may still contain these now-obsolete memory
+                // candidates. Keep only the snapshot being built for this decode.
+                decodeCache.clear();
             }
         }
 
         engineCandidates = visibleEngineCandidates;
         candidates = out;
-        DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
+        DecodeResult topCandidate = null;
+        for (DecodeResult primary : primaryCandidates) {
+            for (DecodeResult remaining : out) {
+                if (remaining == primary) {
+                    topCandidate = primary;
+                    break;
+                }
+            }
+            if (topCandidate != null) break;
+        }
 
         String topU = topCandidate != null ? topCandidate.units : "";
         if (!topU.isEmpty()) {
