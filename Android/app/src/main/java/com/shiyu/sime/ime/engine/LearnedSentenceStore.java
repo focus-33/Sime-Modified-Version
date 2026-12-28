@@ -256,6 +256,25 @@ public final class LearnedSentenceStore {
         learn(layout, code, pinyin, text, false, System.currentTimeMillis(), true);
     }
 
+    /** Remove obsolete entries that the final decoder candidate list can already provide. */
+    public synchronized void removeEntries(List<Entry> obsolete) {
+        if (obsolete == null || obsolete.isEmpty()) return;
+        boolean changed = false;
+        for (Entry entry : obsolete) {
+            if (entry == null) continue;
+            String entryKey = key(entry.layout, entry.code, entry.pinyin, entry.text);
+            // Do not remove a newer replacement written after this decode snapshot.
+            if (entries.get(entryKey) == entry) {
+                entries.remove(entryKey);
+                changed = true;
+            }
+        }
+        if (changed) {
+            rebuildIndexes();
+            save();
+        }
+    }
+
     synchronized void learnAt(String layout, String code, String pinyin,
                                String text, boolean topPriority, long now) {
         learn(layout, code, pinyin, text, false, now, false);
