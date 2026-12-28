@@ -459,9 +459,9 @@ public class CandidatesBar extends FrameLayout {
             post(this::layoutPickerCells);
         }
         if (pickerModeChanged) post(this::applyPickerRaise);
-        // Re-rendering candidate cells makes the recycled views visible again.
-        // While expanded, keep the strip clipped to the fully visible cells so
-        // its index range continues to match the overflow grid below.
+        // Re-rendering candidate cells makes recycled views visible again.
+        // While expanded, retain only entries whose first character begins
+        // within the fixed T9 boundary; the last retained word may extend right.
         if (expanded) {
             candidateScroll.post(this::hideCandidatesAfterFirstCharBoundary);
         }
@@ -874,7 +874,7 @@ public class CandidatesBar extends FrameLayout {
     private void applyExpandAlignment() {
         if (expandToggleButton == null || getWidth() <= 0) return;
         android.view.ViewGroup.LayoutParams raw = expandToggleButton.getLayoutParams();
-        if (!(raw instanceof LinearLayout.LayoutParams)) return;
+        if (!(raw instanceof FrameLayout.LayoutParams)) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
         // The button overlays the candidate viewport; a negative right margin
         // reaches the bar's outer edge despite activeView's horizontal padding.
