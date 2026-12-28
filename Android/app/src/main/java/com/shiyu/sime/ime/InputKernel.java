@@ -1613,7 +1613,7 @@ public class InputKernel {
         String phrase = tradTextOf(candidate);
         if (phrase == null || phrase.isEmpty()) return;
         int count = phrase.codePointCount(0, phrase.length());
-        if (count < 2 || count > 4) return;
+        if (count < 2) return;
         inWordToCharMode = true;
         choosingWordToCharCharacter = true;
         wordToCharPhrase = phrase;
@@ -1621,11 +1621,11 @@ public class InputKernel {
         publish();
     }
 
-    /** Stage 2: select the 1st–4th Unicode character and commit it alone. */
+    /** Stage 2: select the 1st–9th Unicode character and commit it alone. */
     private void pickWordCharacter(int index) {
         if (!inWordToCharMode || wordToCharPhrase.isEmpty()) return;
         int count = wordToCharPhrase.codePointCount(0, wordToCharPhrase.length());
-        if (index < 0 || index >= count || index >= 4) return;
+        if (index < 0 || index >= count || index >= 9) return;
         int start = wordToCharPhrase.offsetByCodePoints(0, index);
         int end = wordToCharPhrase.offsetByCodePoints(start, 1);
         String selected = wordToCharPhrase.substring(start, end);
