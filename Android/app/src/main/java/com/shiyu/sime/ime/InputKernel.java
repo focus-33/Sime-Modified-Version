@@ -2417,7 +2417,7 @@ public class InputKernel {
                 }
             }
             if (!redundantEntries.isEmpty()) {
-                LearningFileIO.runWithDeferredWrites(
+                com.shiyu.sime.ime.engine.LearningFileIO.runWithDeferredWrites(
                         () -> learnedSentenceStore.removeEntries(redundantEntries));
             }
         }
@@ -3156,10 +3156,9 @@ public class InputKernel {
 
     /** Code for the still-undecided input, excluding segments already selected. */
     /**
-     * Record every explicitly selected word, including a prefix selection in a longer
-     * composition. Native LM learning only adjusts indexed-token probabilities; it cannot
-     * make an absent word appear in the candidate list. The exact Java memory therefore
-     * owns recall for every user-selected word, regardless of native token IDs.
+     * Record independent T9 whole-code ranking feedback for a directly selected candidate.
+     * LearnedSentenceStore is intentionally not updated here: it stores only completed
+     * multi-segment phrases that the final decoder candidate list could not offer.
      */
     private void learnSelectedCandidate(DecodeResult candidate) {
         if (privateField || candidate == null
