@@ -31,9 +31,9 @@ public final class TunedDecoder implements Decoder {
      */
     static final float WEAK_SENTENCE_PER_SYLLABLE = -5.3f;
     private static final int WEAK_MIN_SYLLABLES = 3;
-    private static final int WEAK_MAX_SYLLABLES = 6;
+    private static final int WEAK_MAX_SYLLABLES = 18;
     /** How many other candidates are shown before a demoted sentence. */
-    private static final int WEAK_KEEP_AHEAD = 6;
+    private static final int WEAK_KEEP_AHEAD = 5;
 
     private final Decoder base;
     private final CandidateTuning tuning;
