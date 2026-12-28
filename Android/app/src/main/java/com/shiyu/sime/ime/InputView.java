@@ -372,7 +372,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         expandedView.render(snap.candidates,
                 snap.pinyinAlts,
                 firstDigitLetters(snap.state),
-                candidatesBar.getVisibleCandidateCount());
+                candidatesBar.getVisibleCandidateCount(),
+                snap.wordToCharCandidateIndex);
     }
 
     private void installExpandedView() {
