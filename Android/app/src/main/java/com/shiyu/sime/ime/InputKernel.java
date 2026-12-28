@@ -1473,8 +1473,27 @@ public class InputKernel {
         }
 
         InputAction top = state.undoStack.peek();
-        if (top != null) {
-            // An action-level undo is always preferred to raw byte delete.
+        int selectedLength = state.selectedLength();
+        boolean hasConfirmedT9SeparatorPrefix = chineseLayout == ChineseLayout.T9
+                && selectedLength > 0
+                && state.buffer.length() > selectedLength
+                && state.buffer.charAt(selectedLength - 1) == '\'';
+        if (top != null && top.type == InputAction.Type.HANZI_PICK
+                && hasConfirmedT9SeparatorPrefix) {
+            // The selected prefix includes a user-typed T9 group separator.
+            // Later undecided input belongs to the next group, so edit that
+            // tail before allowing undo to reopen the confirmed prefix.
+            int len = state.buffer.length();
+            state.buffer = state.buffer.substring(0, len - 1);
+            if (state.lettersEnd > state.buffer.length()) {
+                state.lettersEnd = state.buffer.length();
+            }
+            if (state.cursor > state.buffer.length()) {
+                state.cursor = state.buffer.length();
+            }
+        } else if (top != null) {
+            // An action-level undo is preferred unless later input follows
+            // a confirmed, explicitly separated T9 group.
             state.cancel();
             if (top.type == InputAction.Type.HANZI_PICK) {
                 rollbackLastCandidateLearning();
