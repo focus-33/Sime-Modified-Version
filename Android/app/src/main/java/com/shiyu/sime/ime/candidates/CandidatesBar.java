@@ -1041,6 +1041,9 @@ public class CandidatesBar extends FrameLayout {
         if (expandToggleButton == null) return;
         expandToggleButton.setText(expanded ? "∧" : "∨");
         expandToggleButton.setVisibility(expanded ? GONE : VISIBLE);
+        if (expandToggleBacking != null) {
+            expandToggleBacking.setVisibility(expanded ? GONE : VISIBLE);
+        }
     }
 
     /** Re-show all strip cells that were active in the last render. */
