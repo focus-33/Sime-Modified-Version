@@ -909,9 +909,9 @@ public class CandidatesBar extends FrameLayout {
     }
 
     /**
-     * [PD-V25b] Clip the candidate scroll view exactly to its own width (so the candidates stop
-     * where the expand button starts) but let it draw upward by the lifted height, so the raised
-     * symbol strip is not cut off at the top.
+     * Clip the candidate scroll view to its full viewport and allow it to draw upward
+     * by the lifted height, so the raised symbol strip is not cut off at the top.
+     * In T9 mode the overlay button, not this clip, obscures the right-hand area.
      */
     private void updateCandidateClip() {
         if (candidateScroll == null || candidateScroll.getWidth() <= 0) return;
@@ -1027,12 +1027,7 @@ public class CandidatesBar extends FrameLayout {
         expandToggleButton.setVisibility(expanded ? GONE : VISIBLE);
     }
 
-    /**
-     * Count how many candidate cells fit in the visible (non-scrolled)
-     * portion of the candidate scroll. Used by the expanded view to
-     * skip these and only show overflow candidates in the grid.
-     */
-    /** Re-show all cells that should be active per last render. */
+    /** Re-show all strip cells that were active in the last render. */
     private void restoreCandidateVisibility() {
         int n = activeCandidateCount;
         for (int i = 0; i < candidatePool.size(); i++) {
@@ -1067,13 +1062,6 @@ public class CandidatesBar extends FrameLayout {
         if (lastVisible >= 0 && lastVisible < dividerPool.size()) {
             dividerPool.get(lastVisible).setVisibility(GONE);
         }
-    }
-
-    /** Right edge of the candidate text viewport in scroll-content coordinates. */
-    private int candidateClipRight() {
-        if (candidateScroll == null || candidateScroll.getWidth() <= 0) return 0;
-        android.graphics.Rect clip = candidateScroll.getClipBounds();
-        return clip != null ? clip.right : candidateScroll.getWidth();
     }
 
     /** Number of leading candidates whose first text character starts no farther
