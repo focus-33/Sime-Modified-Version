@@ -93,6 +93,8 @@ public class CandidatesBar extends FrameLayout {
         }
     }
     private TextView expandToggleButton;
+    /** Opaque backing layer that hides candidate text beneath the more button. */
+    private View expandToggleBacking;
     /** Idle view's leftmost button — flips between ⚙ and ← in settings mode. */
     private ImageView idleLeftButton;
     private final java.util.Map<String, View> shortcuts = new java.util.HashMap<>();
@@ -235,11 +237,17 @@ public class CandidatesBar extends FrameLayout {
                 LinearLayout.LayoutParams.MATCH_PARENT));
         bottomRow.addView(candidateScroll);
 
-        expandToggleButton = iconButton("∨");
-        InputFeedbacks.wireClick(expandToggleButton, () -> listener.onExpandToggle());
         FrameLayout.LayoutParams toggleLp = new FrameLayout.LayoutParams(
                 dp(32), FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        // Cover candidate text beneath the more button without changing the
+        // button itself or any function-key backgrounds in the expanded panel.
+        expandToggleBacking = new View(getContext());
+        expandToggleBacking.setBackgroundColor(theme.barBackground);
+        bottomRow.addView(expandToggleBacking, new FrameLayout.LayoutParams(toggleLp));
+
+        expandToggleButton = iconButton("∨");
+        InputFeedbacks.wireClick(expandToggleButton, () -> listener.onExpandToggle());
         bottomRow.addView(expandToggleButton, toggleLp);
 
         activeView.addView(bottomRow);
@@ -872,10 +880,13 @@ public class CandidatesBar extends FrameLayout {
     }
 
     private void applyExpandAlignment() {
-        if (expandToggleButton == null || getWidth() <= 0) return;
+        if (expandToggleButton == null || expandToggleBacking == null || getWidth() <= 0) return;
         android.view.ViewGroup.LayoutParams raw = expandToggleButton.getLayoutParams();
-        if (!(raw instanceof FrameLayout.LayoutParams)) return;
+        android.view.ViewGroup.LayoutParams backingRaw = expandToggleBacking.getLayoutParams();
+        if (!(raw instanceof FrameLayout.LayoutParams)
+                || !(backingRaw instanceof FrameLayout.LayoutParams)) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+        FrameLayout.LayoutParams backingLp = (FrameLayout.LayoutParams) backingRaw;
         // The button overlays the candidate viewport; a negative right margin
         // reaches the bar's outer edge despite activeView's horizontal padding.
         int inset = activeView != null ? activeView.getPaddingRight() : 0;
@@ -886,6 +897,11 @@ public class CandidatesBar extends FrameLayout {
             lp.rightMargin = margin;
             lp.width = width;
             expandToggleButton.setLayoutParams(lp);
+        }
+        if (backingLp.rightMargin != margin || backingLp.width != width) {
+            backingLp.rightMargin = margin;
+            backingLp.width = width;
+            expandToggleBacking.setLayoutParams(backingLp);
         }
         updateCandidateClip();
     }
