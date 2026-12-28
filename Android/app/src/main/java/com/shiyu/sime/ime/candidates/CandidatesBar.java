@@ -199,13 +199,11 @@ public class CandidatesBar extends FrameLayout {
         preeditView.setLayoutParams(pLp);
         activeView.addView(preeditView);
 
-        // ===== Bottom row: candidates scroll + expand toggle =====
-        // Gravity END so the toggle button stays glued to the right
-        // edge even when the scroll is hidden in expanded mode (where
-        // the toggle is the only remaining child).
-        LinearLayout bottomRow = new LinearLayout(getContext());
-        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-        bottomRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        // ===== Bottom row: full-width candidate viewport + overlay toggle =====
+        // The toggle overlays the rightmost 18% in T9 mode. Candidate cells keep
+        // their original horizontal positions underneath it; the viewport clips
+        // drawing at the 3-key right edge instead of shrinking/reflowing the strip.
+        FrameLayout bottomRow = new FrameLayout(getContext());
         LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         bottomRow.setLayoutParams(brLp);
@@ -219,16 +217,13 @@ public class CandidatesBar extends FrameLayout {
 
         candidateScroll = new LockableHorizontalScrollView(getContext());
         candidateScroll.setHorizontalScrollBarEnabled(false);
-        // [PD-V25b] With the row no longer clipping its children, the scroll view must clip its
-        // own content to its left/right edges (candidates must never reach the expand button).
+        // The scroll view occupies the complete row. Its clip bounds preserve the
+        // T9 3-key boundary while the overlay button remains above candidate text.
         candidateScroll.addOnLayoutChangeListener(
                 (v, l, t, r, b, ol, ot, or, ob) -> updateCandidateClip());
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        // No extra gap: the weighted scroll view simply ends where the fixed
-        // expand button starts, so candidates use all the room up to it and
-        // are still never drawn underneath it.
-        sLp.rightMargin = 0;
+        FrameLayout.LayoutParams sLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
         candidateScroll.setLayoutParams(sLp);
         candidateContainer = new LinearLayout(getContext());
         candidateContainer.setOrientation(LinearLayout.HORIZONTAL);
@@ -242,7 +237,10 @@ public class CandidatesBar extends FrameLayout {
 
         expandToggleButton = iconButton("∨");
         InputFeedbacks.wireClick(expandToggleButton, () -> listener.onExpandToggle());
-        bottomRow.addView(expandToggleButton);
+        FrameLayout.LayoutParams toggleLp = new FrameLayout.LayoutParams(
+                dp(32), FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        bottomRow.addView(expandToggleButton, toggleLp);
 
         activeView.addView(bottomRow);
 
@@ -465,7 +463,7 @@ public class CandidatesBar extends FrameLayout {
         // While expanded, keep the strip clipped to the fully visible cells so
         // its index range continues to match the overflow grid below.
         if (expanded) {
-            candidateScroll.post(this::hideTruncatedCandidates);
+            candidateScroll.post(this::hideCandidatesAfterFirstCharBoundary);
         }
     }
 
@@ -877,27 +875,19 @@ public class CandidatesBar extends FrameLayout {
         if (expandToggleButton == null || getWidth() <= 0) return;
         android.view.ViewGroup.LayoutParams raw = expandToggleButton.getLayoutParams();
         if (!(raw instanceof LinearLayout.LayoutParams)) return;
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
-        // The button sits inside activeView, which has its own right padding.
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+        // The button overlays the candidate viewport; a negative right margin
+        // reaches the bar's outer edge despite activeView's horizontal padding.
         int inset = activeView != null ? activeView.getPaddingRight() : 0;
-        int width;
-        int margin;
-        if (expandAlignFraction > 0f) {
-            // [PD-V26] T9: the button covers exactly the column above the right-hand function
-            // keys (⌫ ...): from the bar's right edge to the right edge of the 3 key. The
-            // candidate list ends where this button starts, so candidates can no longer reach
-            // the area above the delete key. The negative margin lets it use the padding too.
-            width = Math.round(getWidth() * expandAlignFraction * 2f);
-            margin = -inset;
-        } else {
-            width = dp(32);
-            margin = 0;
-        }
+        int width = expandAlignFraction > 0f
+                ? Math.round(getWidth() * expandAlignFraction * 2f) : dp(32);
+        int margin = expandAlignFraction > 0f ? -inset : 0;
         if (lp.rightMargin != margin || lp.width != width) {
             lp.rightMargin = margin;
             lp.width = width;
             expandToggleButton.setLayoutParams(lp);
         }
+        updateCandidateClip();
     }
 
     @Override
@@ -926,8 +916,22 @@ public class CandidatesBar extends FrameLayout {
     private void updateCandidateClip() {
         if (candidateScroll == null || candidateScroll.getWidth() <= 0) return;
         int up = pickerMode ? (int) Math.ceil(Math.abs(candidateScroll.getTranslationY())) : 0;
+        int right = candidateScroll.getWidth();
+        if (!pickerMode && expandAlignFraction > 0f && getWidth() > 0) {
+            int[] barLoc = new int[2];
+            int[] scrollLoc = new int[2];
+            getLocationOnScreen(barLoc);
+            candidateScroll.getLocationOnScreen(scrollLoc);
+            int threeKeyRight = Math.round(getWidth() * (1f - 2f * expandAlignFraction));
+            right = Math.max(0, Math.min(candidateScroll.getWidth(),
+                    threeKeyRight - (scrollLoc[0] - barLoc[0])));
+        }
         candidateScroll.setClipBounds(new android.graphics.Rect(
-                0, -up, candidateScroll.getWidth(), candidateScroll.getHeight()));
+                0, -up, right, candidateScroll.getHeight()));
+    }
+
+    private int candidateClipRightForLayout() {
+        return candidateClipRight();
     }
 
     private void applyPickerShift() {
@@ -1001,23 +1005,16 @@ public class CandidatesBar extends FrameLayout {
      */
     public void setExpanded(boolean expanded) {
         this.expanded = expanded;
-        // Lock horizontal scroll while expanded — the grid below shows
-        // the overflow, so allowing the bar to scroll would just give
-        // the user two ways to see the same candidates and confuse the
-        // bar/grid split.
+        // Keep the original strip layout and allow horizontal scrolling while
+        // expanded. Only candidates whose first character starts to the right
+        // of the 3-key boundary move to the grid; the final in-strip word may
+        // extend underneath the overlay and can be scrolled fully into view.
         if (candidateScroll != null) {
-            candidateScroll.scrollLocked = expanded;
+            candidateScroll.scrollLocked = false;
             if (expanded) {
                 candidateScroll.scrollTo(0, 0);
-                // After layout settles, hide any candidate that's not
-                // fully visible (the half-truncated one at the right
-                // edge would otherwise also appear as the first cell of
-                // the grid → overlap).
-                candidateScroll.post(this::hideTruncatedCandidates);
+                candidateScroll.post(this::hideCandidatesAfterFirstCharBoundary);
             } else {
-                // Restore the cells we hid when expanding. A new
-                // render() would do this automatically but the collapse
-                // alone doesn't trigger one.
                 restoreCandidateVisibility();
             }
         }
@@ -1045,51 +1042,47 @@ public class CandidatesBar extends FrameLayout {
         }
     }
 
-    /** Hide any candidate cell whose right edge exceeds the visible
-     *  scroll width — i.e. the cell is half-truncated or fully
-     *  off-screen. Only called while the panel is expanded. */
-    private void hideTruncatedCandidates() {
+    /** Hide strip entries whose first text character starts beyond the T9
+     *  3-key right edge. The last retained cell is deliberately not clipped
+     *  at its own right edge, so it can extend under the overlay and scroll. */
+    private void hideCandidatesAfterFirstCharBoundary() {
         if (candidateScroll == null || candidateContainer == null) return;
-        int scrollWidth = candidateScroll.getWidth();
-        if (scrollWidth <= 0) return;
+        int clipRight = candidateClipRight();
+        if (clipRight <= 0) return;
+        int lastVisible = -1;
         for (int i = 0; i < candidatePool.size(); i++) {
             TextView tv = candidatePool.get(i);
-            if (tv.getVisibility() != VISIBLE) continue;
-            int right = tv.getLeft() + tv.getWidth();
-            if (right > scrollWidth) {
-                tv.setVisibility(GONE);
-                if (i < dividerPool.size()) {
-                    dividerPool.get(i).setVisibility(GONE);
-                }
+            boolean keep = i < activeCandidateCount
+                    && tv.getLeft() + tv.getPaddingLeft() <= clipRight;
+            tv.setVisibility(keep ? VISIBLE : GONE);
+            if (i < dividerPool.size()) {
+                dividerPool.get(i).setVisibility(keep ? VISIBLE : GONE);
             }
+            if (keep) lastVisible = i;
         }
-        // Also hide the trailing divider on the now-last visible cell.
-        for (int i = candidatePool.size() - 1; i >= 0; i--) {
-            if (candidatePool.get(i).getVisibility() == VISIBLE) {
-                if (i < dividerPool.size()) {
-                    dividerPool.get(i).setVisibility(GONE);
-                }
-                break;
-            }
+        if (lastVisible >= 0 && lastVisible < dividerPool.size()) {
+            dividerPool.get(lastVisible).setVisibility(GONE);
         }
     }
 
+    /** Right edge of the candidate text viewport in scroll-content coordinates. */
+    private int candidateClipRight() {
+        if (candidateScroll == null || candidateScroll.getWidth() <= 0) return 0;
+        android.graphics.Rect clip = candidateScroll.getClipBounds();
+        return clip != null ? clip.right : candidateScroll.getWidth();
+    }
+
+    /** Number of leading candidates whose first text character starts no farther
+     *  right than the 3-key boundary. Their full cells remain in the bar strip. */
     public int getVisibleCandidateCount() {
         if (candidateScroll == null || candidateContainer == null) return 0;
-        int scrollWidth = candidateScroll.getWidth();
-        if (scrollWidth <= 0) return 0;
+        int clipRight = candidateClipRight();
+        if (clipRight <= 0) return 0;
         int count = 0;
-        int consumed = 0;
-        for (int i = 0; i < candidatePool.size(); i++) {
+        for (int i = 0; i < candidatePool.size() && i < activeCandidateCount; i++) {
             TextView tv = candidatePool.get(i);
-            if (tv.getVisibility() != VISIBLE) break;
-            consumed += tv.getWidth();
-            if (consumed > scrollWidth) break;
+            if (tv.getLeft() + tv.getPaddingLeft() > clipRight) break;
             count++;
-            if (i < dividerPool.size()) {
-                View div = dividerPool.get(i);
-                if (div.getVisibility() == VISIBLE) consumed += div.getWidth();
-            }
         }
         return count;
     }
