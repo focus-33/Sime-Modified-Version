@@ -343,6 +343,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         if (expanded) {
             installExpandedView();
         } else {
+            boolean skipCandidateBarRender = expandedCandidatePickPending;
             expandedCandidatePickPending = false;
             removeExpandedView();
             if (expandedView != null) expandedView.resetMainScrollToTop();
@@ -350,10 +351,11 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             shownMode = null;
             shownLayout = null;
             if (lastSnapshot != null) {
-                // Re-render the bar from the latest snapshot — guarantees
-                // candidate cells repopulate cleanly even if visibility
-                // got mangled by the expand/collapse dance.
-                candidatesBar.render(lastSnapshot);
+                // A picked candidate already committed the composition. Do not
+                // rebuild the candidate strip when its expanded panel closes.
+                if (!skipCandidateBarRender) {
+                    candidatesBar.render(lastSnapshot);
+                }
                 swapKeyboardIfNeeded(lastSnapshot);
                 // The fresh keyboard (esp. T9's left strip) needs the
                 // current pinyin-alt / mode state pushed into it — those
