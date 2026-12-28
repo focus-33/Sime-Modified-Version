@@ -1349,8 +1349,11 @@ public class InputKernel {
         // one native dictionary token before exposing the candidate.
         // QWERTY: insert at lettersEnd (which equals buffer length for
         // pure letter input), keeping the old behavior.
-        if (chineseLayout == ChineseLayout.T9
-                && state.lettersEnd < state.buffer.length()) {
+        if (chineseLayout == ChineseLayout.T9) {
+            // Keep the separator in the T9 digit tail even when the preceding
+            // group was confirmed through a left-panel syllable pick. This lets
+            // the normal trailing-separator candidate confirmation handle both
+            // input orders identically.
             state.buffer = state.buffer + '\'';
             state.cursor = state.buffer.length();
         } else {
