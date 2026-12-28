@@ -201,8 +201,8 @@ public class CandidatesBar extends FrameLayout {
 
         // ===== Bottom row: full-width candidate viewport + overlay toggle =====
         // The toggle overlays the rightmost 18% in T9 mode. Candidate cells keep
-        // their original horizontal positions underneath it; the viewport clips
-        // drawing at the 3-key right edge instead of shrinking/reflowing the strip.
+        // their original horizontal positions underneath it; the first-character
+        // boundary determines the final strip entry without shrinking/reflowing.
         FrameLayout bottomRow = new FrameLayout(getContext());
         LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
