@@ -916,22 +916,26 @@ public class CandidatesBar extends FrameLayout {
     private void updateCandidateClip() {
         if (candidateScroll == null || candidateScroll.getWidth() <= 0) return;
         int up = pickerMode ? (int) Math.ceil(Math.abs(candidateScroll.getTranslationY())) : 0;
-        int right = candidateScroll.getWidth();
-        if (!pickerMode && expandAlignFraction > 0f && getWidth() > 0) {
-            int[] barLoc = new int[2];
-            int[] scrollLoc = new int[2];
-            getLocationOnScreen(barLoc);
-            candidateScroll.getLocationOnScreen(scrollLoc);
-            int threeKeyRight = Math.round(getWidth() * (1f - 2f * expandAlignFraction));
-            right = Math.max(0, Math.min(candidateScroll.getWidth(),
-                    threeKeyRight - (scrollLoc[0] - barLoc[0])));
-        }
+        // Keep the full viewport drawable: in collapsed T9 mode the overlay button
+        // itself hides the right-hand portion. In expanded mode that same portion
+        // becomes available to reveal the retained final candidate while scrolling.
         candidateScroll.setClipBounds(new android.graphics.Rect(
-                0, -up, right, candidateScroll.getHeight()));
+                0, -up, candidateScroll.getWidth(), candidateScroll.getHeight()));
     }
 
-    private int candidateClipRightForLayout() {
-        return candidateClipRight();
+    /** First-character boundary at the right edge of the 3 key (DEF). */
+    private int candidateBoundaryRight() {
+        if (candidateScroll == null || candidateScroll.getWidth() <= 0) return 0;
+        if (pickerMode || expandAlignFraction <= 0f || getWidth() <= 0) {
+            return candidateScroll.getWidth();
+        }
+        int[] barLoc = new int[2];
+        int[] scrollLoc = new int[2];
+        getLocationOnScreen(barLoc);
+        candidateScroll.getLocationOnScreen(scrollLoc);
+        int threeKeyRight = Math.round(getWidth() * (1f - 2f * expandAlignFraction));
+        return Math.max(0, Math.min(candidateScroll.getWidth(),
+                threeKeyRight - (scrollLoc[0] - barLoc[0])));
     }
 
     private void applyPickerShift() {
@@ -1047,7 +1051,7 @@ public class CandidatesBar extends FrameLayout {
      *  at its own right edge, so it can extend under the overlay and scroll. */
     private void hideCandidatesAfterFirstCharBoundary() {
         if (candidateScroll == null || candidateContainer == null) return;
-        int clipRight = candidateClipRight();
+        int clipRight = candidateBoundaryRight();
         if (clipRight <= 0) return;
         int lastVisible = -1;
         for (int i = 0; i < candidatePool.size(); i++) {
@@ -1076,7 +1080,7 @@ public class CandidatesBar extends FrameLayout {
      *  right than the 3-key boundary. Their full cells remain in the bar strip. */
     public int getVisibleCandidateCount() {
         if (candidateScroll == null || candidateContainer == null) return 0;
-        int clipRight = candidateClipRight();
+        int clipRight = candidateBoundaryRight();
         if (clipRight <= 0) return 0;
         int count = 0;
         for (int i = 0; i < candidatePool.size() && i < activeCandidateCount; i++) {
