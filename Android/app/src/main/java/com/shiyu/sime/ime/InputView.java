@@ -55,8 +55,6 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     /** [PD-V14] Delay between picking in the "more candidates" panel and closing it. */
     private static final long EXPANDED_CLOSE_DELAY_MS = 50;
     private boolean expandedCloseScheduled = false;
-    /** Keep both candidate surfaces unchanged until the expanded panel closes after a word pick. */
-    private boolean expandedCandidatePickPending = false;
     private final Runnable expandedCloseRunnable = new Runnable() {
         @Override public void run() {
             expandedCloseScheduled = false;
@@ -298,11 +296,6 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             setExpanded(false);
         }
 
-        // A word pick advances the composition, but keep the expanded panel and
-        // the bar above it visually frozen until the panel closes. The latest
-        // snapshot is still retained in lastSnapshot and rendered on collapse.
-        if (expanded && expandedCandidatePickPending) return;
-
         candidatesBar.render(snap);
 
         if (expanded) {
@@ -343,19 +336,13 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         if (expanded) {
             installExpandedView();
         } else {
-            boolean skipCandidateBarRender = expandedCandidatePickPending;
-            expandedCandidatePickPending = false;
             removeExpandedView();
             if (expandedView != null) expandedView.resetMainScrollToTop();
             // Force keyboard rebuild on the next swapKeyboardIfNeeded.
             shownMode = null;
             shownLayout = null;
             if (lastSnapshot != null) {
-                // A picked candidate already committed the composition. Do not
-                // rebuild the candidate strip when its expanded panel closes.
-                if (!skipCandidateBarRender) {
-                    candidatesBar.render(lastSnapshot);
-                }
+                candidatesBar.render(lastSnapshot);
                 swapKeyboardIfNeeded(lastSnapshot);
                 // The fresh keyboard (esp. T9's left strip) needs the
                 // current pinyin-alt / mode state pushed into it — those
@@ -402,7 +389,6 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                     // the top, regardless of the page viewed in the old list.
                     expandedView.resetMainScrollOnNextRender();
                     recordQuickEmojiUse(idx); // [PD-V24]
-                    expandedCandidatePickPending = true;
                     kernel.onCandidatePick(idx);
                     // [PD-V14] Close the panel 250 ms after the pick so the choice is seen.
                     cancelExpandedClose();
