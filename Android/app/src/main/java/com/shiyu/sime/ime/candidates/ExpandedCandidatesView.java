@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -125,12 +126,22 @@ public class ExpandedCandidatesView extends LinearLayout {
         // page of the grid; ⌫ deletes one char from the buffer.
         LinearLayout rightCol = new LinearLayout(ctx);
         rightCol.setOrientation(VERTICAL);
-        // Opaque backing prevents candidate text in the bar above from showing
-        // through the gaps around the control buttons. Match the candidates bar.
-        rightCol.setBackgroundColor(theme.barBackground);
         addView(rightCol, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
-        rightCol.addView(makeControlButton("返回", () -> listener.onCollapse()));
+        // Only the 返回 slot needs an opaque backing to cover candidate text
+        // showing through from the bar above. Keep the function button itself
+        // and the three lower function keys unchanged.
+        FrameLayout returnSlot = new FrameLayout(ctx);
+        returnSlot.setBackgroundColor(theme.barBackground);
+        TextView returnButton = makeControlButton("返回", () -> listener.onCollapse());
+        FrameLayout.LayoutParams returnButtonLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        int returnMargin = dp(2);
+        returnButtonLp.setMargins(returnMargin, returnMargin, returnMargin, returnMargin);
+        returnSlot.addView(returnButton, returnButtonLp);
+        rightCol.addView(returnSlot, new LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+
         rightCol.addView(makeControlButton("∧", () -> pageScroll(-1)));
         rightCol.addView(makeControlButton("∨", () -> pageScroll(1)));
         rightCol.addView(makeControlButton("⌫", () -> listener.onBackspace()));
