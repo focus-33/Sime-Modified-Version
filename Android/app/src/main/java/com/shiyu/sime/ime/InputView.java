@@ -300,10 +300,15 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
 
         if (expanded) {
             if (expandedView != null) {
-                expandedView.render(snap.candidates,
-                        snap.pinyinAlts,
-                        firstDigitLetters(state),
-                        candidatesBar.getVisibleCandidateCount());
+                renderExpandedCandidates(snap);
+                // CandidatesBar.render() posts its expanded clipping pass.
+                // Refresh the grid after that pass so both surfaces use the
+                // same first overflow index after every candidate-list update.
+                post(() -> {
+                    if (expanded && expandedView != null && lastSnapshot == snap) {
+                        renderExpandedCandidates(snap);
+                    }
+                });
             }
             return;
         }
@@ -365,6 +370,14 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         }
     }
 
+    private void renderExpandedCandidates(InputKernel.Snapshot snap) {
+        if (!expanded || expandedView == null || snap == null) return;
+        expandedView.render(snap.candidates,
+                snap.pinyinAlts,
+                firstDigitLetters(snap.state),
+                candidatesBar.getVisibleCandidateCount());
+    }
+
     private void installExpandedView() {
         if (currentKeyboard != null) {
             removeView(currentKeyboard);
@@ -397,11 +410,14 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 @Override public void onCollapse() { setExpanded(false); }
             });
         }
-        expandedView.render(
-                lastSnapshot != null ? lastSnapshot.candidates : null,
-                lastSnapshot != null ? lastSnapshot.pinyinAlts : null,
-                lastSnapshot != null ? firstDigitLetters(lastSnapshot.state) : null,
-                candidatesBar.getVisibleCandidateCount());
+        renderExpandedCandidates(lastSnapshot);
+        // setExpanded(true) schedules the bar's clipping pass before this
+        // callback; refresh the grid afterwards to align its starting index.
+        post(() -> {
+            if (expanded && expandedView != null) {
+                renderExpandedCandidates(lastSnapshot);
+            }
+        });
         LayoutParams lp = new LayoutParams(
                 LayoutParams.MATCH_PARENT, getKeyboardHeightPx());
         addView(expandedView, lp);
