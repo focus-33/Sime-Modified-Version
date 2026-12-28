@@ -222,14 +222,15 @@ public class ExpandedCandidatesView extends LinearLayout {
     public void render(List<DecodeResult> candidates,
                         List<InputKernel.PinyinAlt> alts,
                         String fallbackLetters,
-                        int gridStartIndex) {
+                        int gridStartIndex,
+                        int selectedCandidateIndex) {
         List<InputKernel.PinyinAlt> safeAlts =
                 alts != null ? alts : Collections.<InputKernel.PinyinAlt>emptyList();
         String safeFallback = fallbackLetters != null ? fallbackLetters : "";
         leftScroll.setVisibility(
                 (safeAlts.isEmpty() && safeFallback.isEmpty()) ? GONE : VISIBLE);
         renderLeftStrip(safeAlts, safeFallback);
-        renderGrid(candidates, gridStartIndex);
+        renderGrid(candidates, gridStartIndex, selectedCandidateIndex);
         if (resetMainScrollOnNextRender) {
             resetMainScrollOnNextRender = false;
             // Wait until the rebuilt rows have been measured; otherwise the
@@ -319,7 +320,8 @@ public class ExpandedCandidatesView extends LinearLayout {
      * 3-5 → 2 cols, 6+ → 4 cols. Rows past the visible viewport
      * scroll vertically; the right column's ∧/∨ buttons handle paging.
      */
-    private void renderGrid(List<DecodeResult> candidates, int startIdx) {
+    private void renderGrid(List<DecodeResult> candidates, int startIdx,
+                            int selectedCandidateIndex) {
         int n = candidates == null ? 0 : candidates.size();
         startIdx = Math.min(startIdx, n);
 
@@ -341,7 +343,8 @@ public class ExpandedCandidatesView extends LinearLayout {
                 currentRow.removeAllViews();
                 colsRemaining = GRID_COLS;
             }
-            currentRow.addView(getOrCreateCell(c.text, i, span));
+            currentRow.addView(getOrCreateCell(
+                    c.text, i, span, i == selectedCandidateIndex));
             colsRemaining -= span;
         }
         if (currentRow != null) {
@@ -371,7 +374,8 @@ public class ExpandedCandidatesView extends LinearLayout {
         return row;
     }
 
-    private TextView getOrCreateCell(String text, int idx, int span) {
+    private TextView getOrCreateCell(String text, int idx, int span,
+                                     boolean selected) {
         TextView tv;
         if (cellsUsed < gridCellPool.size()) {
             tv = gridCellPool.get(cellsUsed);
@@ -391,6 +395,8 @@ public class ExpandedCandidatesView extends LinearLayout {
             gridCellPool.add(tv);
         }
         tv.setText(text);
+        tv.setTextColor(selected ? theme.candidateHighlight : theme.candidateText);
+        tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tv.getLayoutParams();
         if (lp == null || lp.weight != span) {
             lp = new LinearLayout.LayoutParams(
