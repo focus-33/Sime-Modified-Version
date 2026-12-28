@@ -189,6 +189,12 @@ public class InputKernel {
     private boolean privateField = false;
 
     private List<DecodeResult> candidates = Collections.emptyList();
+    /** Final visible candidates that originate from the decoder, excluding Java memory entries. */
+    private List<DecodeResult> engineCandidates = Collections.emptyList();
+    /** Decoder candidates visible when the first segment of the current manual composition was picked. */
+    private List<DecodeResult> compositionStartEngineCandidates = Collections.emptyList();
+    private int compositionStartInputLength;
+    private String compositionStartRawInput = "";
     private RepeatedCandidateMemory repeatedCandidateMemory;
 
     /**
@@ -199,12 +205,15 @@ public class InputKernel {
     private static final int DECODE_CACHE_LIMIT = 32;
     private static final class DecodedSnapshot {
         final List<DecodeResult> candidates;
+        final List<DecodeResult> engineCandidates;
         final List<PinyinAlt> pinyinAlts;
         final String topUnits;
 
         DecodedSnapshot(List<DecodeResult> candidates,
+                        List<DecodeResult> engineCandidates,
                         List<PinyinAlt> pinyinAlts, String topUnits) {
             this.candidates = new ArrayList<>(candidates);
+            this.engineCandidates = new ArrayList<>(engineCandidates);
             this.pinyinAlts = new ArrayList<>(pinyinAlts);
             this.topUnits = topUnits;
         }
@@ -1913,6 +1922,7 @@ public class InputKernel {
     private void decode() {
         if (!isChineseLike() || state.buffer.isEmpty()) {
             candidates = Collections.emptyList();
+            engineCandidates = Collections.emptyList();
             pinyinAlts = Collections.emptyList();
             topUnits = "";
             return;
@@ -1922,6 +1932,7 @@ public class InputKernel {
         DecodedSnapshot cached = decodeCache.get(cacheKey);
         if (cached != null) {
             candidates = cached.candidates;
+            engineCandidates = cached.engineCandidates;
             pinyinAlts = cached.pinyinAlts;
             topUnits = cached.topUnits;
             return;
@@ -1993,6 +2004,8 @@ public class InputKernel {
         }
 
         List<DecodeResult> learnedCandidates = new ArrayList<>();
+        java.util.IdentityHashMap<DecodeResult, LearnedSentenceStore.Entry>
+                exactLearnedByCandidate = new java.util.IdentityHashMap<>();
         // [PD-V15] words learned earlier, matched only at the start of longer input
         List<DecodeResult> learnedPrefixCandidates = new ArrayList<>();
         List<DecodeResult> manualCandidates = new ArrayList<>();
@@ -2045,7 +2058,10 @@ public class InputKernel {
                 if (tuning != null && tuning.isBlocked(entry.text)) continue;
                 DecodeResult learned = new DecodeResult(entry.text, entry.pinyin, consumedInput);
                 String key = candidateKey(learned);
-                if (memoryKeys.add(key)) learnedCandidates.add(learned);
+                if (memoryKeys.add(key)) {
+                    learnedCandidates.add(learned);
+                    exactLearnedByCandidate.put(learned, entry);
+                }
             }
             // [PD-V12] Words/phrases the user has confirmed once are offered again at
             // the start of longer input (e.g. 屐齿 trained on "54244" inside a long sentence).
@@ -2343,7 +2359,6 @@ public class InputKernel {
         // Apply user-defined ordering once, to the final candidate set, after all
         // automatic learning and filtering. Manual rules therefore remain authoritative.
         if (tuning != null) out = new ArrayList<>(tuning.apply(out));
-        DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
 
         // Run the final user ordering rules on additions as their own group, then
         // append them. A rule targeting an addition cannot displace the legacy
@@ -2358,7 +2373,58 @@ public class InputKernel {
                 if (finalKeys.add(candidateKey(r))) out.add(r);
             }
         }
+
+        // The candidate list is now fully filtered, ordered, and includes the
+        // overflow candidates available through the expanded candidate panel.
+        // Only candidates from this final list that were not injected by Java
+        // sentence memory count as decoder-generated choices.
+        java.util.Set<DecodeResult> memorySources =
+                java.util.Collections.newSetFromMap(
+                        new java.util.IdentityHashMap<DecodeResult, Boolean>());
+        memorySources.addAll(learnedCandidates);
+        memorySources.addAll(learnedPrefixCandidates);
+        memorySources.addAll(learnedInteriorCandidates);
+        List<DecodeResult> visibleEngineCandidates = new ArrayList<>();
+        for (DecodeResult candidate : out) {
+            if (!memorySources.contains(candidate)) visibleEngineCandidates.add(candidate);
+        }
+
+        // Older versions stored every explicitly selected word. Remove an exact
+        // memory entry once the final candidate list proves that the decoder can
+        // already offer the same complete text for the complete input. The native
+        // candidate keeps its own consumption span; no separator accounting changes.
+        if (!privateField && learnedSentenceStore != null
+                && !exactLearnedByCandidate.isEmpty()) {
+            List<LearnedSentenceStore.Entry> redundantEntries = new ArrayList<>();
+            for (Map.Entry<DecodeResult, LearnedSentenceStore.Entry> item
+                    : exactLearnedByCandidate.entrySet()) {
+                DecodeResult learned = item.getKey();
+                LearnedSentenceStore.Entry entry = item.getValue();
+                boolean generated = false;
+                for (DecodeResult visible : visibleEngineCandidates) {
+                    if (entry.text.equals(tradTextOf(visible))
+                            && candidateCoversInput(visible, consumedInput,
+                                    state.buffer.substring(sel))) {
+                        generated = true;
+                        break;
+                    }
+                }
+                if (generated) {
+                    for (int i = out.size() - 1; i >= 0; i--) {
+                        if (out.get(i) == learned) out.remove(i);
+                    }
+                    redundantEntries.add(entry);
+                }
+            }
+            if (!redundantEntries.isEmpty()) {
+                LearningFileIO.runWithDeferredWrites(
+                        () -> learnedSentenceStore.removeEntries(redundantEntries));
+            }
+        }
+
+        engineCandidates = visibleEngineCandidates;
         candidates = out;
+        DecodeResult topCandidate = out.isEmpty() ? null : out.get(0);
 
         String topU = topCandidate != null ? topCandidate.units : "";
         if (!topU.isEmpty()) {
@@ -2378,7 +2444,7 @@ public class InputKernel {
             pinyinAlts = Collections.emptyList();
         }
         decodeCache.put(cacheKey,
-                new DecodedSnapshot(candidates, pinyinAlts, topUnits));
+                new DecodedSnapshot(candidates, engineCandidates, pinyinAlts, topUnits));
     }
 
     /**
@@ -3100,6 +3166,14 @@ public class InputKernel {
                 || candidate.text == null || candidate.text.isEmpty()
                 || candidate.units == null || candidate.units.isEmpty()) return;
 
+        // Preserve the final decoder-generated choices that the user could see
+        // before beginning a multi-segment manual composition.
+        if (state.selections.isEmpty()) {
+            compositionStartInputLength = state.buffer.length() - state.selectedLength();
+            compositionStartRawInput = state.buffer.substring(state.selectedLength());
+            compositionStartEngineCandidates = new ArrayList<>(engineCandidates);
+        }
+
         String pinyin = candidate.units.toLowerCase(java.util.Locale.ROOT);
         String compact = pinyin.replace("'", "");
         String code;
@@ -3119,18 +3193,7 @@ public class InputKernel {
         }
         if (code.isEmpty()) return;
         final String savedCode = code;
-        final String savedPinyin = pinyin;
         final String savedText = tradTextOf(candidate);
-        // A manually confirmed T9 reading can resolve directly to one complete
-        // multi-character phrase. It is still a completed phrase even though the
-        // user needed only one Hanzi-candidate tap; give it the same one-confirmation
-        // top-priority memory as a phrase assembled from multiple selections.
-        final boolean completedManualPhrase = chineseLayout == ChineseLayout.T9
-                && hasPendingManualPicks()
-                && candidate.consumed >= state.buffer.length()
-                && savedText.codePointCount(0, savedText.length()) > 1;
-        final boolean completedExactInput = state.selections.isEmpty()
-                && candidate.consumed >= state.buffer.length();
         int selectedRank = -1;
         for (int i = 0; i < candidates.size(); i++) {
             DecodeResult visible = candidates.get(i);
@@ -3141,45 +3204,59 @@ public class InputKernel {
             }
         }
         final int savedRank = selectedRank;
-        final String layout = learnedLayoutId();
         final boolean directT9Selection = chineseLayout == ChineseLayout.T9
                 && !hasPendingManualPicks() && repeatedCandidateMemory != null;
-        if (learnedSentenceStore == null && !directT9Selection) return;
-        pendingLearningActions.add(() -> {
-            if (learnedSentenceStore != null) {
-                if (completedManualPhrase || completedExactInput) {
-                    learnedSentenceStore.learnCompletedSentence(
-                            layout, savedCode, savedPinyin, savedText);
-                } else {
-                    learnedSentenceStore.learn(layout, savedCode, savedPinyin, savedText);
-                    
-                }
-            }
-            // Only a candidate chosen directly from the undecided T9 digit
-            // sequence participates in whole-code ranking. A syllable-confirmed
-            // choice belongs to pinyin/phrase learning, not this ranking lane.
-            if (directT9Selection
-                    && repeatedCandidateMemory.recordSelection(savedCode, savedText, savedRank)) {
-                
-            }
-        });
+        // Individual candidate selections are not sentence-memory entries.
+        // The store is reserved for complete phrases assembled from multiple
+        // manual selections and absent from the final decoder candidate list.
+        // Keep the independent whole-code T9 ranking behavior unchanged.
+        if (directT9Selection) {
+            pendingLearningActions.add(() ->
+                    repeatedCandidateMemory.recordSelection(savedCode, savedText, savedRank));
+        }
     }
 
     /**
-     * Store the complete multi-selection composition as an additional phrase.
-     * A single-candidate composition is already stored by learnSelectedCandidate(),
-     * so it must not be counted twice for one explicit selection.
+     * Store only a phrase assembled from multiple manual selections when the
+     * decoder did not offer that complete text for the complete input.
      */
     private void learnCompletedSentence(String text) {
-        if (privateField || learnedSentenceStore == null || state.selections.size() <= 1) return;
+        if (privateField || learnedSentenceStore == null || state.selections.size() <= 1
+                || text == null || text.isEmpty()) return;
+        if (wasOfferedByEngineForComposition(text)) return;
         String code = LearnedSentenceStore.originalInputCode(state);
         String pinyin = LearnedSentenceStore.selectedPinyin(state);
-        if (code.isEmpty() || pinyin.length() == 0 || text == null || text.isEmpty()) return;
-        learnedSentenceStore.learnCompletedSentence(learnedLayoutId(), code, pinyin, text);
-        // Manually syllable-confirmed phrases are recalled through the learned
-        // sentence store. They must not become permanent whole-code selections:
-        // that ranking lane is reserved for direct, unsegmented T9 choices.
-        
+        if (code.isEmpty() || pinyin.length() == 0) return;
+        final String layout = learnedLayoutId();
+        final String savedCode = code;
+        final String savedPinyin = pinyin;
+        final String savedText = text;
+        pendingLearningActions.add(() -> learnedSentenceStore.learnCompletedSentence(
+                layout, savedCode, savedPinyin, savedText));
+    }
+
+    /** Whether the initial final candidate list already offered this complete phrase. */
+    private boolean wasOfferedByEngineForComposition(String text) {
+        if (compositionStartInputLength <= 0 || compositionStartEngineCandidates.isEmpty()) {
+            return false;
+        }
+        for (DecodeResult candidate : compositionStartEngineCandidates) {
+            if (text.equals(tradTextOf(candidate))
+                    && candidateCoversInput(candidate, compositionStartInputLength,
+                            compositionStartRawInput)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Treat a trailing T9 separator as part of the completed group boundary. */
+    private boolean candidateCoversInput(DecodeResult candidate, int inputLength,
+                                         String rawInput) {
+        if (candidate == null || inputLength <= 0) return false;
+        if (candidate.consumed >= inputLength) return true;
+        return chineseLayout == ChineseLayout.T9 && rawInput != null
+                && rawInput.endsWith("'") && candidate.consumed == inputLength - 1;
     }
 
     /**
@@ -3192,6 +3269,10 @@ public class InputKernel {
         selectionTokenIds.clear();
         pendingContextChoices.clear();
         candidateLearningCheckpoints.clear();
+        compositionStartEngineCandidates = Collections.emptyList();
+        compositionStartInputLength = 0;
+        compositionStartRawInput = "";
+        engineCandidates = Collections.emptyList();
         pinyinAlts = Collections.emptyList();
         topUnits = "";
         inPunctuationPicker = false;
@@ -3255,6 +3336,10 @@ public class InputKernel {
         selectionTokenIds.clear();
         pendingContextChoices.clear();
         candidateLearningCheckpoints.clear();
+        compositionStartEngineCandidates = Collections.emptyList();
+        compositionStartInputLength = 0;
+        compositionStartRawInput = "";
+        engineCandidates = Collections.emptyList();
         candidates = Collections.emptyList();
         pinyinAlts = Collections.emptyList();
         topUnits = "";
