@@ -166,6 +166,10 @@ public final class CandidateDrag {
                     if (wordSelectArmed) {
                         wordSelectArmed = false;
                         armed = false;
+                        // This listener consumes ACTION_UP, so View.onTouchEvent()
+                        // cannot clear the pressed state for us. Clear it before
+                        // publishing the word-to-character selection.
+                        v.setPressed(false);
                         onWordToChar.run();
                         return true;
                     }
@@ -174,6 +178,7 @@ public final class CandidateDrag {
                 case MotionEvent.ACTION_CANCEL:
                     cancelTimers();
                     if (dragging) finishDrag(false);
+                    v.setPressed(false);
                     menuFired = false;
                     armed = false;
                     return false;
