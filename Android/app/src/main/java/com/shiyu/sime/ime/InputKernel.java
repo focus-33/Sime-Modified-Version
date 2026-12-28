@@ -1306,6 +1306,16 @@ public class InputKernel {
             fireCommitText(String.valueOf(c));
             return;
         }
+        // Typing beyond a trailing group separator implicitly confirms the
+        // first candidate for that completed group, exactly like a manual tap.
+        // Resolve a skipped separator decode first (rapid key bursts can defer it).
+        if (!state.buffer.isEmpty()
+                && state.buffer.charAt(state.buffer.length() - 1) == '\'') {
+            flushStaleDecode();
+            if (!candidates.isEmpty() && isCandidateBeforeTrailingT9Separator(candidates.get(0))) {
+                onHanziCandidatePickInternal(0);
+            }
+        }
         // Capture the last complete native decode once, before the first
         // appended digit. Rapidly queued digits share this same stable prefix.
         // T9 digit: append to the end of the buffer (after any letters).
@@ -1641,6 +1651,16 @@ public class InputKernel {
         publish();
     }
 
+    /** Whether a candidate consumes exactly up to a final user-typed T9 separator. */
+    private boolean isCandidateBeforeTrailingT9Separator(DecodeResult candidate) {
+        if (candidate == null || chineseLayout != ChineseLayout.T9
+                || state.buffer.isEmpty()) return false;
+        int candidateEnd = state.selectedLength() + candidate.consumed;
+        return candidateEnd == state.buffer.length() - 1
+                && candidateEnd >= 0
+                && state.buffer.charAt(candidateEnd) == '\'';
+    }
+
     private void onHanziCandidatePickInternal(int index) {
         if (index < 0 || index >= candidates.size()) return;
         DecodeResult c = candidates.get(index);
@@ -1668,11 +1688,7 @@ public class InputKernel {
         // the candidate confirms this group, but the user is expected to type
         // another group. InputState.select() absorbs that separator into the
         // confirmed prefix, so remember this before applying the selection.
-        int candidateEnd = state.selectedLength() + c.consumed;
-        boolean awaitNextT9Group = chineseLayout == ChineseLayout.T9
-                && candidateEnd == state.buffer.length() - 1
-                && candidateEnd >= 0
-                && state.buffer.charAt(candidateEnd) == '\'';
+        boolean awaitNextT9Group = isCandidateBeforeTrailingT9Separator(c);
         state.select(tradTextOf(c), c.units, c.consumed);
         selectionTokenIds.add(c.tokenIds);
         if (state.fullySelected() && awaitNextT9Group) {
