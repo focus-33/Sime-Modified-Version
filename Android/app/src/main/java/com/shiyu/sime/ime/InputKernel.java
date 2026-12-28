@@ -1672,7 +1672,7 @@ public class InputKernel {
         boolean awaitNextT9Group = chineseLayout == ChineseLayout.T9
                 && candidateEnd == state.buffer.length() - 1
                 && candidateEnd >= 0
-                && state.buffer.charAt(candidateEnd) == '\\'';
+                && state.buffer.charAt(candidateEnd) == '\'';
         state.select(tradTextOf(c), c.units, c.consumed);
         selectionTokenIds.add(c.tokenIds);
         if (state.fullySelected() && awaitNextT9Group) {
