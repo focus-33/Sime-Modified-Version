@@ -1664,8 +1664,23 @@ public class InputKernel {
                     c.units, c.text, currentLearningContext(), c.tokenIds));
         }
         learnSelectedCandidate(c);
+        // A trailing T9 separator marks an unfinished composition: selecting
+        // the candidate confirms this group, but the user is expected to type
+        // another group. InputState.select() absorbs that separator into the
+        // confirmed prefix, so remember this before applying the selection.
+        int candidateEnd = state.selectedLength() + c.consumed;
+        boolean awaitNextT9Group = chineseLayout == ChineseLayout.T9
+                && candidateEnd == state.buffer.length() - 1
+                && candidateEnd >= 0
+                && state.buffer.charAt(candidateEnd) == '\\'';
         state.select(tradTextOf(c), c.units, c.consumed);
         selectionTokenIds.add(c.tokenIds);
+        if (state.fullySelected() && awaitNextT9Group) {
+            // Keep the selected group as composing state. The next digit will
+            // be decoded after this fixed prefix instead of committing it.
+            redecodeAndPublish();
+            return;
+        }
         if (state.fullySelected()) {
             String out = state.committedText();
             learnCompletedSentence(out);
