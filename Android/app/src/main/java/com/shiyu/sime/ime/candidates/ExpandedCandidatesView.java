@@ -125,6 +125,9 @@ public class ExpandedCandidatesView extends LinearLayout {
         // page of the grid; ⌫ deletes one char from the buffer.
         LinearLayout rightCol = new LinearLayout(ctx);
         rightCol.setOrientation(VERTICAL);
+        // Opaque backing prevents candidate text in the bar above from showing
+        // through the gaps around the control buttons. Match the candidates bar.
+        rightCol.setBackgroundColor(theme.barBackground);
         addView(rightCol, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
         rightCol.addView(makeControlButton("返回", () -> listener.onCollapse()));
