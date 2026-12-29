@@ -19,9 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Page-based settings UI. Categories open their own titled pages;
- * leaf actions retain the existing settings callbacks and exit behavior.
- * Back is provided by the candidates bar and routed to {@link #goBack()}.
+ * Flat settings list with persistent switches and existing panel actions.
+ * Back is provided by the candidates bar and exits settings.
  */
 public class SettingsKeyboardView extends KeyboardView {
 
@@ -101,10 +100,6 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void renderTop() {
-        renderTop(0);
-    }
-
-    private void renderTop(int restoreScrollY) {
         removeAllViews();
         setOrientation(VERTICAL);
 
@@ -136,9 +131,6 @@ public class SettingsKeyboardView extends KeyboardView {
 
         addView(scroll, new LayoutParams(
                 LayoutParams.MATCH_PARENT, 0, 1f));
-        if (restoreScrollY > 0) {
-            scroll.post(() -> scroll.scrollTo(0, restoreScrollY));
-        }
     }
 
     private void addSettingRow(LinearLayout parent, SettingItem node) {
@@ -198,7 +190,7 @@ public class SettingsKeyboardView extends KeyboardView {
         } else {
             TextView trailing = new TextView(getContext());
             trailing.setText("›");
-            trailing.setTextColor(trailingColor(node));
+            trailing.setTextColor(theme.preeditText);
             trailing.setTextSize(22f);
             trailing.setGravity(Gravity.CENTER);
             row.addView(trailing, new LayoutParams(
