@@ -88,7 +88,7 @@ public class SettingsKeyboardView extends KeyboardView {
                 () -> prefs.getChineseLayout() == ChineseLayout.T9);
         SettingsNode keyboardCat = SettingsNode.category("键盘", qwerty, t9);
 
-        SettingsNode.toggle("剪切板",
+        SettingsNode clipboard = SettingsNode.toggle("剪切板",
                 () -> toggleClipboard(), () -> prefs.getClipboardEnabled());
         SettingsNode textEdit = SettingsNode.toggle("文本编辑",
                 () -> openPanel(PANEL_TEXT_EDIT), () -> false);
