@@ -89,7 +89,6 @@ public class SettingsKeyboardView extends KeyboardView {
         setPadding(0, 0, 0, 0);
         settings.add(new SettingItem("键盘", null, true));
         settings.add(new SettingItem("剪切板", null, true));
-        settings.add(new SettingItem("文本编辑", () -> openPanel(PANEL_TEXT_EDIT), false));
         settings.add(new SettingItem("繁体", null, true));
         renderTop();
     }
@@ -213,7 +212,6 @@ public class SettingsKeyboardView extends KeyboardView {
                     ? "关闭：九宫格；开启：全键盘" : "开启：全键盘；关闭：九宫格";
         }
         if ("剪切板".equals(node.label)) return "控制剪贴板历史记录数量";
-        if ("文本编辑".equals(node.label)) return "移动光标、选择和编辑文本";
         if ("繁体".equals(node.label)) {
             return "控制繁体中文输出";
         }
