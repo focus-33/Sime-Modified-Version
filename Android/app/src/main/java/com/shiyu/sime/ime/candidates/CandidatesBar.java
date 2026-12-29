@@ -431,8 +431,14 @@ public class CandidatesBar extends FrameLayout {
         // The weighted candidate scroll view is measured only up to the
         // button, with an additional end margin to prevent visual overlap.
         // Preserve the punctuation-picker and expanded-grid behavior.
-        expandToggleButton.setVisibility(
-                (snap.inPunctuationPicker || expanded) ? GONE : VISIBLE);
+        boolean showExpandToggle = !snap.inPunctuationPicker && !expanded;
+        expandToggleButton.setVisibility(showExpandToggle ? VISIBLE : GONE);
+        // The backing covers candidate text beneath the toggle in normal T9 mode.
+        // It must disappear with the toggle so quick punctuation / emoji strips
+        // can use the full candidate-bar width.
+        if (expandToggleBacking != null) {
+            expandToggleBacking.setVisibility(showExpandToggle ? VISIBLE : GONE);
+        }
         setLanguageMode(snap.mode);
         if (stateActive || hasCandidates || hasEnglishInput) {
             showActive();
