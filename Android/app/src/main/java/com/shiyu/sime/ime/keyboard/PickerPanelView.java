@@ -56,6 +56,18 @@ public class PickerPanelView extends KeyboardView {
         this.listener = l;
     }
 
+    /** Handle the device Back key without skipping the clipboard edit state. */
+    public boolean handleSystemBack() {
+        if (editMode) {
+            editMode = false;
+            updateHeaderActions();
+            renderList();
+        } else if (listener != null) {
+            listener.onBack();
+        }
+        return true;
+    }
+
     private void build() {
         // === Header row: import | tabs | export ===
         LinearLayout header = new LinearLayout(getContext());
