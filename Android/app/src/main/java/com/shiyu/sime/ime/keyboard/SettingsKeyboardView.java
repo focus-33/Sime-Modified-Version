@@ -88,8 +88,8 @@ public class SettingsKeyboardView extends KeyboardView {
                 () -> prefs.getChineseLayout() == ChineseLayout.T9);
         SettingsNode keyboardCat = SettingsNode.category("键盘", qwerty, t9);
 
-        SettingsNode clipboard = SettingsNode.toggle("剪切板",
-                () -> openPanel(PANEL_CLIPBOARD), () -> false);
+        SettingsNode.toggle("剪切板",
+                () -> toggleClipboard(), () -> prefs.getClipboardEnabled());
         SettingsNode textEdit = SettingsNode.toggle("文本编辑",
                 () -> openPanel(PANEL_TEXT_EDIT), () -> false);
         SettingsNode traditional = SettingsNode.toggle("繁体",
@@ -193,9 +193,9 @@ public class SettingsKeyboardView extends KeyboardView {
                 LayoutParams.WRAP_CONTENT, 1f));
 
         Switch traditionalSwitch = null;
-        if ("繁体".equals(node.label) && node.isLeaf() && node.toggle) {
+        if (isSwitchSetting(node)) {
             traditionalSwitch = new Switch(getContext());
-            traditionalSwitch.setChecked(prefs.getTraditionalEnabled());
+            traditionalSwitch.setChecked(isSwitchChecked(node));
             int[][] switchStates = new int[][] {
                     new int[] { android.R.attr.state_checked }, new int[] {}
             };
@@ -209,7 +209,7 @@ public class SettingsKeyboardView extends KeyboardView {
                     new int[] { activeTrack, theme.dividerColor }));
             Switch switchView = traditionalSwitch;
             switchView.setOnCheckedChangeListener((buttonView, checked) ->
-                    onTraditionalSwitchChanged(checked));
+                    onSwitchSettingChanged(node, checked));
             row.addView(switchView, new LayoutParams(
                     LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
         } else {
@@ -237,7 +237,7 @@ public class SettingsKeyboardView extends KeyboardView {
             return prefs.getChineseLayout() == ChineseLayout.T9
                     ? "当前使用九宫格" : "当前使用全键盘";
         }
-        if ("剪切板".equals(node.label)) return "查看和管理剪切板内容";
+        if ("剪切板".equals(node.label)) return "控制剪贴板历史记录数量";
         if ("文本编辑".equals(node.label)) return "移动光标、选择和编辑文本";
         if ("繁体".equals(node.label)) {
             return "控制繁体中文输出";
@@ -245,19 +245,40 @@ public class SettingsKeyboardView extends KeyboardView {
         return "";
     }
 
+    private boolean isSwitchSetting(SettingsNode node) {
+        return node.isLeaf() && node.toggle
+                && ("繁体".equals(node.label) || "剪切板".equals(node.label));
+    }
+
+    private boolean isSwitchChecked(SettingsNode node) {
+        return "剪切板".equals(node.label)
+                ? prefs.getClipboardEnabled() : prefs.getTraditionalEnabled();
+    }
+
+    private void onSwitchSettingChanged(SettingsNode node, boolean enabled) {
+        if ("剪切板".equals(node.label)) onClipboardSwitchChanged(enabled);
+        else onTraditionalSwitchChanged(enabled);
+    }
+
     private String trailingFor(SettingsNode node) {
         if (!node.isLeaf()) return "›";
         if (node.toggle) {
-            return prefs.getTraditionalEnabled() && "繁体".equals(node.label)
-                    ? "开启" : ("繁体".equals(node.label) ? "关闭" : "›");
+            if ("繁体".equals(node.label)) {
+                return prefs.getTraditionalEnabled() ? "开启" : "关闭";
+            }
+            if ("剪切板".equals(node.label)) {
+                return prefs.getClipboardEnabled() ? "开启" : "关闭";
+            }
+            return "›";
         }
         return node.isSelected != null && node.isSelected.getAsBoolean()
                 ? "✓" : "";
     }
 
     private int trailingColor(SettingsNode node) {
-        if (node.isLeaf() && node.toggle && "繁体".equals(node.label)
-                && prefs.getTraditionalEnabled()) {
+        if (node.isLeaf() && node.toggle
+                && (("繁体".equals(node.label) && prefs.getTraditionalEnabled())
+                || ("剪切板".equals(node.label) && prefs.getClipboardEnabled()))) {
             return theme.accentColor;
         }
         if (node.isLeaf() && node.isSelected != null
@@ -293,6 +314,18 @@ public class SettingsKeyboardView extends KeyboardView {
     private void pickLayout(ChineseLayout layout) {
         prefs.setChineseLayout(layout);
         if (layoutListener != null) layoutListener.onLayoutChanged(layout);
+    }
+
+    private void toggleClipboard() {
+        setClipboardEnabled(!prefs.getClipboardEnabled());
+    }
+
+    private void onClipboardSwitchChanged(boolean enabled) {
+        setClipboardEnabled(enabled);
+    }
+
+    private void setClipboardEnabled(boolean enabled) {
+        prefs.setClipboardEnabled(enabled);
     }
 
     private void toggleTraditional() {
