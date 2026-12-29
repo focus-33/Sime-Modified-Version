@@ -87,9 +87,9 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private void build() {
         setPadding(0, 0, 0, 0);
-        settings.add(new SettingItem("键盘", null, true));
+        settings.add(new SettingItem("全键模式", null, true));
         settings.add(new SettingItem("剪切板", null, true));
-        settings.add(new SettingItem("繁体", null, true));
+        settings.add(new SettingItem("繁体中文", null, true));
         renderTop();
     }
 
@@ -136,35 +136,18 @@ public class SettingsKeyboardView extends KeyboardView {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(20), dp(9), dp(20), dp(9));
-        row.setMinimumHeight(dp(64));
+        row.setPadding(dp(20), 0, dp(20), 0);
+        row.setMinimumHeight(dp(56));
         row.setClickable(true);
         row.setFocusable(true);
-
-        LinearLayout textColumn = new LinearLayout(getContext());
-        textColumn.setOrientation(VERTICAL);
-        textColumn.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(getContext());
         title.setText(node.label);
         title.setTextColor(theme.barForeground);
         title.setTextSize(16f);
-        textColumn.addView(title, new LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
-        String summary = summaryFor(node);
-        if (!summary.isEmpty()) {
-            TextView detail = new TextView(getContext());
-            detail.setText(summary);
-            detail.setTextColor(theme.preeditText);
-            detail.setTextSize(12f);
-            detail.setPadding(0, dp(3), 0, 0);
-            textColumn.addView(detail, new LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        }
-
-        row.addView(textColumn, new LayoutParams(0,
-                LayoutParams.WRAP_CONTENT, 1f));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(title, new LayoutParams(0,
+                LayoutParams.MATCH_PARENT, 1f));
 
         Switch settingSwitch = null;
         if (node.switchSetting) {
@@ -206,20 +189,8 @@ public class SettingsKeyboardView extends KeyboardView {
         addDivider(parent, dp(20));
     }
 
-    private String summaryFor(SettingItem node) {
-        if ("键盘".equals(node.label)) {
-            return prefs.getChineseLayout() == ChineseLayout.T9
-                    ? "关闭：九宫格；开启：全键盘" : "开启：全键盘；关闭：九宫格";
-        }
-        if ("剪切板".equals(node.label)) return "控制剪贴板历史记录数量";
-        if ("繁体".equals(node.label)) {
-            return "控制繁体中文输出";
-        }
-        return "";
-    }
-
     private boolean isSwitchChecked(SettingItem node) {
-        if ("键盘".equals(node.label)) {
+        if ("全键模式".equals(node.label)) {
             return prefs.getChineseLayout() == ChineseLayout.QWERTY;
         }
         if ("剪切板".equals(node.label)) return prefs.getClipboardEnabled();
@@ -227,7 +198,7 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void onSwitchSettingChanged(SettingItem node, boolean enabled) {
-        if ("键盘".equals(node.label)) {
+        if ("全键模式".equals(node.label)) {
             pickLayout(enabled ? ChineseLayout.QWERTY : ChineseLayout.T9);
         } else if ("剪切板".equals(node.label)) {
             onClipboardSwitchChanged(enabled);
