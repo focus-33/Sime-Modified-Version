@@ -120,6 +120,8 @@ public class CandidatesBar extends FrameLayout {
     private static final float PICKER_RAISE_FRACTION = 0.42f;
     /** True while the 1-key symbol list is shown: spread the symbols evenly. */
     private boolean pickerMode = false;
+    /** True when the shared picker strip is showing quick emojis rather than symbols. */
+    private boolean quickEmojiPickerMode = false;
     private boolean languageEnglish = false;
     private String activeShortcut = null;
     private boolean traditionalOn = false;
@@ -371,6 +373,13 @@ public class CandidatesBar extends FrameLayout {
         if (languageShortcut != null) {
             showPair(languageShortcut, "中", "EN", !languageEnglish);
         }
+    }
+
+    /** Keep quick emoji centered; the left shift is specific to the 1-key symbol strip. */
+    public void setQuickEmojiPickerMode(boolean quickEmojiPickerMode) {
+        if (this.quickEmojiPickerMode == quickEmojiPickerMode) return;
+        this.quickEmojiPickerMode = quickEmojiPickerMode;
+        applyPickerShift();
     }
 
     /** Highlight the shortcut whose panel is currently shown (or null). */
@@ -988,7 +997,8 @@ public class CandidatesBar extends FrameLayout {
 
     private void applyPickerShift() {
         if (activeView == null) return;
-        int shift = pickerMode ? Math.min(dp(8), dp(PICKER_SHIFT_LEFT_DP)) : 0;
+        int shift = pickerMode && !quickEmojiPickerMode
+                ? Math.min(dp(8), dp(PICKER_SHIFT_LEFT_DP)) : 0;
         int left = dp(8) - shift;
         int right = dp(8) + shift;
         if (activeView.getPaddingLeft() != left || activeView.getPaddingRight() != right) {
