@@ -570,12 +570,12 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         shownMode = mode;
         shownLayout = layout;
 
-        // Settings and emoji panels keep Back in the left settings slot.
-        // Clipboard and text-edit panels move Back to the rightmost (Hide) slot,
+        // All utility panels place Back in the rightmost (normally Hide) slot,
         // leaving the settings gear available on the left.
-        candidatesBar.setSettingsMode(mode == KeyboardMode.SETTINGS
-                || mode == KeyboardMode.EMOJI);
-        candidatesBar.setPanelBackAtRight(mode == KeyboardMode.CLIPBOARD
+        candidatesBar.setSettingsMode(false);
+        candidatesBar.setPanelBackAtRight(mode == KeyboardMode.SETTINGS
+                || mode == KeyboardMode.EMOJI
+                || mode == KeyboardMode.CLIPBOARD
                 || mode == KeyboardMode.TEXT_EDIT);
         candidatesBar.setActiveShortcut(
                 mode == KeyboardMode.CLIPBOARD ? "clipboard"
