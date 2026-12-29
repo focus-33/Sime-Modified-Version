@@ -359,6 +359,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         if (currentKeyboard instanceof T9KeyboardView) {
             T9KeyboardView t9 = (T9KeyboardView) currentKeyboard;
             t9.setActive(stateActive, snap.pinyinAlts, firstDigitLetters(state));
+            t9.setQuickPickerVisible(snap.inPunctuationPicker);
         }
         if (currentKeyboard instanceof QwertyKeyboardView) {
             QwertyKeyboardView qw = (QwertyKeyboardView) currentKeyboard;
@@ -506,6 +507,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                             kernel.onFallbackLetterPick(letter);
                         }
                     });
+            ((T9KeyboardView) next).setOnQuickPickerDismissListener(
+                    kernel::dismissPunctuationPickerPublic);
             ((T9KeyboardView) next).setOnEmojiRequestListener(commonOnly -> {
                 if (commonOnly) {
                     // [PD-V24] Long-press 1: the frequently used emoji appear in the candidate
