@@ -95,8 +95,10 @@ public class CandidatesBar extends FrameLayout {
     private TextView expandToggleButton;
     /** Opaque backing layer that hides candidate text beneath the more button. */
     private View expandToggleBacking;
-    /** Idle view's leftmost button — flips between ⚙ and ← in settings mode. */
+    /** Left settings shortcut; becomes Back only on the settings root/navigation stack. */
     private ImageView idleLeftButton;
+    /** Rightmost idle toolbar button; becomes Back in clipboard/text-edit panels. */
+    private ImageView idleRightButton;
     private final java.util.Map<String, View> shortcuts = new java.util.HashMap<>();
     private TextView languageShortcut;
     private TextView traditionalShortcut;
@@ -122,6 +124,7 @@ public class CandidatesBar extends FrameLayout {
     private String activeShortcut = null;
     private boolean traditionalOn = false;
     private boolean settingsMode = false;
+    private boolean panelBackAtRight = false;
 
     private Listener listener = new Listener() {};
 
@@ -170,9 +173,12 @@ public class CandidatesBar extends FrameLayout {
         addShortcut("textedit", com.shiyu.sime.R.drawable.ic_toolbar_textedit);
         addLanguageShortcut();
 
-        ImageView hide = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_hide);
-        InputFeedbacks.wireClick(hide, () -> listener.onHideClick());
-        addToIdle(hide);
+        idleRightButton = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_hide);
+        InputFeedbacks.wireClick(idleRightButton, () -> {
+            if (panelBackAtRight) listener.onSettingsBackClick();
+            else listener.onHideClick();
+        });
+        addToIdle(idleRightButton);
         // Closing spacer so the space left over is shared evenly everywhere.
         idleView.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
 
@@ -872,6 +878,20 @@ public class CandidatesBar extends FrameLayout {
             setIcon(idleLeftButton, inSettings
                     ? com.shiyu.sime.R.drawable.ic_toolbar_back
                     : com.shiyu.sime.R.drawable.ic_toolbar_gear);
+        }
+    }
+
+    /**
+     * In clipboard and text-edit panels, move Back to the rightmost toolbar slot
+     * (normally Hide) and restore the settings gear at the left.
+     */
+    public void setPanelBackAtRight(boolean enabled) {
+        if (this.panelBackAtRight == enabled) return;
+        this.panelBackAtRight = enabled;
+        if (idleRightButton != null) {
+            setIcon(idleRightButton, enabled
+                    ? com.shiyu.sime.R.drawable.ic_toolbar_back
+                    : com.shiyu.sime.R.drawable.ic_toolbar_hide);
         }
     }
 
