@@ -334,16 +334,39 @@ public class InputKernel {
             return unitOffset == candidateUnits.length && charOffset == candidateChars.length;
         }
         String groupDigits = groups.get(groupIndex);
-        for (DecodeResult group : nativeT9GroupCandidates(groupDigits)) {
+        List<DecodeResult> groupCandidates =
+                new ArrayList<>(nativeT9GroupCandidates(groupDigits));
+        java.util.Set<DecodeResult> learnedGroupCandidates =
+                java.util.Collections.newSetFromMap(
+                        new java.util.IdentityHashMap<DecodeResult, Boolean>());
+        // An exact learned word is also a valid completed group, even when it
+        // has no native multi-syllable dictionary-token entry. Its stored code
+        // must match this group exactly; its reading is checked below.
+        if (!privateField && learnedSentenceStore != null) {
+            for (LearnedSentenceStore.Entry entry : learnedSentenceStore.find(
+                    learnedLayoutId(), groupDigits)) {
+                if (entry.code == null || !entry.code.equals(groupDigits)
+                        || entry.text == null || entry.text.isEmpty()
+                        || entry.pinyin == null || entry.pinyin.isEmpty()
+                        || (tuning != null && tuning.isBlocked(entry.text))) continue;
+                DecodeResult learned = new DecodeResult(
+                        entry.text, entry.pinyin, groupDigits.length());
+                groupCandidates.add(learned);
+                learnedGroupCandidates.add(learned);
+            }
+        }
+        for (DecodeResult group : groupCandidates) {
             String[] groupUnits = splitConfirmedPinyin(
                     group.units.toLowerCase(java.util.Locale.ROOT));
             int[] groupChars = group.text.codePoints().toArray();
             if (groupUnits.length != groupChars.length
                     || unitOffset + groupUnits.length > candidateUnits.length
                     || charOffset + groupChars.length > candidateChars.length) continue;
+            boolean learnedGroup = learnedGroupCandidates.contains(group);
             boolean validSyllables = true;
             for (String syllable : groupUnits) {
-                if (!hasNativeSyllableWord(syllable)) {
+                if (!PinyinSyllables.isSyllable(syllable)
+                        || (!learnedGroup && !hasNativeSyllableWord(syllable))) {
                     validSyllables = false;
                     break;
                 }
