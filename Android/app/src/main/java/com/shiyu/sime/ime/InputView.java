@@ -270,6 +270,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         if (currentKeyboard instanceof SettingsKeyboardView) {
             ((SettingsKeyboardView) currentKeyboard).goBack();
         } else if (currentKeyboard instanceof PickerPanelView
+                || currentKeyboard instanceof NumberKeyboardView
                 || currentKeyboard instanceof SymbolKeyboardView
                 || currentKeyboard instanceof com.shiyu.sime.ime.keyboard.TextEditKeyboardView
                 || currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView) {
@@ -577,6 +578,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         candidatesBar.setPanelBackAtRight(mode == KeyboardMode.SETTINGS
                 || mode == KeyboardMode.EMOJI
                 || mode == KeyboardMode.SYMBOL
+                || mode == KeyboardMode.NUMBER
                 || mode == KeyboardMode.CLIPBOARD
                 || mode == KeyboardMode.TEXT_EDIT);
         candidatesBar.setActiveShortcut(
