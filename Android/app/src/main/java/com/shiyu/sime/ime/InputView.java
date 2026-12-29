@@ -570,13 +570,13 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         shownMode = mode;
         shownLayout = layout;
 
-        // Settings / sub-panel modes flip the candidates bar's leftmost
-        // icon (⚙ → ←) so the user can navigate back. The composer has
-        // its own × button so we leave the bar in idle mode there.
+        // Settings and emoji panels keep Back in the left settings slot.
+        // Clipboard and text-edit panels move Back to the rightmost (Hide) slot,
+        // leaving the settings gear available on the left.
         candidatesBar.setSettingsMode(mode == KeyboardMode.SETTINGS
-                || mode == KeyboardMode.CLIPBOARD
-                || mode == KeyboardMode.TEXT_EDIT
                 || mode == KeyboardMode.EMOJI);
+        candidatesBar.setPanelBackAtRight(mode == KeyboardMode.CLIPBOARD
+                || mode == KeyboardMode.TEXT_EDIT);
         candidatesBar.setActiveShortcut(
                 mode == KeyboardMode.CLIPBOARD ? "clipboard"
                 : mode == KeyboardMode.TEXT_EDIT ? "textedit" : null);
