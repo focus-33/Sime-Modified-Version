@@ -17,6 +17,7 @@ public final class SimePrefs {
     private static final String KEY_AUTO_SPACE_ENGLISH_WORDS =
             "auto_space_english_words";
     private static final String KEY_TRADITIONAL_ENABLED = "traditional_enabled";
+    private static final String KEY_CLIPBOARD_ENABLED = "clipboard_enabled";
 
     private final SharedPreferences sp;
 
@@ -44,6 +45,15 @@ public final class SimePrefs {
 
     public void setTraditionalEnabled(boolean enabled) {
         sp.edit().putBoolean(KEY_TRADITIONAL_ENABLED, enabled).apply();
+    }
+
+    /** Whether clipboard history keeps multiple entries (default: enabled). */
+    public boolean getClipboardEnabled() {
+        return sp.getBoolean(KEY_CLIPBOARD_ENABLED, true);
+    }
+
+    public void setClipboardEnabled(boolean enabled) {
+        sp.edit().putBoolean(KEY_CLIPBOARD_ENABLED, enabled).apply();
     }
 
     /** Insert a space when an English prediction follows an English word. */
