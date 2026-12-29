@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.keyboard.layouts.SettingsNode;
+import com.shiyu.sime.ime.data.ClipboardStore;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
 import java.util.ArrayDeque;
@@ -326,6 +327,10 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private void setClipboardEnabled(boolean enabled) {
         prefs.setClipboardEnabled(enabled);
+        if (!enabled) {
+            // Immediately discard older history entries when switching to single-item mode.
+            new ClipboardStore(getContext()).getAll();
+        }
     }
 
     private void toggleTraditional() {
