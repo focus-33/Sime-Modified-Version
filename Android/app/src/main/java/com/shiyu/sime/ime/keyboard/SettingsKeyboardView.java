@@ -1,11 +1,17 @@
 package com.shiyu.sime.ime.keyboard;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
 
 import com.shiyu.sime.ime.ChineseLayout;
-import com.shiyu.sime.ime.keyboard.framework.KeyView;
-import com.shiyu.sime.ime.keyboard.framework.KeyboardContainer;
-import com.shiyu.sime.ime.keyboard.layouts.SettingsLayout;
 import com.shiyu.sime.ime.keyboard.layouts.SettingsNode;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
@@ -13,14 +19,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 /**
- * Settings panel rendered as a layered 4×2 grid menu. Each layer is a
- * {@link SettingsNode} whose children become the cells. Tapping a
- * category pushes a new layer; tapping a leaf executes its action.
- *
- * <p>The "back" button is <b>not</b> in the grid — it lives on the
- * candidates bar via {@code CandidatesBar.setSettingsMode(true)}.
- * The host (SimeService / InputView) routes the bar's back press to
- * {@link #goBack()}.
+ * Page-based settings UI. Categories open their own titled pages;
+ * leaf actions retain the existing settings callbacks and exit behavior.
+ * Back is provided by the candidates bar and routed to {@link #goBack()}.
  */
 public class SettingsKeyboardView extends KeyboardView {
 
@@ -29,7 +30,6 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     public interface OnExitListener {
-        /** Called when the user pops past the root — exit settings. */
         void onExitSettings();
     }
 
@@ -38,7 +38,6 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     public interface OnOpenPanelListener {
-        /** Open a sub-panel (clipboard / quick-phrase / etc.). */
         void onOpenPanel(String panelKey);
     }
 
@@ -51,7 +50,6 @@ public class SettingsKeyboardView extends KeyboardView {
     private OnOpenPanelListener openPanelListener;
 
     private final SimePrefs prefs;
-    private KeyboardContainer container;
     private final Deque<SettingsNode> stack = new ArrayDeque<>();
 
     public SettingsKeyboardView(Context context) {
@@ -77,24 +75,10 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void build() {
-        container = new KeyboardContainer(getContext(), theme);
-        LayoutParams lp = new LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-        container.setLayoutParams(lp);
-        addView(container);
-
+        setPadding(0, 0, 0, 0);
         push(buildRoot());
     }
 
-    /**
-     * Settings tree. Add new categories / options here.
-     * <pre>
-     * 根 → row1: 键盘 → {全键盘, 九宫格}, 剪切板
-     *      row2: 文本编辑, 繁体
-     * </pre>
-     * 繁体 functional state varies — see panel listener wiring
-     * in {@link com.shiyu.sime.ime.InputView}.
-     */
     private SettingsNode buildRoot() {
         SettingsNode qwerty = SettingsNode.leaf("全键盘",
                 () -> pickLayout(ChineseLayout.QWERTY),
@@ -103,16 +87,14 @@ public class SettingsKeyboardView extends KeyboardView {
                 () -> pickLayout(ChineseLayout.T9),
                 () -> prefs.getChineseLayout() == ChineseLayout.T9);
         SettingsNode keyboardCat = SettingsNode.category("键盘", qwerty, t9);
-        // Panel openers use toggle() with a fixed false selector so the
-        // tap doesn't auto-exit settings (which would race the panel
-        // mode switch and bounce us back to CHINESE). Highlight stays off.
+
         SettingsNode clipboard = SettingsNode.toggle("剪切板",
                 () -> openPanel(PANEL_CLIPBOARD), () -> false);
         SettingsNode textEdit = SettingsNode.toggle("文本编辑",
                 () -> openPanel(PANEL_TEXT_EDIT), () -> false);
         SettingsNode traditional = SettingsNode.toggle("繁体",
-                () -> toggleTraditional(),
-                () -> prefs.getTraditionalEnabled());
+                () -> toggleTraditional(), () -> prefs.getTraditionalEnabled());
+
         return SettingsNode.category("设置",
                 keyboardCat, clipboard, textEdit, traditional);
     }
@@ -122,7 +104,7 @@ public class SettingsKeyboardView extends KeyboardView {
         renderTop();
     }
 
-    /** Pop one layer. If we pop past the root, notify the host to exit. */
+    /** Pop one settings page; leaving the root exits settings. */
     public void goBack() {
         if (stack.size() <= 1) {
             if (exitListener != null) exitListener.onExitSettings();
@@ -133,45 +115,179 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void renderTop() {
-        SettingsNode current = stack.peek();
-        if (current == null) return;
-        container.setLayout(SettingsLayout.build(current));
-        // Lift the grid: layout sets symmetric verticalPadding(20); we
-        // rebalance to less top / more bottom so the cells start higher
-        // without growing taller.
-        int hp = container.getPaddingLeft();
-        container.setPadding(hp, dp(8), hp, dp(32));
-        installChildHandlers(current);
+        renderTop(0);
     }
 
-    private void installChildHandlers(SettingsNode current) {
-        for (int i = 0; i < current.children.size(); i++) {
-            final SettingsNode child = current.children.get(i);
-            KeyView kv = container.findKeyById(SettingsLayout.ID_CHILD_PREFIX + i);
-            if (kv == null) continue;
-            // Selected state — soft tint + accent icon/label rather than
-            // a solid accent fill (replaces the old KeyAppearance.ACCENT
-            // path; selected cells should sit visually at parity with
-            // their unselected siblings).
-            if (child.isSelected != null && child.isSelected.getAsBoolean()) {
-                kv.setHighlighted(true);
-            }
-            kv.setListener((def, action) -> {
-                if (action != KeyView.KeyAction.CLICK) return;
-                if (child.isLeaf()) {
-                    if (child.action != null) child.action.run();
-                    if (child.toggle) {
-                        // Toggle: re-render to update highlight state.
-                        renderTop();
-                    } else {
-                        // Normal leaf: auto-exit settings.
-                        if (exitListener != null) exitListener.onExitSettings();
-                    }
-                } else {
-                    push(child);
-                }
-            });
+    private void renderTop(int restoreScrollY) {
+        SettingsNode current = stack.peek();
+        if (current == null) return;
+
+        removeAllViews();
+        setOrientation(VERTICAL);
+
+        TextView heading = new TextView(getContext());
+        heading.setText(current.label);
+        heading.setTextColor(theme.barForeground);
+        heading.setTextSize(18f);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(20), 0, dp(20), 0);
+        addView(heading, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(48)));
+
+        addDivider(this, dp(20));
+
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        LinearLayout rows = new LinearLayout(getContext());
+        rows.setOrientation(VERTICAL);
+        rows.setPadding(0, dp(4), 0, dp(8));
+        scroll.addView(rows, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT));
+
+        for (SettingsNode child : current.children) {
+            addSettingRow(rows, child);
         }
+
+        addView(scroll, new LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+        if (restoreScrollY > 0) {
+            scroll.post(() -> scroll.scrollTo(0, restoreScrollY));
+        }
+    }
+
+    private void addSettingRow(LinearLayout parent, SettingsNode node) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(20), dp(9), dp(20), dp(9));
+        row.setMinimumHeight(dp(64));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        LinearLayout textColumn = new LinearLayout(getContext());
+        textColumn.setOrientation(VERTICAL);
+        textColumn.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(getContext());
+        title.setText(node.label);
+        title.setTextColor(theme.barForeground);
+        title.setTextSize(16f);
+        textColumn.addView(title, new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        String summary = summaryFor(node);
+        if (!summary.isEmpty()) {
+            TextView detail = new TextView(getContext());
+            detail.setText(summary);
+            detail.setTextColor(theme.preeditText);
+            detail.setTextSize(12f);
+            detail.setPadding(0, dp(3), 0, 0);
+            textColumn.addView(detail, new LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+
+        row.addView(textColumn, new LayoutParams(0,
+                LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch traditionalSwitch = null;
+        if ("繁体".equals(node.label) && node.isLeaf() && node.toggle) {
+            traditionalSwitch = new Switch(getContext());
+            traditionalSwitch.setChecked(prefs.getTraditionalEnabled());
+            int[][] switchStates = new int[][] {
+                    new int[] { android.R.attr.state_checked }, new int[] {}
+            };
+            int activeTrack = Color.argb(102,
+                    Color.red(theme.accentColor),
+                    Color.green(theme.accentColor),
+                    Color.blue(theme.accentColor));
+            traditionalSwitch.setThumbTintList(new ColorStateList(switchStates,
+                    new int[] { theme.accentColor, theme.hintLabelColor }));
+            traditionalSwitch.setTrackTintList(new ColorStateList(switchStates,
+                    new int[] { activeTrack, theme.dividerColor }));
+            Switch switchView = traditionalSwitch;
+            switchView.setOnCheckedChangeListener((buttonView, checked) ->
+                    onTraditionalSwitchChanged(checked));
+            row.addView(switchView, new LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView trailing = new TextView(getContext());
+            trailing.setText(trailingFor(node));
+            trailing.setTextColor(trailingColor(node));
+            trailing.setTextSize(node.isLeaf() && node.toggle ? 13f : 22f);
+            trailing.setGravity(Gravity.CENTER);
+            row.addView(trailing, new LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        }
+
+        Switch rowSwitch = traditionalSwitch;
+        row.setOnClickListener(v -> {
+            if (rowSwitch != null) rowSwitch.toggle();
+            else onNodeClicked(node);
+        });
+        parent.addView(row, new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        addDivider(parent, dp(20));
+    }
+
+    private String summaryFor(SettingsNode node) {
+        if ("键盘".equals(node.label)) {
+            return prefs.getChineseLayout() == ChineseLayout.T9
+                    ? "当前使用九宫格" : "当前使用全键盘";
+        }
+        if ("剪切板".equals(node.label)) return "查看和管理剪切板内容";
+        if ("文本编辑".equals(node.label)) return "移动光标、选择和编辑文本";
+        if ("繁体".equals(node.label)) {
+            return "控制繁体中文输出";
+        }
+        return "";
+    }
+
+    private String trailingFor(SettingsNode node) {
+        if (!node.isLeaf()) return "›";
+        if (node.toggle) {
+            return prefs.getTraditionalEnabled() && "繁体".equals(node.label)
+                    ? "开启" : ("繁体".equals(node.label) ? "关闭" : "›");
+        }
+        return node.isSelected != null && node.isSelected.getAsBoolean()
+                ? "✓" : "";
+    }
+
+    private int trailingColor(SettingsNode node) {
+        if (node.isLeaf() && node.toggle && "繁体".equals(node.label)
+                && prefs.getTraditionalEnabled()) {
+            return theme.accentColor;
+        }
+        if (node.isLeaf() && node.isSelected != null
+                && node.isSelected.getAsBoolean()) {
+            return theme.accentColor;
+        }
+        return theme.preeditText;
+    }
+
+    private void onNodeClicked(SettingsNode node) {
+        if (!node.isLeaf()) {
+            push(node);
+            return;
+        }
+        if (node.action != null) node.action.run();
+        if (node.toggle) {
+            renderTop();
+        } else if (exitListener != null) {
+            exitListener.onExitSettings();
+        }
+    }
+
+    private void addDivider(LinearLayout parent, int horizontalInset) {
+        View divider = new View(getContext());
+        divider.setBackgroundColor(theme.dividerColor);
+        LayoutParams lp = new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(1));
+        lp.leftMargin = horizontalInset;
+        lp.rightMargin = horizontalInset;
+        parent.addView(divider, lp);
     }
 
     private void pickLayout(ChineseLayout layout) {
@@ -180,9 +296,16 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void toggleTraditional() {
-        boolean next = !prefs.getTraditionalEnabled();
-        prefs.setTraditionalEnabled(next);
-        if (traditionalListener != null) traditionalListener.onTraditionalChanged(next);
+        setTraditionalEnabled(!prefs.getTraditionalEnabled());
+    }
+
+    private void onTraditionalSwitchChanged(boolean enabled) {
+        setTraditionalEnabled(enabled);
+    }
+
+    private void setTraditionalEnabled(boolean enabled) {
+        prefs.setTraditionalEnabled(enabled);
+        if (traditionalListener != null) traditionalListener.onTraditionalChanged(enabled);
     }
 
     private void openPanel(String panelKey) {
