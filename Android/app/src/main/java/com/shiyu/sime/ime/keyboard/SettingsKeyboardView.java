@@ -1,11 +1,14 @@
 package com.shiyu.sime.ime.keyboard;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import com.shiyu.sime.ime.ChineseLayout;
@@ -48,6 +51,7 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private final SimePrefs prefs;
     private final Deque<SettingsNode> stack = new ArrayDeque<>();
+    private ScrollView settingsScroll;
 
     public SettingsKeyboardView(Context context) {
         super(context);
@@ -112,6 +116,10 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void renderTop() {
+        renderTop(0);
+    }
+
+    private void renderTop(int restoreScrollY) {
         SettingsNode current = stack.peek();
         if (current == null) return;
 
@@ -131,6 +139,7 @@ public class SettingsKeyboardView extends KeyboardView {
         addDivider(this, dp(20));
 
         ScrollView scroll = new ScrollView(getContext());
+        settingsScroll = scroll;
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         LinearLayout rows = new LinearLayout(getContext());
@@ -146,6 +155,9 @@ public class SettingsKeyboardView extends KeyboardView {
 
         addView(scroll, new LayoutParams(
                 LayoutParams.MATCH_PARENT, 0, 1f));
+        if (restoreScrollY > 0) {
+            scroll.post(() -> scroll.scrollTo(0, restoreScrollY));
+        }
     }
 
     private void addSettingRow(LinearLayout parent, SettingsNode node) {
@@ -182,15 +194,41 @@ public class SettingsKeyboardView extends KeyboardView {
         row.addView(textColumn, new LayoutParams(0,
                 LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView trailing = new TextView(getContext());
-        trailing.setText(trailingFor(node));
-        trailing.setTextColor(trailingColor(node));
-        trailing.setTextSize(node.isLeaf() && node.toggle ? 13f : 22f);
-        trailing.setGravity(Gravity.CENTER);
-        row.addView(trailing, new LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        Switch traditionalSwitch = null;
+        if ("繁体".equals(node.label) && node.isLeaf() && node.toggle) {
+            traditionalSwitch = new Switch(getContext());
+            traditionalSwitch.setChecked(prefs.getTraditionalEnabled());
+            int[][] switchStates = new int[][] {
+                    new int[] { android.R.attr.state_checked }, new int[] {}
+            };
+            int activeTrack = Color.argb(102,
+                    Color.red(theme.accentColor),
+                    Color.green(theme.accentColor),
+                    Color.blue(theme.accentColor));
+            traditionalSwitch.setThumbTintList(new ColorStateList(switchStates,
+                    new int[] { theme.accentColor, theme.hintLabelColor }));
+            traditionalSwitch.setTrackTintList(new ColorStateList(switchStates,
+                    new int[] { activeTrack, theme.dividerColor }));
+            Switch switchView = traditionalSwitch;
+            switchView.setOnCheckedChangeListener((buttonView, checked) ->
+                    onTraditionalSwitchChanged(checked));
+            row.addView(switchView, new LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView trailing = new TextView(getContext());
+            trailing.setText(trailingFor(node));
+            trailing.setTextColor(trailingColor(node));
+            trailing.setTextSize(node.isLeaf() && node.toggle ? 13f : 22f);
+            trailing.setGravity(Gravity.CENTER);
+            row.addView(trailing, new LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        }
 
-        row.setOnClickListener(v -> onNodeClicked(node));
+        Switch rowSwitch = traditionalSwitch;
+        row.setOnClickListener(v -> {
+            if (rowSwitch != null) rowSwitch.toggle();
+            else onNodeClicked(node);
+        });
         parent.addView(row, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         addDivider(parent, dp(20));
@@ -260,9 +298,18 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void toggleTraditional() {
-        boolean next = !prefs.getTraditionalEnabled();
-        prefs.setTraditionalEnabled(next);
-        if (traditionalListener != null) traditionalListener.onTraditionalChanged(next);
+        setTraditionalEnabled(!prefs.getTraditionalEnabled());
+    }
+
+    private void onTraditionalSwitchChanged(boolean enabled) {
+        int scrollY = settingsScroll != null ? settingsScroll.getScrollY() : 0;
+        setTraditionalEnabled(enabled);
+        renderTop(scrollY);
+    }
+
+    private void setTraditionalEnabled(boolean enabled) {
+        prefs.setTraditionalEnabled(enabled);
+        if (traditionalListener != null) traditionalListener.onTraditionalChanged(enabled);
     }
 
     private void openPanel(String panelKey) {
