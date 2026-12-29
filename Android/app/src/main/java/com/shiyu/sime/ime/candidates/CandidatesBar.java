@@ -713,7 +713,13 @@ public class CandidatesBar extends FrameLayout {
             tv.setPadding(dp(12), dp(1), dp(12), dp(1));
             tv.setClickable(true);
             tv.setFocusable(true);
-            candidateContainer.addView(tv);
+            // New cells must receive picker weight on their first render too.
+            // The existing-cell weight pass above runs before this pool grows.
+            LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    pickerMode ? 1f : 0f);
+            candidateContainer.addView(tv, tvLp);
             candidatePool.add(tv);
             boundClickTargets.add(Integer.MIN_VALUE);
 
