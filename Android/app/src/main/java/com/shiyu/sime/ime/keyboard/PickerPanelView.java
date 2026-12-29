@@ -126,7 +126,7 @@ public class PickerPanelView extends KeyboardView {
         if (items.isEmpty()) {
             TextView empty = new TextView(getContext());
             empty.setText("剪切板暂无记录\\n复制文本后会自动保留最近 "
-                    + ClipboardStore.MAX_ITEMS + " 条");
+                    + clipboardStore.getMaxItems() + " 条");
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CAPTION);
             empty.setTextColor(theme.hintLabelColor);
             empty.setGravity(Gravity.CENTER);
