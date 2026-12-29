@@ -299,6 +299,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             setExpanded(false);
         }
 
+        candidatesBar.setQuickEmojiPickerMode(quickEmojiPicker);
         candidatesBar.render(snap);
 
         if (expanded) {
