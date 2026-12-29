@@ -33,6 +33,7 @@ public final class T9Layout {
 
     public static final String ID_TOP_LEFT = "t9.topLeft";
     public static final String ID_ENTER    = "t9.enter";
+    public static final String ID_BACKSPACE = "t9.backspace";
     /** [PD-V17] The ， / 。 key; given an id so its hold time can be set explicitly. */
     public static final String ID_COMMA    = "t9.comma";
     public static final String ID_FUHAO    = "t9.fuhao";
@@ -121,6 +122,7 @@ public final class T9Layout {
                 .keyMargin(3)
                 .row(KeyRow.builder(1f)
                         .key(KeyDef.function("⌫", SimeKey.backspace())
+                                .id(ID_BACKSPACE)
                                 .repeatable(true)))
                 .row(KeyRow.builder(1f)
                         .key(KeyDef.function("重输", SimeKey.clear())
