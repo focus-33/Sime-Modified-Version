@@ -197,7 +197,10 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 kernel.onCandidatePick(idx);
             }
             @Override public void onEnglishLiteralCommit() { kernel.onEnglishLiteralCommit(); }
-            @Override public void onSettingsClick() { kernel.switchMode(KeyboardMode.SETTINGS); }
+            @Override public void onSettingsClick() {
+                if (shownMode == KeyboardMode.SETTINGS) kernel.onKey(SimeKey.toBack());
+                else kernel.switchMode(KeyboardMode.SETTINGS);
+            }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
             @Override public void onHideClick() { onHideRequest.run(); }
             @Override public void onExpandToggle() { toggleExpanded(); }
