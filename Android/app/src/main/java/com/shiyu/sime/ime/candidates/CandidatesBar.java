@@ -294,9 +294,15 @@ public class CandidatesBar extends FrameLayout {
         int pad = dp(BAR_TOUCH_PAD_DP);
         int vpad = Math.max(0, (dp(52) - dp(BAR_ICON_DP)) / 2);
         iv.setPadding(pad, vpad, pad, vpad);
+        // Keep the button's width from its initial icon. Replacing Hide with
+        // Back (or the settings gear with Back) must not resize this toolbar slot:
+        // the weighted spacers would otherwise redistribute and shift every shortcut.
+        android.view.ViewGroup.LayoutParams current = iv.getLayoutParams();
+        int width = current != null
+                ? current.width
+                : Math.round(dp(BAR_ICON_DP) * aspect) + 2 * pad;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                Math.round(dp(BAR_ICON_DP) * aspect) + 2 * pad,
-                LinearLayout.LayoutParams.MATCH_PARENT);
+                width, LinearLayout.LayoutParams.MATCH_PARENT);
         iv.setLayoutParams(lp);
     }
 
