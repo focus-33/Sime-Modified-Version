@@ -821,7 +821,6 @@ public class InputKernel {
             fireSetComposingText("");
             mode = KeyboardMode.CHINESE;
             previousMode = KeyboardMode.CHINESE;
-            chineseLayout = ChineseLayout.T9;
             returnToT9ChineseAfterSymbol = false;
             state.clearContext();
             contextualContextIds.clear();
