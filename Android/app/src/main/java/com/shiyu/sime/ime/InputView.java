@@ -229,6 +229,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             kernel.dismissPunctuationPickerPublic();
             return true;
         }
+        if (currentKeyboard instanceof PickerPanelView) {
+            return ((PickerPanelView) currentKeyboard).handleSystemBack();
+        }
         if (!(currentKeyboard instanceof SettingsKeyboardView)
                 && !isTemporaryBackPanel(currentKeyboard)) {
             return false;
@@ -552,6 +555,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             pp.setListener(new PickerPanelView.Listener() {
                 @Override public void onPick(String text) {
                     kernel.commitPanelText(text);
+                }
+                @Override public void onBack() {
+                    kernel.onKey(SimeKey.toBack());
                 }
             });
         }

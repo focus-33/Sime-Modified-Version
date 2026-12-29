@@ -31,11 +31,18 @@ public class PickerPanelView extends KeyboardView {
 
     public interface Listener {
         void onPick(String text);
+        default void onBack() {}
     }
 
     private final Tab activeTab;
     private final ClipboardStore clipboardStore;
     private LinearLayout listContainer;
+    private TextView leftAction;
+    private TextView rightAction;
+    private boolean editMode = false;
+    private float touchDownX;
+    private float touchDownY;
+    private boolean rowDragging = false;
     private Listener listener;
 
     public PickerPanelView(Context context, Tab tab) {
@@ -49,6 +56,18 @@ public class PickerPanelView extends KeyboardView {
         this.listener = l;
     }
 
+    /** Handle the device Back key without skipping the clipboard edit state. */
+    public boolean handleSystemBack() {
+        if (editMode) {
+            editMode = false;
+            updateHeaderActions();
+            renderList();
+        } else if (listener != null) {
+            listener.onBack();
+        }
+        return true;
+    }
+
     private void build() {
         // === Header row: import | tabs | export ===
         LinearLayout header = new LinearLayout(getContext());
@@ -59,8 +78,30 @@ public class PickerPanelView extends KeyboardView {
                 LayoutParams.MATCH_PARENT, dp(40));
         addView(header, headerLp);
 
-        View leftSpacer = new View(getContext());
-        header.addView(leftSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        // Left action: return to the main keyboard, or leave edit mode.
+        LinearLayout leftSlot = new LinearLayout(getContext());
+        leftSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        header.addView(leftSlot, new LinearLayout.LayoutParams(0,
+                LayoutParams.MATCH_PARENT, 1f));
+        leftAction = new TextView(getContext());
+        leftAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CALLOUT);
+        leftAction.setTextColor(theme.keyText);
+        leftAction.setGravity(Gravity.CENTER);
+        leftAction.setPadding(dp(8), 0, dp(8), 0);
+        leftAction.setMinWidth(dp(40));
+        leftAction.setBackground(makeRowBg(
+                theme.functionKeyBackground, theme.functionKeyBackgroundPressed));
+        leftAction.setOnClickListener(v -> {
+            if (editMode) {
+                editMode = false;
+                updateHeaderActions();
+                renderList();
+            } else if (listener != null) {
+                listener.onBack();
+            }
+        });
+        leftSlot.addView(leftAction, new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, dp(36)));
 
         // Keep the tab pill centered in both panels.
         LinearLayout tabPill = new LinearLayout(getContext());
@@ -71,26 +112,32 @@ public class PickerPanelView extends KeyboardView {
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         tabPill.addView(buildTab("剪切板", Tab.CLIPBOARD));
 
-        // The clipboard tab keeps its clear action; the personal dictionary
-        // uses an empty balancing slot so the centered tabs do not shift.
+        // Right action: enter edit mode, or clear the complete history.
         LinearLayout rightSlot = new LinearLayout(getContext());
-        rightSlot.setGravity(Gravity.CENTER);
+        rightSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         header.addView(rightSlot, new LinearLayout.LayoutParams(0,
                 LayoutParams.MATCH_PARENT, 1f));
-        if (activeTab == Tab.CLIPBOARD) {
-            TextView clearBtn = new TextView(getContext());
-            clearBtn.setText("🗑");
-            clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CALLOUT);
-            clearBtn.setTextColor(0xFFE53935);
-            clearBtn.setGravity(Gravity.CENTER);
-            clearBtn.setBackground(makeCircleBg(
-                    theme.functionKeyBackground, theme.functionKeyBackgroundPressed));
-            InputFeedbacks.wireClick(clearBtn, () -> {
+        rightAction = new TextView(getContext());
+        rightAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CALLOUT);
+        rightAction.setTextColor(theme.keyText);
+        rightAction.setGravity(Gravity.CENTER);
+        rightAction.setPadding(dp(8), 0, dp(8), 0);
+        rightAction.setMinWidth(dp(48));
+        rightAction.setBackground(makeRowBg(
+                theme.functionKeyBackground, theme.functionKeyBackgroundPressed));
+        rightAction.setOnClickListener(v -> {
+            if (editMode) {
                 clipboardStore.clearAll();
                 renderList();
-            });
-            rightSlot.addView(clearBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        }
+            } else {
+                editMode = true;
+                updateHeaderActions();
+                renderList();
+            }
+        });
+        rightSlot.addView(rightAction, new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, dp(36)));
+        updateHeaderActions();
 
         // === Body: scrollable list ===
         ScrollView scroll = new ScrollView(getContext());
@@ -122,6 +169,7 @@ public class PickerPanelView extends KeyboardView {
 
     private void renderList() {
         listContainer.removeAllViews();
+        updateHeaderActions();
         List<String> items = clipboardStore.getAll();
         if (items.isEmpty()) {
             TextView empty = new TextView(getContext());
@@ -140,7 +188,6 @@ public class PickerPanelView extends KeyboardView {
     }
 
     private View buildRow(int idx, String text) {
-        // Outer row holds: card (text) | edit button | delete button.
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -149,7 +196,6 @@ public class PickerPanelView extends KeyboardView {
         rowLp.bottomMargin = dp(6);
         row.setLayoutParams(rowLp);
 
-        // Card body: tappable to commit.
         TextView body = new TextView(getContext());
         body.setText(text);
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.BODY);
@@ -159,37 +205,81 @@ public class PickerPanelView extends KeyboardView {
         body.setPadding(dp(12), 0, dp(12), 0);
         body.setGravity(Gravity.CENTER_VERTICAL);
         body.setBackground(makeRowBg(theme.keyBackground, theme.keyBackgroundPressed));
-        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
-                0, LayoutParams.MATCH_PARENT, 1f);
-        body.setLayoutParams(bodyLp);
         body.setClickable(true);
         body.setFocusable(true);
-        InputFeedbacks.wireClick(body, () -> {
-            if (listener != null) listener.onPick(text);
+        body.setOnClickListener(v -> {
+            if (!editMode && listener != null) listener.onPick(text);
         });
-        row.addView(body);
-
-        // Delete button.
-        TextView del = new TextView(getContext());
-        del.setText("🗑");
-        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CALLOUT);
-        del.setTextColor(0xFFE53935);  // red 600 — matches the reference
-        del.setGravity(Gravity.CENTER);
-        del.setBackground(makeCircleBg(
-                theme.functionKeyBackground, theme.functionKeyBackgroundPressed));
-        LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
-                dp(36), dp(36));
-        delLp.leftMargin = dp(6);
-        del.setLayoutParams(delLp);
-        del.setClickable(true);
-        del.setFocusable(true);
-        InputFeedbacks.wireClick(del, () -> {
-            clipboardStore.removeAt(idx);
-            renderList();
+        body.setOnTouchListener((v, event) -> {
+            switch (event.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    touchDownX = event.getRawX();
+                    touchDownY = event.getRawY();
+                    rowDragging = false;
+                    body.setPressed(true);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - touchDownX;
+                    float dy = event.getRawY() - touchDownY;
+                    if (editMode && dx > dp(12) && dx > Math.abs(dy)) {
+                        rowDragging = true;
+                        body.setPressed(false);
+                        body.setTranslationX(dx);
+                        body.setAlpha(Math.max(0.72f,
+                                1f - 0.28f * dx / Math.max(1, body.getWidth())));
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    body.setPressed(false);
+                    if (rowDragging) {
+                        float distance = event.getRawX() - touchDownX;
+                        if (distance >= dp(48)) {
+                            body.setClickable(false);
+                            body.animate()
+                                    .translationX(body.getWidth())
+                                    .alpha(0f)
+                                    .setDuration(180)
+                                    .withEndAction(() -> {
+                                        clipboardStore.removeAt(idx);
+                                        renderList();
+                                    })
+                                    .start();
+                        } else {
+                            body.animate()
+                                    .translationX(0f)
+                                    .alpha(1f)
+                                    .setDuration(160)
+                                    .start();
+                        }
+                    } else if (!editMode) {
+                        body.performClick();
+                    }
+                    rowDragging = false;
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    body.setPressed(false);
+                    if (rowDragging) {
+                        body.animate()
+                                .translationX(0f)
+                                .alpha(1f)
+                                .setDuration(160)
+                                .start();
+                    }
+                    rowDragging = false;
+                    return true;
+                default:
+                    return true;
+            }
         });
-        row.addView(del);
-
+        row.addView(body, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         return row;
+    }
+
+    private void updateHeaderActions() {
+        if (leftAction == null || rightAction == null) return;
+        leftAction.setText("←");
+        rightAction.setText(editMode ? "全部删除" : "编辑");
     }
 
     private StateListDrawable makeRowBg(int normal, int pressed) {
