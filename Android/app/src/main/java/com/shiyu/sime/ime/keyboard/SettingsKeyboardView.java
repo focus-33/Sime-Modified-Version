@@ -51,7 +51,6 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private final SimePrefs prefs;
     private final Deque<SettingsNode> stack = new ArrayDeque<>();
-    private ScrollView settingsScroll;
 
     public SettingsKeyboardView(Context context) {
         super(context);
@@ -139,7 +138,6 @@ public class SettingsKeyboardView extends KeyboardView {
         addDivider(this, dp(20));
 
         ScrollView scroll = new ScrollView(getContext());
-        settingsScroll = scroll;
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         LinearLayout rows = new LinearLayout(getContext());
@@ -242,7 +240,7 @@ public class SettingsKeyboardView extends KeyboardView {
         if ("剪切板".equals(node.label)) return "查看和管理剪切板内容";
         if ("文本编辑".equals(node.label)) return "移动光标、选择和编辑文本";
         if ("繁体".equals(node.label)) {
-            return prefs.getTraditionalEnabled() ? "已开启繁体输出" : "已关闭繁体输出";
+            return "控制繁体中文输出";
         }
         return "";
     }
@@ -302,9 +300,7 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void onTraditionalSwitchChanged(boolean enabled) {
-        int scrollY = settingsScroll != null ? settingsScroll.getScrollY() : 0;
         setTraditionalEnabled(enabled);
-        renderTop(scrollY);
     }
 
     private void setTraditionalEnabled(boolean enabled) {
