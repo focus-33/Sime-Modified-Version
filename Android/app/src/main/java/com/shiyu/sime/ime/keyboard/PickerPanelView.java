@@ -213,25 +213,43 @@ public class PickerPanelView extends KeyboardView {
         body.setOnTouchListener((v, event) -> {
             switch (event.getAction()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    touchDownX = event.getX();
-                    touchDownY = event.getY();
+                    touchDownX = event.getRawX();
+                    touchDownY = event.getRawY();
                     rowDragging = false;
                     body.setPressed(true);
                     return true;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    float dx = event.getX() - touchDownX;
-                    float dy = event.getY() - touchDownY;
+                    float dx = event.getRawX() - touchDownX;
+                    float dy = event.getRawY() - touchDownY;
                     if (editMode && dx > dp(12) && dx > Math.abs(dy)) {
                         rowDragging = true;
+                        body.setPressed(false);
+                        body.setTranslationX(dx);
+                        body.setAlpha(Math.max(0.72f,
+                                1f - 0.28f * dx / Math.max(1, body.getWidth())));
                     }
                     return true;
                 case android.view.MotionEvent.ACTION_UP:
                     body.setPressed(false);
                     if (rowDragging) {
-                        float distance = event.getX() - touchDownX;
+                        float distance = event.getRawX() - touchDownX;
                         if (distance >= dp(48)) {
-                            clipboardStore.removeAt(idx);
-                            renderList();
+                            body.setClickable(false);
+                            body.animate()
+                                    .translationX(body.getWidth())
+                                    .alpha(0f)
+                                    .setDuration(180)
+                                    .withEndAction(() -> {
+                                        clipboardStore.removeAt(idx);
+                                        renderList();
+                                    })
+                                    .start();
+                        } else {
+                            body.animate()
+                                    .translationX(0f)
+                                    .alpha(1f)
+                                    .setDuration(160)
+                                    .start();
                         }
                     } else if (!editMode) {
                         body.performClick();
@@ -240,6 +258,13 @@ public class PickerPanelView extends KeyboardView {
                     return true;
                 case android.view.MotionEvent.ACTION_CANCEL:
                     body.setPressed(false);
+                    if (rowDragging) {
+                        body.animate()
+                                .translationX(0f)
+                                .alpha(1f)
+                                .setDuration(160)
+                                .start();
+                    }
                     rowDragging = false;
                     return true;
                 default:
@@ -253,7 +278,7 @@ public class PickerPanelView extends KeyboardView {
 
     private void updateHeaderActions() {
         if (leftAction == null || rightAction == null) return;
-        leftAction.setText(editMode ? "退出编辑" : "←");
+        leftAction.setText("←");
         rightAction.setText(editMode ? "全部删除" : "编辑");
     }
 
