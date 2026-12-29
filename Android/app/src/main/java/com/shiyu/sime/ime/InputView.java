@@ -226,12 +226,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             kernel.dismissPunctuationPickerPublic();
             return true;
         }
-        if (!(currentKeyboard instanceof NumberKeyboardView)
-                && !(currentKeyboard instanceof SymbolKeyboardView)
-                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView)
-                && !(currentKeyboard instanceof com.shiyu.sime.ime.keyboard.TextEditKeyboardView)
-                && !(currentKeyboard instanceof PickerPanelView)
-                && !(currentKeyboard instanceof SettingsKeyboardView)) {
+        if (!(currentKeyboard instanceof SettingsKeyboardView)
+                && !isTemporaryBackPanel(currentKeyboard)) {
             return false;
         }
         if (currentKeyboard instanceof SettingsKeyboardView) {
@@ -269,16 +265,21 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     private void onSettingsBack() {
         if (currentKeyboard instanceof SettingsKeyboardView) {
             ((SettingsKeyboardView) currentKeyboard).goBack();
-        } else if (currentKeyboard instanceof PickerPanelView
-                || currentKeyboard instanceof NumberKeyboardView
-                || currentKeyboard instanceof SymbolKeyboardView
-                || currentKeyboard instanceof com.shiyu.sime.ime.keyboard.TextEditKeyboardView
-                || currentKeyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView) {
+        } else if (isTemporaryBackPanel(currentKeyboard)) {
             // Sub-panel back: return to whatever the user came from
             // (typically CHINESE) by routing through TO_BACK like the
             // settings exit does.
             kernel.onKey(SimeKey.toBack());
         }
+    }
+
+    /** Panels that leave through the shared TO_BACK path (excluding settings navigation). */
+    private boolean isTemporaryBackPanel(KeyboardView keyboard) {
+        return keyboard instanceof NumberKeyboardView
+                || keyboard instanceof SymbolKeyboardView
+                || keyboard instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView
+                || keyboard instanceof com.shiyu.sime.ime.keyboard.TextEditKeyboardView
+                || keyboard instanceof PickerPanelView;
     }
 
     @Override
@@ -575,12 +576,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         // All utility panels place Back in the rightmost (normally Hide) slot,
         // leaving the settings gear available on the left.
         candidatesBar.setSettingsMode(false);
-        candidatesBar.setPanelBackAtRight(mode == KeyboardMode.SETTINGS
-                || mode == KeyboardMode.EMOJI
-                || mode == KeyboardMode.SYMBOL
-                || mode == KeyboardMode.NUMBER
-                || mode == KeyboardMode.CLIPBOARD
-                || mode == KeyboardMode.TEXT_EDIT);
+        candidatesBar.setPanelBackAtRight(
+                next instanceof SettingsKeyboardView || isTemporaryBackPanel(next));
         candidatesBar.setActiveShortcut(
                 mode == KeyboardMode.CLIPBOARD ? "clipboard"
                 : mode == KeyboardMode.TEXT_EDIT ? "textedit" : null);
