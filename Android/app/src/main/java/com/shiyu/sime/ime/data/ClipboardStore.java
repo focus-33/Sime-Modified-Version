@@ -3,6 +3,8 @@ package com.shiyu.sime.ime.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.shiyu.sime.ime.prefs.SimePrefs;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +23,7 @@ public class ClipboardStore {
     private static final String KEY_TIME_PREFIX = "clip_time_";
 
     private final SharedPreferences prefs;
+    private final SimePrefs settings;
 
     private static class Entry {
         final String text;
@@ -34,6 +37,7 @@ public class ClipboardStore {
 
     public ClipboardStore(Context context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        settings = new SimePrefs(context);
     }
 
     public List<String> getAll() {
@@ -50,10 +54,15 @@ public class ClipboardStore {
             if (text.equals(all.get(i).text)) all.remove(i);
         }
         all.add(0, new Entry(text, System.currentTimeMillis()));
-        while (all.size() > MAX_ITEMS) {
+        while (all.size() > getMaxItems()) {
             all.remove(all.size() - 1);
         }
         save(all);
+    }
+
+    /** Maximum number of entries allowed by the current clipboard setting. */
+    public int getMaxItems() {
+        return settings.getClipboardEnabled() ? MAX_ITEMS : 1;
     }
 
     public void removeAt(int index) {
@@ -99,6 +108,11 @@ public class ClipboardStore {
             valid.add(new Entry(text, savedAt));
         }
 
+        int maxItems = getMaxItems();
+        while (valid.size() > maxItems) {
+            valid.remove(valid.size() - 1);
+            changed = true;
+        }
         if (changed || valid.size() != count) save(valid);
         return valid;
     }
