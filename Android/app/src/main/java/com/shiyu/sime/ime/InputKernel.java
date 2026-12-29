@@ -2079,7 +2079,16 @@ public class InputKernel {
             String layoutId = learnedLayoutId();
             for (LearnedSentenceStore.Entry entry : exactLearnedEntries) {
                 if (tuning != null && tuning.isBlocked(entry.text)) continue;
-                DecodeResult learned = new DecodeResult(entry.text, entry.pinyin, consumedInput);
+                // A trailing T9 separator belongs to the next group boundary,
+                // not to this learned candidate's consumed span. InputState.select()
+                // will absorb it when the user confirms the remembered word.
+                int learnedConsumed = consumedInput;
+                if (chineseLayout == ChineseLayout.T9 && learnedConsumed > 0
+                        && state.buffer.charAt(state.buffer.length() - 1) == '\'') {
+                    learnedConsumed--;
+                }
+                DecodeResult learned = new DecodeResult(
+                        entry.text, entry.pinyin, learnedConsumed);
                 String key = candidateKey(learned);
                 if (memoryKeys.add(key)) {
                     learnedCandidates.add(learned);
