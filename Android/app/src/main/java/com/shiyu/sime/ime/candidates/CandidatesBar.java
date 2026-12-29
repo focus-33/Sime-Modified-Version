@@ -375,6 +375,9 @@ public class CandidatesBar extends FrameLayout {
     }
 
     public void setLanguageMode(KeyboardMode mode) {
+        // Utility panels are not language modes. Preserve the last real
+        // Chinese/English input mode while one of those panels is displayed.
+        if (mode != KeyboardMode.CHINESE && mode != KeyboardMode.ENGLISH) return;
         languageEnglish = (mode == KeyboardMode.ENGLISH);
         if (languageShortcut != null) {
             showPair(languageShortcut, "中", "EN", !languageEnglish);
