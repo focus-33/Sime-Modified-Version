@@ -553,6 +553,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 @Override public void onPick(String text) {
                     kernel.commitPanelText(text);
                 }
+                @Override public void onBack() {
+                    kernel.onKey(SimeKey.toBack());
+                }
             });
         }
         if (next instanceof com.shiyu.sime.ime.keyboard.EmojiPanelView) {
