@@ -120,6 +120,8 @@ public class CandidatesBar extends FrameLayout {
     private static final float PICKER_RAISE_FRACTION = 0.42f;
     /** True while the 1-key symbol list is shown: spread the symbols evenly. */
     private boolean pickerMode = false;
+    /** True when the shared picker strip is showing quick emojis rather than symbols. */
+    private boolean quickEmojiPickerMode = false;
     private boolean languageEnglish = false;
     private String activeShortcut = null;
     private boolean traditionalOn = false;
@@ -371,6 +373,13 @@ public class CandidatesBar extends FrameLayout {
         if (languageShortcut != null) {
             showPair(languageShortcut, "中", "EN", !languageEnglish);
         }
+    }
+
+    /** Keep quick emoji centered; the left shift is specific to the 1-key symbol strip. */
+    public void setQuickEmojiPickerMode(boolean quickEmojiPickerMode) {
+        if (this.quickEmojiPickerMode == quickEmojiPickerMode) return;
+        this.quickEmojiPickerMode = quickEmojiPickerMode;
+        applyPickerShift();
     }
 
     /** Highlight the shortcut whose panel is currently shown (or null). */
@@ -713,7 +722,13 @@ public class CandidatesBar extends FrameLayout {
             tv.setPadding(dp(12), dp(1), dp(12), dp(1));
             tv.setClickable(true);
             tv.setFocusable(true);
-            candidateContainer.addView(tv);
+            // New cells must receive picker weight on their first render too.
+            // The existing-cell weight pass above runs before this pool grows.
+            LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    pickerMode ? 1f : 0f);
+            candidateContainer.addView(tv, tvLp);
             candidatePool.add(tv);
             boundClickTargets.add(Integer.MIN_VALUE);
 
@@ -982,7 +997,8 @@ public class CandidatesBar extends FrameLayout {
 
     private void applyPickerShift() {
         if (activeView == null) return;
-        int shift = pickerMode ? Math.min(dp(8), dp(PICKER_SHIFT_LEFT_DP)) : 0;
+        int shift = pickerMode && !quickEmojiPickerMode
+                ? Math.min(dp(8), dp(PICKER_SHIFT_LEFT_DP)) : 0;
         int left = dp(8) - shift;
         int right = dp(8) + shift;
         if (activeView.getPaddingLeft() != left || activeView.getPaddingRight() != right) {
