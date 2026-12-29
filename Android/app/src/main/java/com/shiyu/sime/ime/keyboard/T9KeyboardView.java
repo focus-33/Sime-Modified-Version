@@ -51,6 +51,15 @@ public class T9KeyboardView extends KeyboardView {
         this.emojiRequestListener = listener;
     }
 
+    /** The candidate bar currently shows the idle quick punctuation / emoji strip. */
+    public void setQuickPickerVisible(boolean visible) {
+        this.quickPickerVisible = visible;
+    }
+
+    public void setOnQuickPickerDismissListener(Runnable listener) {
+        this.onQuickPickerDismiss = listener != null ? listener : () -> {};
+    }
+
     private static final String[] T9_LETTERS = {
             "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
     };
@@ -80,6 +89,9 @@ public class T9KeyboardView extends KeyboardView {
     private final Runnable[] leftItemActions = new Runnable[MAX_LEFT_ITEMS];
     private KeyboardContainer mainGrid;
     private KeyboardContainer rightCol;
+    private boolean quickPickerVisible;
+    private boolean backspaceDismissedPickerThisPress;
+    private Runnable onQuickPickerDismiss = () -> {};
 
     private boolean active = false;
     private List<InputKernel.PinyinAlt> pinyinAlts = java.util.Collections.emptyList();
@@ -193,11 +205,42 @@ public class T9KeyboardView extends KeyboardView {
         rightCol.setOnKeyEmitListener(this::emit);
         rightCol.setLayout(T9Layout.buildRightColumn());
         addView(rightCol, new LayoutParams(0, LayoutParams.MATCH_PARENT, 0.9f));
+        installBackspaceHandler();
 
         installDualStateHandlers();
         installDirectLetterGestures();
         refreshDualStateKeys();
         populateLeftStrip();
+    }
+
+    /**
+     * While an idle quick picker is visible, the delete key acts as Back.
+     * Suppress repeat events for the rest of that same press so holding the
+     * key cannot start deleting text immediately after the picker closes.
+     */
+    private void installBackspaceHandler() {
+        KeyView backspace = rightCol.findKeyById(T9Layout.ID_BACKSPACE);
+        if (backspace == null) return;
+        backspace.setTouchSequenceListener(new KeyView.TouchSequenceListener() {
+            @Override public void onStart(float screenX, float screenY) {
+                backspaceDismissedPickerThisPress = false;
+            }
+
+            @Override public void onMove(float screenX, float screenY) { }
+
+            @Override public void onEnd(float screenX, float screenY, boolean cancelled) {
+                backspaceDismissedPickerThisPress = false;
+            }
+        });
+        backspace.setListener((def, action) -> {
+            if (action != KeyView.KeyAction.CLICK) return;
+            if (quickPickerVisible) {
+                backspaceDismissedPickerThisPress = true;
+                onQuickPickerDismiss.run();
+            } else if (!backspaceDismissedPickerThisPress) {
+                emit(SimeKey.backspace());
+            }
+        });
     }
 
     /**
