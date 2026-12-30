@@ -141,6 +141,13 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         return !closed && generation == requestGeneration;
     }
 
+    /** Release translator resources when the translation panel is closed; downloaded models remain cached. */
+    public void releaseTranslator() {
+        requestGeneration++;
+        modelReady = false;
+        closeTranslator();
+    }
+
     private void closeTranslator() {
         if (translator != null) {
             translator.close();
