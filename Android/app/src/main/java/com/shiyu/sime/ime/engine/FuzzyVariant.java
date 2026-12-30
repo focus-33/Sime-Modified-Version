@@ -129,7 +129,7 @@ public final class FuzzyVariant {
 
     boolean matchesTargetUnits(String units, int offset) {
         if (units == null || units.isEmpty()) return false;
-        int unitCount = units.length() - units.replace("'", "").length();
+        int unitCount = units.replace("'", "").length();
         boolean checked = false;
         for (int i = 0; i < edits.size(); i++) {
             Edit edit = edits.get(i);
@@ -147,7 +147,7 @@ public final class FuzzyVariant {
 
     public String restoreUnits(String units, int offset) {
         if (units == null || units.isEmpty()) return units;
-        int unitCount = units.length() - units.replace("'", "").length();
+        int unitCount = units.replace("'", "").length();
         List<Edit> applicable = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
         for (int i = 0; i < edits.size(); i++) {
