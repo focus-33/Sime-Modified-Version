@@ -732,6 +732,7 @@ void Sime::InitNumNet(std::string_view start,
                 uint32_t category;
             };
             static constexpr DirectedRule kDirectedRules[] = {
+                {"eng", "en", 0},
                 {"beng", "ben", 0}, {"feng", "fen", 0}, {"geng", "gen", 0},
                 {"heng", "hen", 0}, {"keng", "ken", 0}, {"meng", "men", 0},
                 {"peng", "pen", 0}, {"reng", "ren", 0}, {"seng", "sen", 0},
