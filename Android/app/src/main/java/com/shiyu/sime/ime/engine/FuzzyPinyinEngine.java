@@ -157,22 +157,22 @@ public final class FuzzyPinyinEngine {
             String from = key(sourceSyllable, t9);
             String to = key(targetSyllable, t9);
             if (from.isEmpty() || to.isEmpty()) continue;
-                for (int i = 0; i + from.length() <= n; i++) {
-                    int end = i + from.length();
-                    if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
-                    FuzzyVariant variant = new FuzzyVariant(original,
-                            offset + i, offset + end, to, sourceSyllable,
-                            targetSyllable, rule.id);
-                    if (!variant.value.equals(original)) {
-                        // T9 digit strings can represent different pinyin
-                        // syllables (e.g. xing and ying). Keep distinct
-                        // source/target mappings even when their query digits
-                        // are identical; the decoded units identify the right one.
-                        String variantKey = variant.value + "\u0001" + (offset + i)
-                                + "\u0001" + sourceSyllable + "\u0001" + targetSyllable;
-                        ruleVariants.putIfAbsent(variantKey, variant);
-                    }
+            for (int i = 0; i + from.length() <= n; i++) {
+                int end = i + from.length();
+                if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
+                FuzzyVariant variant = new FuzzyVariant(original,
+                        offset + i, offset + end, to, sourceSyllable,
+                        targetSyllable, rule.id);
+                if (!variant.value.equals(original)) {
+                    // T9 digit strings can represent different pinyin
+                    // syllables (e.g. xing and ying). Keep distinct
+                    // source/target mappings even when their query digits
+                    // are identical; the decoded units identify the right one.
+                    String variantKey = variant.value + "\u0001" + (offset + i)
+                            + "\u0001" + sourceSyllable + "\u0001" + targetSyllable;
+                    ruleVariants.putIfAbsent(variantKey, variant);
                 }
+            }
             }
             byRule.add(new ArrayList<>(ruleVariants.entrySet()));
         }
