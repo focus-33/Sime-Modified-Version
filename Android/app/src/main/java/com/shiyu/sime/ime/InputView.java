@@ -255,7 +255,6 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     public void setTranslationMode(boolean active) {
         if (translationPanel != null) translationPanel.setVisibility(active ? VISIBLE : GONE);
         if (candidatesBar != null) candidatesBar.setTranslationActive(active);
-        if (active && expanded) setExpanded(false);
         requestLayout();
     }
 
