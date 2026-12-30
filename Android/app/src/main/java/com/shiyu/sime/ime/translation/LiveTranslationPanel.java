@@ -31,7 +31,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final SimeTheme theme;
     private final TextView sourceLanguageView;
     private final TextView targetLanguageView;
-    private final EditText sourceTextView;
+    private final SelectionEditText sourceTextView;
 
     private List<String> languages = new ArrayList<>();
     private String sourceLanguage = "zh";
