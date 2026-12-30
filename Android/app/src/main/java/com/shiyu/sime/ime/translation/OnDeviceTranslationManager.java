@@ -56,6 +56,8 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
 
     public void setLanguages(String source, String target) {
         if (source == null || target == null || source.equals(target)) return;
+        List<String> supported = getSupportedLanguages();
+        if (!supported.contains(source) || !supported.contains(target)) return;
         if (source.equals(sourceLanguage) && target.equals(targetLanguage)) return;
         sourceLanguage = source;
         targetLanguage = target;
@@ -82,7 +84,9 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         final long generation = ++requestGeneration;
         final String text = sourceText == null ? "" : sourceText;
         if (text.trim().isEmpty()) {
-            callback.onTranslated("");
+            mainHandler.post(() -> {
+                if (isCurrent(generation)) callback.onTranslated("");
+            });
             return;
         }
 
@@ -101,7 +105,13 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                         runTranslation(text, generation, callback);
                     })
                     .addOnFailureListener(error -> {
-                        if (isCurrent(generation)) callback.onFailure(error);
+                        mainHandler.post(() -> {
+                            mainHandler.post(() -> {
+                        mainHandler.post(() -> {
+                if (isCurrent(generation)) callback.onFailure(error);
+            });
+                    });
+                        });
                     });
         } catch (RuntimeException error) {
             if (isCurrent(generation)) callback.onFailure(error);
@@ -122,7 +132,9 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         if (active == null || !isCurrent(generation)) return;
         active.translate(text)
                 .addOnSuccessListener(result -> {
-                    if (isCurrent(generation)) callback.onTranslated(result);
+                    mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onTranslated(result);
+                    });
                 })
                 .addOnFailureListener(error -> {
                     if (isCurrent(generation)) callback.onFailure(error);
