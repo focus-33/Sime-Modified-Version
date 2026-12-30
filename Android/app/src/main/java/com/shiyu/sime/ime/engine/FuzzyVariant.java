@@ -19,7 +19,6 @@ public final class FuzzyVariant {
         final String sourceSyllable;
         final String targetSyllable;
         final int sourceStartUnits;
-        final int targetEndUnits;
 
         Edit(String original, int start, int end, String replacement,
              String sourceSyllable, String targetSyllable) {
@@ -30,7 +29,6 @@ public final class FuzzyVariant {
             this.sourceSyllable = sourceSyllable;
             this.targetSyllable = targetSyllable;
             sourceStartUnits = original.substring(0, start).replace("'", "").length();
-            targetEndUnits = sourceStartUnits + targetSyllable.length();
         }
     }
 
@@ -105,9 +103,17 @@ public final class FuzzyVariant {
         return false;
     }
 
-    private boolean matchesEdit(String units, Edit edit, int offset) {
-        if (units == null || units.isEmpty()) return false;
-        int wantedStart = edit.sourceStartUnits + offset;
+    private int transformedStartUnits(int editIndex) {
+        Edit edit = edits.get(editIndex);
+        int delta = 0;
+        for (int i = 0; i < editIndex; i++) {
+            Edit previous = edits.get(i);
+            delta += previous.targetSyllable.length() - previous.sourceSyllable.length();
+        }
+        return edit.sourceStartUnits + delta;
+    }
+
+    private boolean matchesEdit(String units, Edit edit, int wantedStart) {
         int flat = 0;
         int matched = 0;
         for (int i = 0; i < units.length(); i++) {
@@ -127,9 +133,11 @@ public final class FuzzyVariant {
         if (units == null || units.isEmpty()) return false;
         int unitCount = units.length() - units.replace("'", "").length();
         boolean checked = false;
-        for (Edit edit : edits) {
-            if (edit.targetEndUnits + offset > unitCount) continue;
-            if (!matchesEdit(units, edit, offset)) return false;
+        for (int i = 0; i < edits.size(); i++) {
+            Edit edit = edits.get(i);
+            int targetStart = transformedStartUnits(i);
+            if (targetStart + edit.targetSyllable.length() + offset > unitCount) continue;
+            if (!matchesEdit(units, edit, targetStart + offset)) return false;
             checked = true;
         }
         return checked;
@@ -143,33 +151,40 @@ public final class FuzzyVariant {
         if (units == null || units.isEmpty()) return units;
         int unitCount = units.length() - units.replace("'", "").length();
         List<Edit> applicable = new ArrayList<>();
-        for (Edit edit : edits) {
-            if (edit.targetEndUnits + offset > unitCount) continue;
-            if (!matchesEdit(units, edit, offset)) return units;
+        List<Integer> starts = new ArrayList<>();
+        for (int i = 0; i < edits.size(); i++) {
+            Edit edit = edits.get(i);
+            int targetStart = transformedStartUnits(i);
+            if (targetStart + edit.targetSyllable.length() + offset > unitCount) continue;
+            if (!matchesEdit(units, edit, targetStart + offset)) return units;
             applicable.add(edit);
+            starts.add(targetStart + offset);
         }
         if (applicable.isEmpty()) return units;
         StringBuilder out = new StringBuilder(units.length() + applicable.size() * 2);
         int flat = 0;
         int editIndex = 0;
         Edit active = applicable.get(editIndex);
+        int activeStart = starts.get(editIndex);
+        int activeEnd = activeStart + active.targetSyllable.length();
         for (int i = 0; i < units.length(); i++) {
             char c = units.charAt(i);
             if (c == 39) {
                 out.append(c);
                 continue;
             }
-            if (editIndex < applicable.size()
-                    && flat == active.sourceStartUnits + offset) {
+            if (editIndex < applicable.size() && flat == activeStart) {
                 out.append(active.sourceSyllable);
             }
-            if (editIndex < applicable.size()
-                    && flat >= active.sourceStartUnits + offset
-                    && flat < active.targetEndUnits + offset) {
+            if (editIndex < applicable.size() && flat >= activeStart && flat < activeEnd) {
                 flat++;
-                if (flat >= active.targetEndUnits + offset) {
+                if (flat >= activeEnd) {
                     editIndex++;
-                    if (editIndex < applicable.size()) active = applicable.get(editIndex);
+                    if (editIndex < applicable.size()) {
+                        active = applicable.get(editIndex);
+                        activeStart = starts.get(editIndex);
+                        activeEnd = activeStart + active.targetSyllable.length();
+                    }
                 }
                 continue;
             }
