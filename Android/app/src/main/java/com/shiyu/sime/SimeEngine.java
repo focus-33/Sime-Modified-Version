@@ -76,6 +76,7 @@ public class SimeEngine {
     private static native boolean nativeLoadUserSentence(String path);
     private static native boolean nativeSaveUserSentence(String path);
     private static native void nativeSetUserSentenceEnabled(boolean enabled);
+    private static native void nativeSetFuzzyPinyinEnabled(boolean enabled);
     private static native void nativeLearnUserSentence(int[] context, int[] tokens);
     private static native void nativeSetBlockedTexts(String[] texts);
 
@@ -96,6 +97,11 @@ public class SimeEngine {
     private int pendingUserSentenceSaves = 0;
     private static final int USER_SENTENCE_FLUSH_THRESHOLD = 8;
     private static final String USER_SENTENCE_FILENAME = "sentences.txt";
+
+    /** Update Native T9 fuzzy-pinyin matching immediately. */
+    public static void setFuzzyPinyinEnabled(boolean enabled) {
+        nativeSetFuzzyPinyinEnabled(enabled);
+    }
 
     public boolean isReady() {
         return ready;
