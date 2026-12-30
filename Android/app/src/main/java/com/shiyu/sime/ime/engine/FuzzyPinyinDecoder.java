@@ -8,9 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Adds one-step fuzzy-pinyin retrieval around an existing Decoder. Exact
- * results remain first; fuzzy results carry a score penalty and mapped input
- * offsets. The wrapped native decoder and its dictionary are not modified.
+ * Adds fuzzy-pinyin retrieval around an existing Decoder. Composite variants
+ * may replace several syllables; exact and fuzzy results share one score order.
  */
 public final class FuzzyPinyinDecoder implements Decoder {
     
@@ -180,7 +179,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
         String candidateUnits = restoreUnits
                 ? variant.restoreUnits(r.units, unitsOffset) : r.units;
         DecodeResult candidate = new DecodeResult(r.text, candidateUnits, mappedConsumed,
-                r.tokenIds, r.score, 1, 0f);
+                r.tokenIds, r.score, variant.matchCount(), 0f);
         DecodeResult old = best.get(key);
         if (old == null || candidate.score > old.score) {
             best.put(key, candidate);
@@ -197,8 +196,6 @@ public final class FuzzyPinyinDecoder implements Decoder {
         }
     }
 
-    /** Replace an exact candidate that ended inside the fuzzy syllable with
-     * its full-input fuzzy counterpart, preserving its original list position. */
     /** Merge exact and fuzzy results into one score-ordered candidate pool. */
     private static DecodeResult[] mergeExactAndFuzzy(DecodeResult[] exact,
                                                        List<DecodeResult> fuzzy,
