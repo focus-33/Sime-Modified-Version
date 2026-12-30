@@ -137,7 +137,7 @@ public final class FuzzyPinyinEngine {
                     if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
                     FuzzyVariant variant = new FuzzyVariant(original,
                             offset + i, offset + end, to, sourceSyllable,
-                            targetSyllable, rule.id, rule.penalty);
+                            targetSyllable, rule.id);
                     if (!variant.value.equals(original)) {
                         // T9 digit strings can represent different pinyin
                         // syllables (e.g. xing and ying). Keep distinct
