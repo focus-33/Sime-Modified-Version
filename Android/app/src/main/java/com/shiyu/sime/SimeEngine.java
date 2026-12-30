@@ -34,7 +34,7 @@ public class SimeEngine {
 
     private static boolean sLoaded = false;
     private static volatile boolean fuzzyPinyinEnabled = true;
-    private static volatile int fuzzyPinyinCategoryMask = 0x1f;
+    private static volatile int fuzzyPinyinCategoryMask = 0x0f;
 
     static {
         try {
