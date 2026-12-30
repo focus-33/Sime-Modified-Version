@@ -201,9 +201,9 @@ bool RestoreDirectedFuzzyPieces(const char* pieces,
     std::vector<std::string> syllables;
     for (const char* q = pieces; *q;) {
         const char* begin = q;
-        while (*q && *q != '\\'') ++q;
+        while (*q && *q != '\'') ++q;
         if (q > begin) syllables.emplace_back(begin, q - begin);
-        if (*q == '\\'') ++q;
+        if (*q == '\'') ++q;
     }
     std::sort(edits.begin(), edits.end(),
         [](const FuzzyRestoreEdit& a, const FuzzyRestoreEdit& b) {
@@ -225,7 +225,7 @@ bool RestoreDirectedFuzzyPieces(const char* pieces,
     }
     restored->clear();
     for (std::size_t i = 0; i < syllables.size(); ++i) {
-        if (i) restored->push_back('\\'');
+        if (i) restored->push_back('\'');
         restored->append(syllables[i]);
     }
     return true;
