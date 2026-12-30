@@ -331,6 +331,15 @@ void Sime::SetFuzzyPinyinEnabled(bool enabled) {
     manual_edge_cache_.clear();
 }
 
+void Sime::SetFuzzyPinyinCategoryMask(uint32_t mask) {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    mask &= 0x3f;
+    if (fuzzy_pinyin_category_mask_ == mask) return;
+    fuzzy_pinyin_category_mask_ = mask;
+    // Cached manual lattices contain category-specific fuzzy edges.
+    manual_edge_cache_.clear();
+}
+
 void Sime::SetBlockedTexts(const std::vector<std::string>& texts) {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     blocked_texts_.clear();
@@ -720,47 +729,48 @@ void Sime::InitNumNet(std::string_view start,
             // Directed fuzzy spellings: typed source -> dictionary target only.
             // The restored pieces retain the user's original spelling so that
             // candidate offsets and syllable boundaries remain aligned to input.
-            struct DirectedRule { const char* source; const char* target; };
+            struct DirectedRule { const char* source; const char* target; uint32_t category; };
             static constexpr DirectedRule kDirectedRules[] = {
-                {"ben", "beng"},
-                {"fen", "feng"},
-                {"gen", "geng"},
-                {"hen", "heng"},
-                {"ken", "keng"},
-                {"men", "meng"},
-                {"pen", "peng"},
-                {"ren", "reng"},
-                {"sen", "seng"},
-                {"wen", "weng"},
-                {"zen", "zeng"},
-                {"bin", "bing"},
-                {"jin", "jing"},
-                {"lin", "ling"},
-                {"min", "ming"},
-                {"pin", "ping"},
-                {"qin", "qing"},
-                {"xin", "xing"},
-                {"yin", "ying"},
-                {"xong", "xiong"},
-                {"jong", "jiong"},
-                {"qong", "qiong"},
-                {"cong", "cun"},
-                {"dong", "dun"},
-                {"gong", "gun"},
-                {"hong", "hun"},
-                {"jong", "jun"},
-                {"kong", "kun"},
-                {"long", "lun"},
-                {"qong", "qun"},
-                {"rong", "run"},
-                {"song", "sun"},
-                {"tong", "tun"},
-                {"xiong", "xun"},
-                {"yong", "yun"},
-                {"zong", "zun"},
-                {"xie", "xue"}
+                {"ben", "beng", 0},
+                {"fen", "feng", 0},
+                {"gen", "geng", 0},
+                {"hen", "heng", 0},
+                {"ken", "keng", 0},
+                {"men", "meng", 0},
+                {"pen", "peng", 0},
+                {"ren", "reng", 0},
+                {"sen", "seng", 0},
+                {"wen", "weng", 0},
+                {"zen", "zeng", 0},
+                {"bin", "bing", 1},
+                {"jin", "jing", 1},
+                {"lin", "ling", 1},
+                {"min", "ming", 1},
+                {"pin", "ping", 1},
+                {"qin", "qing", 1},
+                {"xin", "xing", 1},
+                {"yin", "ying", 1},
+                {"xong", "xiong", 2},
+                {"jong", "jiong", 2},
+                {"qong", "qiong", 2},
+                {"xiong", "xun", 3},
+                {"cong", "cun", 4},
+                {"dong", "dun", 4},
+                {"gong", "gun", 4},
+                {"hong", "hun", 4},
+                {"jong", "jun", 4},
+                {"kong", "kun", 4},
+                {"long", "lun", 4},
+                {"qong", "qun", 4},
+                {"rong", "run", 4},
+                {"song", "sun", 4},
+                {"tong", "tun", 4},
+                {"yong", "yun", 4},
+                {"zong", "zun", 4},
+                {"xie", "xue", 5}
             };
             for (const auto& rule : kDirectedRules) {
+                if ((fuzzy_pinyin_category_mask_ & (1u << rule.category)) == 0) continue;
                 const std::string source_keys = LettersToKeys(rule.source);
                 const std::string target_keys = LettersToKeys(rule.target);
                 if (source_keys.empty() || target_keys.empty()) continue;
