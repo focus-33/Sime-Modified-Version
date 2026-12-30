@@ -185,48 +185,51 @@ std::string MakeVocabSignature(const std::filesystem::path& dict_path,
     return ss.str();
 }
 
-// [PD-V23] Fuzzy en/eng, in/ing while the lattice is built.
-// `pieces` is a dictionary reading such as "ben'zi". The typed keys stand for a syllable
-// that differs by a final "g". `letter_pos` is the letter index (apostrophes not counted)
-// where the changed final starts ("en"/"in" or "eng"/"ing" in the DICTIONARY reading when
-// `add` is true / false respectively).
-//   add  == true : dictionary has "eng"/"ing" but the user typed "en"/"in"
-//                  -> the restored (typed) spelling drops the final 'g'
-//   add  == false: dictionary has "en"/"in" but the user typed "eng"/"ing"
-//                  -> the restored (typed) spelling gets a final 'g'
-// Succeeds only if the final sits exactly at the end of one syllable. The restored string
-// keeps the typed spelling so units/letter counts agree with the typed digits.
-bool RestoreDirectedFuzzyPieces(const char* pieces, std::size_t letter_pos,
-                                 std::string_view source, std::string_view target,
-                                 std::string* restored) {
-    if (pieces == nullptr || source.empty() || target.empty()) return false;
-    std::vector<std::string> syls;
-    for (const char* q = pieces; *q;) {
-        const char* b = q;
-        while (*q && *q != '\'') ++q;
-        if (q > b) syls.emplace_back(b, q - b);
-        if (*q == '\'') ++q;
-    }
-    std::size_t cum = 0;
-    for (std::size_t k = 0; k < syls.size(); ++k) {
-        const std::size_t n = syls[k].size();
-        if (letter_pos >= cum && letter_pos < cum + n) {
-            const std::size_t off = letter_pos - cum;
-            if (off + target.size() != n
-                    || syls[k].compare(off, target.size(), target) != 0) return false;
-            syls[k].replace(off, target.size(), source);
-            restored->clear();
-            for (std::size_t j = 0; j < syls.size(); ++j) {
-                if (j) restored->push_back('\'');
-                restored->append(syls[j]);
-            }
-            return true;
-        }
-        cum += n;
-    }
-    return false;
-}
+// Restore several fuzzy syllables in a dictionary reading, using T9-key
+// offsets in the transformed query. Edits are applied right-to-left so an
+// earlier replacement cannot shift the position of a later one.
+struct FuzzyRestoreEdit {
+    std::size_t target_key_pos = 0;
+    std::string source;
+    std::string target;
+};
 
+bool RestoreDirectedFuzzyPieces(const char* pieces,
+                                std::vector<FuzzyRestoreEdit> edits,
+                                std::string* restored) {
+    if (pieces == nullptr || edits.empty() || restored == nullptr) return false;
+    std::vector<std::string> syllables;
+    for (const char* q = pieces; *q;) {
+        const char* begin = q;
+        while (*q && *q != '\\'') ++q;
+        if (q > begin) syllables.emplace_back(begin, q - begin);
+        if (*q == '\\'') ++q;
+    }
+    std::sort(edits.begin(), edits.end(),
+        [](const FuzzyRestoreEdit& a, const FuzzyRestoreEdit& b) {
+            return a.target_key_pos > b.target_key_pos;
+        });
+    for (const auto& edit : edits) {
+        std::size_t key_offset = 0;
+        bool found = false;
+        for (auto& syllable : syllables) {
+            if (key_offset == edit.target_key_pos) {
+                if (syllable != edit.target) return false;
+                syllable = edit.source;
+                found = true;
+                break;
+            }
+            key_offset += LettersToKeys(syllable).size();
+        }
+        if (!found) return false;
+    }
+    restored->clear();
+    for (std::size_t i = 0; i < syllables.size(); ++i) {
+        if (i) restored->push_back('\\'');
+        restored->append(syllables[i]);
+    }
+    return true;
+}
 
 } // namespace
 
@@ -714,60 +717,44 @@ void Sime::InitNumNet(std::string_view start,
         // Pinyin DAT: lowercase only (no uppercase in pinyin)
         t9_emit(Dict::LetterPinyin, Dict::NumToLettersLower, 512, false);
 
-        // [PD-V23] Fuzzy en/eng, in/ing handled here, in the lattice, so one decode covers
-        // both readings and the language model picks the fitting words. The typed keys of
-        // "en"/"in" (36 / 46) may also stand for "eng"/"ing", and the keys of "eng"/"ing"
-        // (364 / 464) for "en"/"in". For every such place a variant key string is searched
-        // in the pinyin trie; a hit only becomes an edge when the dictionary reading really
-        // has the other form at that exact syllable end. Lengths are mapped back to the
-        // typed keys and fuzzy edges use ordinary pinyin scoring, with no fuzzy-specific penalty.
+        // Build T9 fuzzy edges from all enabled directed rules. Separate fuzzy
+        // syllables can be combined in one query, so a dictionary token may
+        // contain more than one fuzzy reading and still compete on its LM score.
         if (fuzzy_store != nullptr) {
-            constexpr std::size_t kFuzzyWindow = 24;  // PrefixSearchT9 never looks further
+            constexpr std::size_t kFuzzyWindow = 24;
+            constexpr std::size_t kMaxFuzzySingles = 24;
+            constexpr std::size_t kMaxFuzzyCombinations = 24;
             const std::size_t limit = std::min(num_suffix.size(), kFuzzyWindow);
             std::unordered_set<std::string> fuzzy_seen;
-            // Directed fuzzy spellings: typed source -> dictionary target only.
-            // The restored pieces retain the user's original spelling so that
-            // candidate offsets and syllable boundaries remain aligned to input.
-            struct DirectedRule { const char* source; const char* target; uint32_t category; };
-            static constexpr DirectedRule kDirectedRules[] = {
-                {"ben", "beng", 0},
-                {"fen", "feng", 0},
-                {"gen", "geng", 0},
-                {"hen", "heng", 0},
-                {"ken", "keng", 0},
-                {"men", "meng", 0},
-                {"pen", "peng", 0},
-                {"ren", "reng", 0},
-                {"sen", "seng", 0},
-                {"wen", "weng", 0},
-                {"zen", "zeng", 0},
-                {"bin", "bing", 1},
-                {"jin", "jing", 1},
-                {"lin", "ling", 1},
-                {"min", "ming", 1},
-                {"pin", "ping", 1},
-                {"qin", "qing", 1},
-                {"xin", "xing", 1},
-                {"yin", "ying", 1},
-                {"xong", "xiong", 2},
-                {"jong", "jiong", 2},
-                {"qong", "qiong", 2},
-                {"xiong", "xun", 3},
-                {"cong", "cun", 4},
-                {"dong", "dun", 4},
-                {"gong", "gun", 4},
-                {"hong", "hun", 4},
-                {"jong", "jun", 4},
-                {"kong", "kun", 4},
-                {"long", "lun", 4},
-                {"qong", "qun", 4},
-                {"rong", "run", 4},
-                {"song", "sun", 4},
-                {"tong", "tun", 4},
-                {"yong", "yun", 4},
-                {"zong", "zun", 4},
-                {"xie", "xue", 5}
+            struct DirectedRule {
+                const char* source;
+                const char* target;
+                uint32_t category;
             };
+            static constexpr DirectedRule kDirectedRules[] = {
+                {"ben", "beng", 0}, {"fen", "feng", 0}, {"gen", "geng", 0},
+                {"hen", "heng", 0}, {"ken", "keng", 0}, {"men", "meng", 0},
+                {"pen", "peng", 0}, {"ren", "reng", 0}, {"sen", "seng", 0},
+                {"wen", "weng", 0}, {"zen", "zeng", 0},
+                {"bin", "bing", 1}, {"jin", "jing", 1}, {"lin", "ling", 1},
+                {"min", "ming", 1}, {"pin", "ping", 1}, {"qin", "qing", 1},
+                {"xin", "xing", 1}, {"yin", "ying", 1},
+                {"xong", "xiong", 2}, {"jong", "jiong", 2}, {"qong", "qiong", 2},
+                {"xiong", "xun", 3},
+                {"cong", "cun", 4}, {"dong", "dun", 4}, {"gong", "gun", 4},
+                {"hong", "hun", 4}, {"jong", "jun", 4}, {"kong", "kun", 4},
+                {"long", "lun", 4}, {"qong", "qun", 4}, {"rong", "run", 4},
+                {"song", "sun", 4}, {"tong", "tun", 4}, {"yong", "yun", 4},
+                {"zong", "zun", 4}, {"xie", "xue", 5}
+            };
+            struct FuzzyEdit {
+                std::size_t source_pos;
+                std::string source_keys;
+                std::string target_keys;
+                std::string source;
+                std::string target;
+            };
+            std::vector<FuzzyEdit> edits;
             for (const auto& rule : kDirectedRules) {
                 if ((fuzzy_pinyin_category_mask_ & (1u << rule.category)) == 0) continue;
                 const std::string source_keys = LettersToKeys(rule.source);
@@ -775,39 +762,112 @@ void Sime::InitNumNet(std::string_view start,
                 if (source_keys.empty() || target_keys.empty()) continue;
                 for (std::size_t i = 0; i + source_keys.size() <= limit; ++i) {
                     if (num_suffix.substr(i, source_keys.size()) != source_keys) continue;
-                    std::string variant(num_suffix.substr(0, limit));
-                    variant.replace(i, source_keys.size(), target_keys);
-                    const std::size_t region_end = i + target_keys.size();
-                    auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
-                        variant, Dict::NumToLettersLower, 256);
-                    for (const auto& r : results) {
-                        if (r.length < region_end) continue;
-                        const long typed_len_signed = static_cast<long>(r.length)
-                                - static_cast<long>(target_keys.size())
-                                + static_cast<long>(source_keys.size());
-                        if (typed_len_signed < 0) continue;
-                        const std::size_t new_col = s
-                                + static_cast<std::size_t>(typed_len_signed);
-                        if (new_col > total) continue;
-                        auto entry = dict_.GetEntry(Dict::LetterPinyin, r.value);
-                        for (uint32_t k = 0; k < entry.count; ++k) {
-                            std::string restored;
-                            if (!RestoreDirectedFuzzyPieces(entry.items[k].pieces, i,
-                                    rule.source, rule.target, &restored)) continue;
-                            std::string key = std::to_string(entry.items[k].id);
-                            key += '@';
-                            key += std::to_string(new_col);
-                            key += '@';
-                            key += restored;
-                            if (!fuzzy_seen.insert(std::move(key)).second) continue;
-                            fuzzy_store->push_back(std::move(restored));
-                            net[s].es.push_back({s, new_col, entry.items[k].id,
-                                                 fuzzy_store->back().c_str(), 0, false,
-                                                 false, true});
-                        }
-                    }
+                    edits.push_back({i, source_keys, target_keys, rule.source, rule.target});
                 }
             }
+            std::sort(edits.begin(), edits.end(),
+                [](const FuzzyEdit& a, const FuzzyEdit& b) {
+                    if (a.source_pos != b.source_pos) return a.source_pos < b.source_pos;
+                    return a.target < b.target;
+                });
+
+            auto emit_fuzzy_variant = [&](const std::vector<std::size_t>& selected) {
+                if (selected.empty()) return;
+                std::string variant(num_suffix.substr(0, limit));
+                std::vector<FuzzyRestoreEdit> restore_edits;
+                long total_delta = 0;
+                std::size_t max_target_end = 0;
+                for (const auto index : selected) {
+                    const auto& edit = edits[index];
+                    const std::size_t target_start = static_cast<std::size_t>(
+                        static_cast<long>(edit.source_pos) + total_delta);
+                    const std::size_t target_end = target_start + edit.target_keys.size();
+                    restore_edits.push_back({target_start, edit.source, edit.target});
+                    max_target_end = std::max(max_target_end, target_end);
+                    total_delta += static_cast<long>(edit.target_keys.size())
+                            - static_cast<long>(edit.source_keys.size());
+                }
+                for (auto it = selected.rbegin(); it != selected.rend(); ++it) {
+                    const auto& edit = edits[*it];
+                    variant.replace(edit.source_pos, edit.source_keys.size(), edit.target_keys);
+                }
+                auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
+                    variant, Dict::NumToLettersLower, 256);
+                for (const auto& r : results) {
+                    if (r.length < max_target_end) continue;
+                    const long typed_len_signed = static_cast<long>(r.length) - total_delta;
+                    if (typed_len_signed <= 0) continue;
+                    const std::size_t new_col = s + static_cast<std::size_t>(typed_len_signed);
+                    if (new_col > total) continue;
+                    auto entry = dict_.GetEntry(Dict::LetterPinyin, r.value);
+                    for (uint32_t k = 0; k < entry.count; ++k) {
+                        std::string restored;
+                        if (!RestoreDirectedFuzzyPieces(entry.items[k].pieces,
+                                restore_edits, &restored)) continue;
+                        std::string key = std::to_string(entry.items[k].id);
+                        key += '@';
+                        key += std::to_string(new_col);
+                        key += '@';
+                        key += restored;
+                        if (!fuzzy_seen.insert(std::move(key)).second) continue;
+                        fuzzy_store->push_back(std::move(restored));
+                        net[s].es.push_back({s, new_col, entry.items[k].id,
+                                             fuzzy_store->back().c_str(), 0, false,
+                                             false, true});
+                    }
+                }
+            };
+
+            // Emit single-rule edges first, round-robin by source position so
+            // one spelling with several alternatives cannot crowd out another.
+            std::vector<std::vector<std::size_t>> by_position;
+            for (std::size_t i = 0; i < edits.size(); ++i) {
+                if (by_position.empty()
+                        || edits[by_position.back().front()].source_pos != edits[i].source_pos) {
+                    by_position.emplace_back();
+                }
+                by_position.back().push_back(i);
+            }
+            std::size_t singles_emitted = 0;
+            for (std::size_t round = 0; singles_emitted < kMaxFuzzySingles; ++round) {
+                bool any = false;
+                for (const auto& group : by_position) {
+                    if (round >= group.size()) continue;
+                    emit_fuzzy_variant({group[round]});
+                    ++singles_emitted;
+                    any = true;
+                    if (singles_emitted >= kMaxFuzzySingles) break;
+                }
+                if (!any) break;
+            }
+
+            // Add multi-syllable combinations. Only non-overlapping source
+            // syllables may be combined; combinations are capped to bound the
+            // number of trie queries for long numeric inputs.
+            std::vector<std::size_t> selected;
+            std::size_t combinations_emitted = 0;
+            auto visit_combinations = [&](auto&& self, std::size_t begin) -> void {
+                if (combinations_emitted >= kMaxFuzzyCombinations) return;
+                for (std::size_t i = begin; i < edits.size()
+                        && combinations_emitted < kMaxFuzzyCombinations; ++i) {
+                    if (!selected.empty()) {
+                        const auto& previous = edits[selected.back()];
+                        if (edits[i].source_pos
+                                < previous.source_pos + previous.source_keys.size()) continue;
+                    }
+                    selected.push_back(i);
+                    if (selected.size() >= 2) {
+                        emit_fuzzy_variant(selected);
+                        ++combinations_emitted;
+                    }
+                    if (i + 1 < edits.size()
+                            && combinations_emitted < kMaxFuzzyCombinations) {
+                        self(self, i + 1);
+                    }
+                    selected.pop_back();
+                }
+            };
+            visit_combinations(visit_combinations, 0);
         }
 
     }
