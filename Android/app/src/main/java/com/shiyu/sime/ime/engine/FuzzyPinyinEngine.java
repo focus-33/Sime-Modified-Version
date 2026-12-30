@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,6 +70,29 @@ public final class FuzzyPinyinEngine {
         return expand(digits, true);
     }
 
+    /**
+     * Return enabled fuzzy source syllables whose T9 codes match the beginning
+     * of the current digit group. This supplements the left syllable strip
+     * independently of whether native decoding returned a Hanzi candidate.
+     */
+    public static List<String> matchingT9SourceSyllables(String digits) {
+        if (!enabled || digits == null || digits.isEmpty()) {
+            return Collections.emptyList();
+        }
+        LinkedHashSet<String> matches = new LinkedHashSet<>();
+        int mask = categoryMask;
+        for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
+            if ((mask & (1 << rule.category)) == 0) continue;
+            if (!PINYIN_SYLLABLE_KEYS.contains(rule.to)) continue;
+            String sourceCode = encodeT9(rule.from);
+            if (!sourceCode.isEmpty() && sourceCode.length() <= digits.length()
+                    && digits.startsWith(sourceCode)) {
+                matches.add(rule.from);
+            }
+        }
+        return new ArrayList<>(matches);
+    }
+
     private static List<FuzzyVariant> expand(String input, boolean t9) {
         if (!enabled || input == null || input.isEmpty()) return Collections.emptyList();
         LinkedHashMap<String, FuzzyVariant> unique = new LinkedHashMap<>();
@@ -124,14 +148,15 @@ public final class FuzzyPinyinEngine {
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
             if ((categoryMask & (1 << rule.category)) == 0) continue;
             LinkedHashMap<String, FuzzyVariant> ruleVariants = new LinkedHashMap<>();
-            // Iterate dictionary-valid target syllables. The typed source
-            // spelling may intentionally be non-standard (e.g. "jong").
-            for (String targetSyllable : SYLLABLES) {
-                if (!targetSyllable.endsWith(rule.to)) continue;
-                String sourceSyllable = targetSyllable.substring(
-                        0, targetSyllable.length() - rule.to.length()) + rule.from;
-                String from = key(sourceSyllable, t9);
-                String to = key(targetSyllable, t9);
+            // Each setting is an explicit source-to-target mapping. Do not
+            // infer additional spellings from matching finals (for example,
+            // cheng->chen is not enabled by the explicit geng->gen rule).
+            String sourceSyllable = rule.from;
+            String targetSyllable = rule.to;
+            if (!PINYIN_SYLLABLE_KEYS.contains(targetSyllable)) continue;
+            String from = key(sourceSyllable, t9);
+            String to = key(targetSyllable, t9);
+            if (from.isEmpty() || to.isEmpty()) continue;
                 for (int i = 0; i + from.length() <= n; i++) {
                     int end = i + from.length();
                     if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
