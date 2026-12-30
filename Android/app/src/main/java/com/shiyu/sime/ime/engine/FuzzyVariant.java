@@ -110,7 +110,7 @@ public final class FuzzyVariant {
         int matched = 0;
         for (int i = 0; i < units.length(); i++) {
             char c = units.charAt(i);
-            if (c == ''') continue;
+            if (c == 39) continue;
             if (flat >= wantedStart && matched < edit.targetSyllable.length()) {
                 if (c != edit.targetSyllable.charAt(matched)) return false;
                 matched++;
