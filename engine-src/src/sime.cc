@@ -720,7 +720,7 @@ void Sime::InitNumNet(std::string_view start,
         // (364 / 464) for "en"/"in". For every such place a variant key string is searched
         // in the pinyin trie; a hit only becomes an edge when the dictionary reading really
         // has the other form at that exact syllable end. Lengths are mapped back to the
-        // typed keys and the edge carries FuzzyPenalty, so exact readings always rank first.
+        // typed keys and fuzzy edges use ordinary pinyin scoring, with no fuzzy-specific penalty.
         if (fuzzy_store != nullptr) {
             constexpr std::size_t kFuzzyWindow = 24;  // PrefixSearchT9 never looks further
             const std::size_t limit = std::min(num_suffix.size(), kFuzzyWindow);
