@@ -103,7 +103,7 @@ public class CandidatesBar extends FrameLayout {
     private final java.util.Map<String, View> shortcuts = new java.util.HashMap<>();
     private TextView languageShortcut;
     private TextView traditionalShortcut;
-    private TextView translationShortcut;
+    private ImageView translationShortcut;
     /** Share of the bar width, measured from the right edge, where the expand button is centred (0 = at the edge). */
     private float expandAlignFraction = 0f;
     /**
