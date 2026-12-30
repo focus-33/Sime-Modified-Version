@@ -33,6 +33,7 @@ public class SimeEngine {
     private static final String ASSET_VERSION_MARKER = ".deployed_version";
 
     private static boolean sLoaded = false;
+    private static volatile boolean fuzzyPinyinEnabled = true;
 
     static {
         try {
@@ -100,7 +101,8 @@ public class SimeEngine {
 
     /** Update Native T9 fuzzy-pinyin matching immediately. */
     public static void setFuzzyPinyinEnabled(boolean enabled) {
-        nativeSetFuzzyPinyinEnabled(enabled);
+        fuzzyPinyinEnabled = enabled;
+        if (nativeIsReady()) nativeSetFuzzyPinyinEnabled(enabled);
     }
 
     public boolean isReady() {
@@ -367,9 +369,9 @@ public class SimeEngine {
             String triePath = new File(dataDir, "sime.dict").getAbsolutePath();
             String modelPath = new File(dataDir, "sime.cnt").getAbsolutePath();
             if (!nativeLoadResources(triePath, modelPath)) {
-                
                 return;
             }
+            nativeSetFuzzyPinyinEnabled(fuzzyPinyinEnabled);
             // Load any persisted user-sentence history; vocab-signature
             // mismatch (LM regen) silently rejects the old file and a
             // fresh one is written on the next flush.
