@@ -27,6 +27,7 @@ namespace {
 
 std::unique_ptr<sime::Sime> g_sime;
 std::vector<sime::DecodeResult> g_results;
+bool g_fuzzy_pinyin_enabled = true;
 
 std::string jstringToString(JNIEnv* env, jstring js) {
     if (!js) return {};
@@ -441,6 +442,15 @@ Java_com_shiyu_sime_SimeEngine_nativeSaveUserSentence(
     if (!g_sime || !g_sime->Ready()) return JNI_FALSE;
     auto p = jstringToString(env, path);
     return g_sime->SaveUserSentence(p) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeSetFuzzyPinyinEnabled(
+    JNIEnv* /*env*/, jclass /*clazz*/, jboolean enabled) {
+    g_fuzzy_pinyin_enabled = static_cast<bool>(enabled);
+    if (g_sime && g_sime->Ready()) {
+        g_sime->SetFuzzyPinyinEnabled(g_fuzzy_pinyin_enabled);
+    }
 }
 
 JNIEXPORT void JNICALL
