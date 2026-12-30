@@ -18,6 +18,7 @@ public final class SimePrefs {
             "auto_space_english_words";
     private static final String KEY_TRADITIONAL_ENABLED = "traditional_enabled";
     private static final String KEY_CLIPBOARD_ENABLED = "clipboard_enabled";
+    private static final String KEY_FUZZY_PINYIN_ENABLED = "fuzzy_pinyin_enabled";
 
     private final SharedPreferences sp;
 
@@ -54,6 +55,15 @@ public final class SimePrefs {
 
     public void setClipboardEnabled(boolean enabled) {
         sp.edit().putBoolean(KEY_CLIPBOARD_ENABLED, enabled).apply();
+    }
+
+    /** Whether fuzzy pinyin matching is enabled (default: enabled). */
+    public boolean getFuzzyPinyinEnabled() {
+        return sp.getBoolean(KEY_FUZZY_PINYIN_ENABLED, true);
+    }
+
+    public void setFuzzyPinyinEnabled(boolean enabled) {
+        sp.edit().putBoolean(KEY_FUZZY_PINYIN_ENABLED, enabled).apply();
     }
 
     /** Insert a space when an English prediction follows an English word. */
