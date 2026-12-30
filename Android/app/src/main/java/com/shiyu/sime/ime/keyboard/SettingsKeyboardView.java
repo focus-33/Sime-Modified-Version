@@ -127,9 +127,9 @@ public class SettingsKeyboardView extends KeyboardView {
     private void renderFuzzyPinyinSettings() {
         fuzzySettingsPage = true;
         List<SettingItem> categories = new ArrayList<>();
-        categories.add(new SettingItem("en=eng", null, true,
+        categories.add(new SettingItem("eng=en", null, true,
                 FuzzyPinyinRules.CATEGORY_EN_ENG));
-        categories.add(new SettingItem("yin=ying", null, true,
+        categories.add(new SettingItem("ying=yin", null, true,
                 FuzzyPinyinRules.CATEGORY_IN_ING));
         categories.add(new SettingItem("ong=iong", null, true,
                 FuzzyPinyinRules.CATEGORY_ONG_IONG));
