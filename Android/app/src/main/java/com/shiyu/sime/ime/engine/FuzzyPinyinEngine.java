@@ -173,7 +173,6 @@ public final class FuzzyPinyinEngine {
                     ruleVariants.putIfAbsent(variantKey, variant);
                 }
             }
-            }
             byRule.add(new ArrayList<>(ruleVariants.entrySet()));
         }
 
