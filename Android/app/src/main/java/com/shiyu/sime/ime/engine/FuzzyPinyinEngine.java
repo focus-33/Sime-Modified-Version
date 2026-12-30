@@ -13,7 +13,8 @@ import java.util.Set;
  * rank candidates, or depend on Android classes, so it can be unit tested alone.
  */
 public final class FuzzyPinyinEngine {
-    public static final int MAX_VARIANTS = 8;
+    public static final int MAX_VARIANTS = 64;
+    private static final int MAX_SINGLE_VARIANTS = 24;
     private static volatile boolean enabled = true;
     private static volatile int categoryMask = FuzzyPinyinRules.ALL_CATEGORIES_MASK;
 
@@ -80,6 +81,8 @@ public final class FuzzyPinyinEngine {
             }
             chunkStart = i + 1;
         }
+        List<FuzzyVariant> singles = new ArrayList<>(unique.values());
+        addCombinations(input, singles, 0, new ArrayList<FuzzyVariant>(), unique);
         return new ArrayList<>(unique.values());
     }
 
@@ -171,13 +174,38 @@ public final class FuzzyPinyinEngine {
                 Map.Entry<String, FuzzyVariant> entry = ruleVariants.get(round);
                 String query = entry.getValue().value;
                 if (!selectedQueries.contains(query)
-                        && selectedQueries.size() >= MAX_VARIANTS) {
+                        && selectedQueries.size() >= MAX_SINGLE_VARIANTS) {
                     continue;
                 }
                 if (!out.containsKey(entry.getKey())) {
                     out.put(entry.getKey(), entry.getValue());
                     selectedQueries.add(query);
                 }
+            }
+        }
+    }
+
+ 
+    /** Add composite queries so separate fuzzy syllables can match in one decode. */
+    private static void addCombinations(String original, List<FuzzyVariant> singles,
+                                        int start, List<FuzzyVariant> chosen,
+                                        LinkedHashMap<String, FuzzyVariant> out) {
+        if (out.size() >= MAX_VARIANTS) return;
+        for (int i = start; i < singles.size() && out.size() < MAX_VARIANTS; i++) {
+            FuzzyVariant next = singles.get(i);
+            List<FuzzyVariant> combinedParts = new ArrayList<>(chosen);
+            combinedParts.add(next);
+            if (combinedParts.size() >= 2) {
+                FuzzyVariant combined = FuzzyVariant.combine(original, combinedParts);
+                if (combined != null && !combined.value.equals(original)) {
+                    String key = combined.value + "\\u0001" + combined.ruleId;
+                    out.putIfAbsent(key, combined);
+                }
+            }
+            if (i + 1 < singles.size() && out.size() < MAX_VARIANTS) {
+                chosen.add(next);
+                addCombinations(original, singles, i + 1, chosen, out);
+                chosen.remove(chosen.size() - 1);
             }
         }
     }
