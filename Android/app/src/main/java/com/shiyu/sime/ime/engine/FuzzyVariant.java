@@ -1,123 +1,189 @@
 package com.shiyu.sime.ime.engine;
 
-/** One single-substitution variant and its offset mapping back to typed input. */
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/** A fuzzy query containing one or more non-overlapping syllable substitutions. */
 public final class FuzzyVariant {
     public final String value;
     public final String ruleId;
     public final float penalty;
-    private final int sourceStart;
-    private final int sourceEnd;
-    private final int targetEnd;
-    private final String sourceSyllable;
-    private final String targetSyllable;
-    private final int sourceStartUnits;
-    private final int targetEndUnits;
+
+    private static final class Edit {
+        final int sourceStart;
+        final int sourceEnd;
+        final String sourceKey;
+        final String targetKey;
+        final String sourceSyllable;
+        final String targetSyllable;
+        final int sourceStartUnits;
+        final int targetEndUnits;
+
+        Edit(String original, int start, int end, String replacement,
+             String sourceSyllable, String targetSyllable) {
+            sourceStart = start;
+            sourceEnd = end;
+            sourceKey = original.substring(start, end);
+            targetKey = replacement;
+            this.sourceSyllable = sourceSyllable;
+            this.targetSyllable = targetSyllable;
+            sourceStartUnits = original.substring(0, start).replace("'", "").length();
+            targetEndUnits = sourceStartUnits + targetSyllable.length();
+        }
+    }
+
+    private final List<Edit> edits;
 
     FuzzyVariant(String original, int sourceStart, int sourceEnd,
                  String replacement, String sourcePinyinSyllable,
                  String targetPinyinSyllable, String ruleId, float penalty) {
-        this.value = original.substring(0, sourceStart) + replacement
-                + original.substring(sourceEnd);
-        this.sourceStart = sourceStart;
-        this.sourceEnd = sourceEnd;
-        this.targetEnd = sourceStart + replacement.length();
-        // For T9 variants, original/replacement contain digits, but decoder
-        // units contain pinyin letters. Keep the pinyin spellings separately
-        // so restoring units never inserts T9 digits into the preedit.
-        this.sourceSyllable = sourcePinyinSyllable;
-        this.targetSyllable = targetPinyinSyllable;
-        this.sourceStartUnits = original.substring(0, sourceStart).replace("\'", "").length();
-        this.targetEndUnits = sourceStartUnits + targetPinyinSyllable.length();
+        this(original, Collections.singletonList(new Edit(original, sourceStart,
+                sourceEnd, replacement, sourcePinyinSyllable, targetPinyinSyllable)),
+                ruleId);
+    }
+
+    private FuzzyVariant(String original, List<Edit> edits, String ruleId) {
+        List<Edit> ordered = new ArrayList<>(edits);
+        ordered.sort(Comparator.comparingInt(edit -> edit.sourceStart));
+        StringBuilder query = new StringBuilder(original.length() + 8);
+        int cursor = 0;
+        for (Edit edit : ordered) {
+            if (edit.sourceStart < cursor) throw new IllegalArgumentException("Overlapping fuzzy edits");
+            query.append(original, cursor, edit.sourceStart).append(edit.targetKey);
+            cursor = edit.sourceEnd;
+        }
+        query.append(original, cursor, original.length());
+        this.value = query.toString();
         this.ruleId = ruleId;
-        this.penalty = penalty;
+        this.penalty = 0f;
+        this.edits = Collections.unmodifiableList(ordered);
     }
 
-    /** Compact source/target description used by opt-in runtime diagnostics. */
+    static FuzzyVariant combine(String original, List<FuzzyVariant> variants) {
+        List<Edit> combined = new ArrayList<>();
+        StringBuilder ids = new StringBuilder();
+        for (FuzzyVariant variant : variants) {
+            if (variant == null) return null;
+            for (Edit edit : variant.edits) {
+                for (Edit existing : combined) {
+                    if (edit.sourceStart < existing.sourceEnd
+                            && existing.sourceStart < edit.sourceEnd) return null;
+                }
+                combined.add(edit);
+            }
+            if (ids.length() > 0) ids.append('+');
+            ids.append(variant.ruleId);
+        }
+        if (combined.size() < 2) return null;
+        return new FuzzyVariant(original, combined, ids.toString());
+    }
+
     String diagnosticInfo() {
-        return ruleId + " " + sourceSyllable + "->" + targetSyllable
-                + " sourceRange=" + sourceStart + ".." + sourceEnd
-                + " query=" + value;
+        return ruleId + " query=" + value + " edits=" + edits.size();
     }
 
-    /** True when an exact result stops inside the original syllable being fuzzy-matched. */
     public boolean consumesPartialSource(int originalConsumed) {
         return consumesPartialSource(originalConsumed, 0);
     }
 
     public boolean consumesPartialSource(int originalConsumed, int offset) {
         int relative = originalConsumed - offset;
-        return relative > sourceStart && relative < sourceEnd;
-    }
-
-    boolean coversChangedSyllable(int mappedConsumed, int offset) {
-        return mappedConsumed >= sourceEnd + offset;
-    }
-
-    /** True when decoder units contain this variant's target syllable at its exact offset. */
-    boolean matchesTargetUnits(String units, int offset) {
-        if (units == null || units.isEmpty()) return false;
-        int wantedStart = sourceStartUnits + offset;
-        int flatIndex = 0;
-        int matched = 0;
-        for (int i = 0; i < units.length(); i++) {
-            char c = units.charAt(i);
-            if (c == '\'') continue;
-            if (flatIndex >= wantedStart && matched < targetSyllable.length()) {
-                if (c != targetSyllable.charAt(matched)) return false;
-                matched++;
-                if (matched == targetSyllable.length()) return true;
-            }
-            flatIndex++;
+        for (Edit edit : edits) {
+            if (relative > edit.sourceStart && relative < edit.sourceEnd) return true;
         }
         return false;
     }
 
-    /**
-     * Restores the original spelling in a decoder's segmented units while
-     * preserving apostrophe boundaries. The decoder may return units in the
-     * transformed spelling (for example yuan'yin); UI/state must retain the
-     * user's actual input spelling (yuan'ying).
-     */
+    boolean coversChangedSyllable(int mappedConsumed, int offset) {
+        for (Edit edit : edits) {
+            if (mappedConsumed >= edit.sourceEnd + offset) return true;
+        }
+        return false;
+    }
+
+    private boolean matchesEdit(String units, Edit edit, int offset) {
+        if (units == null || units.isEmpty()) return false;
+        int wantedStart = edit.sourceStartUnits + offset;
+        int flat = 0;
+        int matched = 0;
+        for (int i = 0; i < units.length(); i++) {
+            char c = units.charAt(i);
+            if (c == ''') continue;
+            if (flat >= wantedStart && matched < edit.targetSyllable.length()) {
+                if (c != edit.targetSyllable.charAt(matched)) return false;
+                matched++;
+                if (matched == edit.targetSyllable.length()) return true;
+            }
+            flat++;
+        }
+        return false;
+    }
+
+    boolean matchesTargetUnits(String units, int offset) {
+        if (units == null || units.isEmpty()) return false;
+        boolean checked = false;
+        for (Edit edit : edits) {
+            if (matchesEdit(units, edit, offset)) {
+                checked = true;
+                continue;
+            }
+            return false;
+        }
+        return checked;
+    }
+
     public String restoreUnits(String units) {
         return restoreUnits(units, 0);
     }
 
     public String restoreUnits(String units, int offset) {
-        if (units == null || units.isEmpty() || !matchesTargetUnits(units, offset)) return units;
-        StringBuilder out = new StringBuilder(units.length() + 2);
-        int flatIndex = 0;
-        boolean restored = false;
-        int skipUntil = targetEndUnits + offset;
+        if (units == null || units.isEmpty()) return units;
+        for (Edit edit : edits) {
+            if (!matchesEdit(units, edit, offset)) return units;
+        }
+        StringBuilder out = new StringBuilder(units.length() + edits.size() * 2);
+        int flat = 0;
+        int editIndex = 0;
+        Edit active = edits.get(editIndex);
         for (int i = 0; i < units.length(); i++) {
             char c = units.charAt(i);
-            if (c == '\'') {
+            if (c == ''') {
                 out.append(c);
                 continue;
             }
-            if (!restored && flatIndex == sourceStartUnits + offset) {
-                out.append(sourceSyllable);
-                restored = true;
+            if (editIndex < edits.size()
+                    && flat == active.sourceStartUnits + offset) {
+                out.append(active.sourceSyllable);
             }
-            if (restored && flatIndex < skipUntil) {
-                flatIndex++;
+            if (editIndex < edits.size()
+                    && flat >= active.sourceStartUnits + offset
+                    && flat < active.targetEndUnits + offset) {
+                flat++;
+                if (flat >= active.targetEndUnits + offset) {
+                    editIndex++;
+                    if (editIndex < edits.size()) active = edits.get(editIndex);
+                }
                 continue;
             }
             out.append(c);
-            flatIndex++;
+            flat++;
         }
-        return restored ? out.toString() : units;
+        return out.toString();
     }
 
-    /**
-     * Maps a consumed offset in the variant back to the user's original input.
-     * Offsets inside the substituted syllable are rejected: a partial match of
-     * a transformed syllable must not be reported as a valid original prefix.
-     */
+    /** Maps a transformed-query offset back to the user's original input. */
     public int mapConsumed(int variantConsumed) {
         if (variantConsumed < 0) return -1;
-        if (variantConsumed <= sourceStart) return variantConsumed;
-        if (variantConsumed < targetEnd) return -1;
-        if (variantConsumed == targetEnd) return sourceEnd;
-        return variantConsumed + (sourceEnd - targetEnd);
+        int delta = 0;
+        for (Edit edit : edits) {
+            int targetStart = edit.sourceStart + delta;
+            int targetEnd = targetStart + edit.targetKey.length();
+            if (variantConsumed <= targetStart) return variantConsumed - delta;
+            if (variantConsumed < targetEnd) return -1;
+            delta += edit.targetKey.length() - (edit.sourceEnd - edit.sourceStart);
+        }
+        return variantConsumed - delta;
     }
 }
