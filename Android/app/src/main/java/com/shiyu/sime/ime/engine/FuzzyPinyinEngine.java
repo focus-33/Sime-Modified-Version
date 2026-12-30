@@ -14,6 +14,15 @@ import java.util.Set;
  */
 public final class FuzzyPinyinEngine {
     public static final int MAX_VARIANTS = 8;
+    private static volatile boolean enabled = true;
+
+    public static void setEnabled(boolean value) {
+        enabled = value;
+    }
+
+    public static boolean isEnabled() {
+        return enabled;
+    }
 
     private static final List<String> SYLLABLES;
     private static final Set<String> PINYIN_SYLLABLE_KEYS;
@@ -51,7 +60,7 @@ public final class FuzzyPinyinEngine {
     }
 
     private static List<FuzzyVariant> expand(String input, boolean t9) {
-        if (input == null || input.isEmpty()) return Collections.emptyList();
+        if (!enabled || input == null || input.isEmpty()) return Collections.emptyList();
         LinkedHashMap<String, FuzzyVariant> unique = new LinkedHashMap<>();
         int chunkStart = 0;
         for (int i = 0; i <= input.length(); i++) {
