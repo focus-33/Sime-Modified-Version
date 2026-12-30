@@ -171,11 +171,10 @@ public class CandidatesBar extends FrameLayout {
         addToIdle(idleLeftButton);
 
         // Shortcuts, in order, right after the settings gear.
-        // 简繁转换 occupies the former 表情 shortcut position.
+        // The translation icon takes the former clipboard slot.
         addTraditionalShortcut();
-        addShortcut("clipboard", com.shiyu.sime.R.drawable.ic_toolbar_clipboard);
-        addShortcut("textedit", com.shiyu.sime.R.drawable.ic_toolbar_textedit);
         addTranslationShortcut();
+        addShortcut("textedit", com.shiyu.sime.R.drawable.ic_toolbar_textedit);
         addLanguageShortcut();
 
         idleRightButton = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_hide);
@@ -362,17 +361,16 @@ public class CandidatesBar extends FrameLayout {
     }
 
     private void addTranslationShortcut() {
-        translationShortcut = pairCell("translation");
-        translationShortcut.setText("Google 翻译");
-        translationShortcut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        translationShortcut = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_translate);
         translationShortcut.setContentDescription("Translate with Google");
         InputFeedbacks.wireClick(translationShortcut,
                 () -> listener.onTranslationClick());
+        addToIdle(translationShortcut);
     }
 
     public void setTranslationActive(boolean active) {
         if (translationShortcut != null) {
-            translationShortcut.setTextColor(
+            translationShortcut.setColorFilter(
                     active ? theme.accentColor : theme.barForeground);
         }
     }
