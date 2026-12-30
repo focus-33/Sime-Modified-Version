@@ -395,6 +395,14 @@ bool Sime::SaveUserSentence(const std::filesystem::path& path) const {
         [this](TokenID id) { return TokenText(id); });
 }
 
+void Sime::SetFuzzyPinyinEnabled(bool enabled) {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    if (fuzzy_pinyin_enabled_ == enabled) return;
+    fuzzy_pinyin_enabled_ = enabled;
+    // Cached manual lattices contain fuzzy edges; rebuild them under the new setting.
+    manual_edge_cache_.clear();
+}
+
 void Sime::SetBlockedTexts(const std::vector<std::string>& texts) {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     blocked_texts_.clear();
@@ -592,7 +600,8 @@ bool Sime::RestoreManualEdges(std::string_view input,
         for (const auto& cached : source_edges) {
             const std::size_t max_relative_end =
                 i == input.size() ? 1 : input.size() - i;
-            if (cached.english || cached.end > max_relative_end) continue;
+            if (cached.english || (cached.fuzzy && !fuzzy_pinyin_enabled_)
+                    || cached.end > max_relative_end) continue;
             pieces_store->push_back(cached.pieces);
             Link edge;
             edge.start = i;
@@ -1247,7 +1256,8 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     const bool restored_from_cache =
         RestoreManualEdges(combined_input, net, &fuzzy_store);
     if (!restored_from_cache) {
-        InitNumNet(start, nums, net, /*expansion=*/true, &fuzzy_store);
+        InitNumNet(start, nums, net, /*expansion=*/true,
+                fuzzy_pinyin_enabled_ ? &fuzzy_store : nullptr);
         CacheManualEdges(combined_input, net);
     }
     // Penalties depend on the new suffix's total length and origin, so they
