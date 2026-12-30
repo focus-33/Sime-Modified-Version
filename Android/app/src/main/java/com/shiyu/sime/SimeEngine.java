@@ -34,6 +34,7 @@ public class SimeEngine {
 
     private static boolean sLoaded = false;
     private static volatile boolean fuzzyPinyinEnabled = true;
+    private static volatile int fuzzyPinyinCategoryMask = 0x3f;
 
     static {
         try {
@@ -78,6 +79,7 @@ public class SimeEngine {
     private static native boolean nativeSaveUserSentence(String path);
     private static native void nativeSetUserSentenceEnabled(boolean enabled);
     private static native void nativeSetFuzzyPinyinEnabled(boolean enabled);
+    private static native void nativeSetFuzzyPinyinCategoryMask(int mask);
     private static native void nativeLearnUserSentence(int[] context, int[] tokens);
     private static native void nativeSetBlockedTexts(String[] texts);
 
@@ -103,6 +105,12 @@ public class SimeEngine {
     public static void setFuzzyPinyinEnabled(boolean enabled) {
         fuzzyPinyinEnabled = enabled;
         if (nativeIsReady()) nativeSetFuzzyPinyinEnabled(enabled);
+    }
+
+    /** Update the enabled Native T9 fuzzy-pinyin rule categories. */
+    public static void setFuzzyPinyinCategoryMask(int mask) {
+        fuzzyPinyinCategoryMask = mask & 0x3f;
+        if (nativeIsReady()) nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
     }
 
     public boolean isReady() {
@@ -372,6 +380,7 @@ public class SimeEngine {
                 return;
             }
             nativeSetFuzzyPinyinEnabled(fuzzyPinyinEnabled);
+            nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
             // Load any persisted user-sentence history; vocab-signature
             // mismatch (LM regen) silently rejects the old file and a
             // fresh one is written on the next flush.
