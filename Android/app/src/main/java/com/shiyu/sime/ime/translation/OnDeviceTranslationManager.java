@@ -1,0 +1,149 @@
+package com.shiyu.sime.ime.translation;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.google.mlkit.nl.translate.DownloadConditions;
+import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Owns the on-device ML Kit translator used by Sime's live-translation mode.
+ * Translation text is never sent to a cloud translation endpoint.
+ */
+public final class OnDeviceTranslationManager implements AutoCloseable {
+
+    public interface Callback {
+        void onTranslated(String text);
+        void onFailure(Exception error);
+    }
+
+    private final Context appContext;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private String sourceLanguage = TranslateLanguage.CHINESE;
+    private String targetLanguage = TranslateLanguage.ENGLISH;
+    private Translator translator;
+    private boolean modelReady;
+    private long requestGeneration;
+    private boolean closed;
+
+    public OnDeviceTranslationManager(Context context) {
+        appContext = context.getApplicationContext();
+    }
+
+    /** ML Kit's complete supported-language set, sorted by localized display name. */
+    public static List<String> getSupportedLanguages() {
+        List<String> languages = new ArrayList<>(TranslateLanguage.getAllLanguages());
+        Collections.sort(languages, (a, b) ->
+                languageName(a).compareToIgnoreCase(languageName(b)));
+        return Collections.unmodifiableList(languages);
+    }
+
+    public static String languageName(String languageTag) {
+        Locale locale = Locale.forLanguageTag(languageTag);
+        String name = locale.getDisplayName(Locale.getDefault());
+        return name == null || name.trim().isEmpty() ? languageTag : name;
+    }
+
+    public void setLanguages(String source, String target) {
+        if (source == null || target == null || source.equals(target)) return;
+        if (source.equals(sourceLanguage) && target.equals(targetLanguage)) return;
+        sourceLanguage = source;
+        targetLanguage = target;
+        requestGeneration++;
+        modelReady = false;
+        closeTranslator();
+    }
+
+    public String getSourceLanguage() {
+        return sourceLanguage;
+    }
+
+    public String getTargetLanguage() {
+        return targetLanguage;
+    }
+
+    /** Invalidates an in-flight result without destroying the cached model. */
+    public void cancelPending() {
+        requestGeneration++;
+    }
+
+    public void translate(String sourceText, Callback callback) {
+        if (closed || callback == null) return;
+        final long generation = ++requestGeneration;
+        final String text = sourceText == null ? "" : sourceText;
+        if (text.trim().isEmpty()) {
+            callback.onTranslated("");
+            return;
+        }
+
+        try {
+            ensureTranslator();
+            if (modelReady) {
+                runTranslation(text, generation, callback);
+                return;
+            }
+
+            DownloadConditions conditions = new DownloadConditions.Builder().build();
+            translator.downloadModelIfNeeded(conditions)
+                    .addOnSuccessListener(unused -> {
+                        if (!isCurrent(generation)) return;
+                        modelReady = true;
+                        runTranslation(text, generation, callback);
+                    })
+                    .addOnFailureListener(error -> {
+                        if (isCurrent(generation)) callback.onFailure(error);
+                    });
+        } catch (RuntimeException error) {
+            if (isCurrent(generation)) callback.onFailure(error);
+        }
+    }
+
+    private void ensureTranslator() {
+        if (translator != null) return;
+        TranslatorOptions options = new TranslatorOptions.Builder()
+                .setSourceLanguage(sourceLanguage)
+                .setTargetLanguage(targetLanguage)
+                .build();
+        translator = Translation.getClient(options);
+    }
+
+    private void runTranslation(String text, long generation, Callback callback) {
+        Translator active = translator;
+        if (active == null || !isCurrent(generation)) return;
+        active.translate(text)
+                .addOnSuccessListener(result -> {
+                    if (isCurrent(generation)) callback.onTranslated(result);
+                })
+                .addOnFailureListener(error -> {
+                    if (isCurrent(generation)) callback.onFailure(error);
+                });
+    }
+
+    private boolean isCurrent(long generation) {
+        return !closed && generation == requestGeneration;
+    }
+
+    private void closeTranslator() {
+        if (translator != null) {
+            translator.close();
+            translator = null;
+        }
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        requestGeneration++;
+        closeTranslator();
+    }
+}
