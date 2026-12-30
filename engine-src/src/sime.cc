@@ -763,7 +763,7 @@ void Sime::InitNumNet(std::string_view start,
                 {"zhong", "zhun", 4}, {"chong", "chun", 4},
                 {"shong", "shun", 3},
                 {"xiong", "xun", 3},
-                {"xuan", "xian", 6}, {"teng", "tun", 6}, {"xie", "xue", 6}
+                {"xuan", "xian", 6}, {"teng", "tun", 6}, {"xie", "xue", 6}, {"che", "ce", 6}
             };
             struct FuzzyEdit {
                 std::size_t source_pos;
