@@ -47,53 +47,6 @@ public final class LiveTranslationPanel extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(Color.parseColor("#F7EAF0"));
 
-        LinearLayout titleRow = new LinearLayout(context);
-        titleRow.setOrientation(HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.setPadding(dp(12), 0, dp(12), 0);
-        addView(titleRow, new LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(42)));
-
-        TextView backView = new TextView(context);
-        backView.setText("←");
-        backView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        backView.setTextColor(Color.parseColor("#333238"));
-        backView.setGravity(Gravity.CENTER);
-        backView.setContentDescription("关闭翻译");
-        backView.setOnClickListener(v -> {
-            if (listener != null) listener.onCloseRequested();
-        });
-        titleRow.addView(backView, new LayoutParams(dp(42), LayoutParams.MATCH_PARENT));
-
-        TextView titleView = new TextView(context);
-        titleView.setText("翻译");
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        titleView.setTextColor(Color.parseColor("#29272C"));
-        titleView.setTypeface(null, Typeface.BOLD);
-        titleRow.addView(titleView, new LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-
-        TextView attributionView = new TextView(context);
-        attributionView.setText("Powered by Google Translate");
-        attributionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        attributionView.setTextColor(Color.parseColor("#777278"));
-        attributionView.setGravity(Gravity.CENTER_VERTICAL);
-        attributionView.setPadding(dp(8), 0, 0, 0);
-        titleRow.addView(attributionView, new LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-
-        View titleSpacer = new View(context);
-        titleRow.addView(titleSpacer, new LayoutParams(0, 1, 1f));
-
-        TextView moreView = new TextView(context);
-        moreView.setText("⋮");
-        moreView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        moreView.setTextColor(Color.parseColor("#4A464B"));
-        moreView.setGravity(Gravity.CENTER);
-        moreView.setContentDescription("翻译服务说明");
-        moreView.setOnClickListener(v -> showTranslationInfo());
-        titleRow.addView(moreView, new LayoutParams(dp(32), LayoutParams.MATCH_PARENT));
-
         LinearLayout languageRow = new LinearLayout(context);
         languageRow.setOrientation(HORIZONTAL);
         languageRow.setGravity(Gravity.CENTER_VERTICAL);
