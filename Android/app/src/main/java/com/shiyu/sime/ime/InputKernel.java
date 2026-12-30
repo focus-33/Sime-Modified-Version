@@ -373,7 +373,7 @@ public class InputKernel {
             boolean learnedGroup = learnedGroupCandidates.contains(group);
             boolean validSyllables = true;
             for (String syllable : groupUnits) {
-                if (!PinyinSyllables.isSyllable(syllable)
+                if (!isPinyinSyllableOrFuzzy(syllable)
                         || (!learnedGroup && !hasNativeSyllableWord(syllable))) {
                     validSyllables = false;
                     break;
