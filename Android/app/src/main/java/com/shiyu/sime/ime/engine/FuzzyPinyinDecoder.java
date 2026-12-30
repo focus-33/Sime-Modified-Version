@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,7 +14,7 @@ import java.util.Set;
  */
 public final class FuzzyPinyinDecoder implements Decoder {
     
-    private static final int MAX_T9_QUERIES = 64;
+    private static final int MAX_T9_QUERIES = 24;
     /** Native T9 lattice handles all enabled fuzzy categories in one decode. */
     static volatile boolean nativeT9Fuzzy = true;
     private final Decoder base;
@@ -42,7 +43,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
 
         List<DecodeResult> fuzzy = new ArrayList<>();
         Set<String> exactKeys = keys(exact);
-        Map<String, DecodeResult> best = new HashMap<>();
+        Map<String, DecodeResult> best = new LinkedHashMap<>();
         Map<String, FuzzyOrigin> origins = new HashMap<>();
         for (FuzzyVariant variant : FuzzyPinyinEngine.expandPinyin(joinedRun)) {
             DecodeResult[] found = safe(base.decodeManualRunFromCache(variant.value));
@@ -200,7 +201,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
     private static DecodeResult[] mergeExactAndFuzzy(DecodeResult[] exact,
                                                        List<DecodeResult> fuzzy,
                                                        Map<String, FuzzyOrigin> origins) {
-        Map<String, DecodeResult> unique = new HashMap<>();
+        Map<String, DecodeResult> unique = new LinkedHashMap<>();
         for (DecodeResult result : exact) {
             if (result == null || result.text == null) continue;
             unique.put(result.text + "\u0001" + result.consumed, result);
