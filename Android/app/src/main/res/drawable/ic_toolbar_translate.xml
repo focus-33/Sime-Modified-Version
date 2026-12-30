@@ -32,13 +32,13 @@
         android:fillColor="#AAB1C5"
         android:pathData="M26.5,37.2l7.2,0 -7.2,9.8z"/>
 
-    <!-- G is rendered in the rear-sheet color to simulate a true cutout
-         through the front sheet; its inner counter remains front-sheet blue. -->
+    <!-- Upright G cutout: no rotation or skew. The rear-sheet color
+         is used to simulate the opening through the blue front sheet. -->
     <path
         android:fillColor="#DCD9E5"
         android:fillType="evenOdd"
         android:pathData="M16.2,12.2a8.2,8.2 0,1 0,0 16.4a8.2,8.2 0,1 0,0 -16.4z M16.2,15.5a4.9,4.9 0,1 1,0 9.8a4.9,4.9 0,1 1,0 -9.8z"/>
-    <!-- Open the upper-right of the ring and add the G crossbar. -->
+    <!-- Upright horizontal G bar and open upper-right terminal. -->
     <path
         android:fillColor="#8991AA"
         android:pathData="M17.8,11.8h8.2v7.1h-4.2l-4,-3.1z"/>
