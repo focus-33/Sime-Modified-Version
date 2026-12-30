@@ -11,7 +11,9 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.shiyu.sime.SimeEngine;
 import com.shiyu.sime.ime.ChineseLayout;
+import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
 import com.shiyu.sime.ime.data.ClipboardStore;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
@@ -90,6 +92,7 @@ public class SettingsKeyboardView extends KeyboardView {
         settings.add(new SettingItem("全键模式", null, true));
         settings.add(new SettingItem("剪切板", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
+        settings.add(new SettingItem("模糊拼音", null, true));
         renderTop();
     }
 
@@ -194,7 +197,8 @@ public class SettingsKeyboardView extends KeyboardView {
             return prefs.getChineseLayout() == ChineseLayout.QWERTY;
         }
         if ("剪切板".equals(node.label)) return prefs.getClipboardEnabled();
-        return prefs.getTraditionalEnabled();
+        if ("繁体中文".equals(node.label)) return prefs.getTraditionalEnabled();
+        return prefs.getFuzzyPinyinEnabled();
     }
 
     private void onSwitchSettingChanged(SettingItem node, boolean enabled) {
@@ -202,8 +206,10 @@ public class SettingsKeyboardView extends KeyboardView {
             pickLayout(enabled ? ChineseLayout.QWERTY : ChineseLayout.T9);
         } else if ("剪切板".equals(node.label)) {
             onClipboardSwitchChanged(enabled);
-        } else {
+        } else if ("繁体中文".equals(node.label)) {
             onTraditionalSwitchChanged(enabled);
+        } else {
+            onFuzzyPinyinSwitchChanged(enabled);
         }
     }
 
@@ -241,6 +247,12 @@ public class SettingsKeyboardView extends KeyboardView {
     private void setTraditionalEnabled(boolean enabled) {
         prefs.setTraditionalEnabled(enabled);
         if (traditionalListener != null) traditionalListener.onTraditionalChanged(enabled);
+    }
+
+    private void onFuzzyPinyinSwitchChanged(boolean enabled) {
+        prefs.setFuzzyPinyinEnabled(enabled);
+        FuzzyPinyinEngine.setEnabled(enabled);
+        SimeEngine.setFuzzyPinyinEnabled(enabled);
     }
 
     private void openPanel(String panelKey) {
