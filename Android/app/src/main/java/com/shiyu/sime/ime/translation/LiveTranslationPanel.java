@@ -79,7 +79,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         LinearLayout sourceRow = new LinearLayout(context);
         sourceRow.setOrientation(HORIZONTAL);
         sourceRow.setGravity(Gravity.CENTER_VERTICAL);
-        sourceRow.setPadding(dp(12), dp(7), dp(12), dp(7));
+        sourceRow.setPadding(dp(12), dp(7), dp(12), dp(5));
         addView(sourceRow, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(54)));
 
