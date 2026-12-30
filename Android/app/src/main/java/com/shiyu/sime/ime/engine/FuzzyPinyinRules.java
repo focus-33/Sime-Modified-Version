@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Versioned, immutable fuzzy-pinyin spelling rules. */
 public final class FuzzyPinyinRules {
-    public static final int VERSION = 11;
+    public static final int VERSION = 12;
 
     public static final int CATEGORY_EN_ENG = 0;
     public static final int CATEGORY_IN_ING = 1;
@@ -33,16 +33,27 @@ public final class FuzzyPinyinRules {
     private static final List<Rule> RULES = Collections.unmodifiableList(Arrays.asList(
             new Rule("eng_to_en", "eng", "en", CATEGORY_EN_ENG),
             new Rule("beng_to_ben", "beng", "ben", CATEGORY_EN_ENG),
+            new Rule("ben_to_beng", "ben", "beng", CATEGORY_EN_ENG),
             new Rule("feng_to_fen", "feng", "fen", CATEGORY_EN_ENG),
+            new Rule("fen_to_feng", "fen", "feng", CATEGORY_EN_ENG),
             new Rule("geng_to_gen", "geng", "gen", CATEGORY_EN_ENG),
+            new Rule("gen_to_geng", "gen", "geng", CATEGORY_EN_ENG),
             new Rule("heng_to_hen", "heng", "hen", CATEGORY_EN_ENG),
+            new Rule("hen_to_heng", "hen", "heng", CATEGORY_EN_ENG),
             new Rule("keng_to_ken", "keng", "ken", CATEGORY_EN_ENG),
+            new Rule("ken_to_keng", "ken", "keng", CATEGORY_EN_ENG),
             new Rule("meng_to_men", "meng", "men", CATEGORY_EN_ENG),
+            new Rule("men_to_meng", "men", "meng", CATEGORY_EN_ENG),
             new Rule("peng_to_pen", "peng", "pen", CATEGORY_EN_ENG),
+            new Rule("pen_to_peng", "pen", "peng", CATEGORY_EN_ENG),
             new Rule("reng_to_ren", "reng", "ren", CATEGORY_EN_ENG),
+            new Rule("ren_to_reng", "ren", "reng", CATEGORY_EN_ENG),
             new Rule("seng_to_sen", "seng", "sen", CATEGORY_EN_ENG),
+            new Rule("sen_to_seng", "sen", "seng", CATEGORY_EN_ENG),
             new Rule("weng_to_wen", "weng", "wen", CATEGORY_EN_ENG),
+            new Rule("wen_to_weng", "wen", "weng", CATEGORY_EN_ENG),
             new Rule("zeng_to_zen", "zeng", "zen", CATEGORY_EN_ENG),
+            new Rule("zen_to_zeng", "zen", "zeng", CATEGORY_EN_ENG),
             new Rule("zheng_to_zhen", "zheng", "zhen", CATEGORY_EN_ENG),
             new Rule("cheng_to_chen", "cheng", "chen", CATEGORY_EN_ENG),
             new Rule("sheng_to_shen", "sheng", "shen", CATEGORY_EN_ENG),
