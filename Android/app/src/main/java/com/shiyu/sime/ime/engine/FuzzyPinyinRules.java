@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Versioned, immutable fuzzy-pinyin spelling rules. */
 public final class FuzzyPinyinRules {
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
     public static final float DEFAULT_PENALTY = 1.25f;
 
     public static final class Rule {
@@ -24,12 +24,29 @@ public final class FuzzyPinyinRules {
     }
 
     private static final List<Rule> RULES = Collections.unmodifiableList(Arrays.asList(
-            new Rule("en_to_eng", "en", "eng", DEFAULT_PENALTY),
-            new Rule("in_to_ing", "in", "ing", DEFAULT_PENALTY),
+            new Rule("ben_to_beng", "ben", "beng", DEFAULT_PENALTY),
+            new Rule("fen_to_feng", "fen", "feng", DEFAULT_PENALTY),
+            new Rule("gen_to_geng", "gen", "geng", DEFAULT_PENALTY),
+            new Rule("hen_to_heng", "hen", "heng", DEFAULT_PENALTY),
+            new Rule("ken_to_keng", "ken", "keng", DEFAULT_PENALTY),
+            new Rule("men_to_meng", "men", "meng", DEFAULT_PENALTY),
+            new Rule("pen_to_peng", "pen", "peng", DEFAULT_PENALTY),
+            new Rule("ren_to_reng", "ren", "reng", DEFAULT_PENALTY),
+            new Rule("sen_to_seng", "sen", "seng", DEFAULT_PENALTY),
+            new Rule("wen_to_weng", "wen", "weng", DEFAULT_PENALTY),
+            new Rule("zen_to_zeng", "zen", "zeng", DEFAULT_PENALTY),
+            new Rule("bin_to_bing", "bin", "bing", DEFAULT_PENALTY),
+            new Rule("jin_to_jing", "jin", "jing", DEFAULT_PENALTY),
+            new Rule("lin_to_ling", "lin", "ling", DEFAULT_PENALTY),
+            new Rule("min_to_ming", "min", "ming", DEFAULT_PENALTY),
+            new Rule("pin_to_ping", "pin", "ping", DEFAULT_PENALTY),
+            new Rule("qin_to_qing", "qin", "qing", DEFAULT_PENALTY),
+            new Rule("xin_to_xing", "xin", "xing", DEFAULT_PENALTY),
+            new Rule("yin_to_ying", "yin", "ying", DEFAULT_PENALTY),
             new Rule("xong_to_xiong", "xong", "xiong", DEFAULT_PENALTY),
             new Rule("jong_to_jiong", "jong", "jiong", DEFAULT_PENALTY),
             new Rule("qong_to_qiong", "qong", "qiong", DEFAULT_PENALTY),
-            new Rule("cong_to_un", "cong", "un", DEFAULT_PENALTY),
+            new Rule("cong_to_cun", "cong", "cun", DEFAULT_PENALTY),
             new Rule("dong_to_dun", "dong", "dun", DEFAULT_PENALTY),
             new Rule("gong_to_gun", "gong", "gun", DEFAULT_PENALTY),
             new Rule("hong_to_hun", "hong", "hun", DEFAULT_PENALTY),
@@ -40,7 +57,7 @@ public final class FuzzyPinyinRules {
             new Rule("rong_to_run", "rong", "run", DEFAULT_PENALTY),
             new Rule("song_to_sun", "song", "sun", DEFAULT_PENALTY),
             new Rule("tong_to_tun", "tong", "tun", DEFAULT_PENALTY),
-            new Rule("xong_to_xun", "xong", "xun", DEFAULT_PENALTY),
+            new Rule("xiong_to_xun", "xiong", "xun", DEFAULT_PENALTY),
             new Rule("yong_to_yun", "yong", "yun", DEFAULT_PENALTY),
             new Rule("zong_to_zun", "zong", "zun", DEFAULT_PENALTY),
             new Rule("xie_to_xue", "xie", "xue", DEFAULT_PENALTY)
