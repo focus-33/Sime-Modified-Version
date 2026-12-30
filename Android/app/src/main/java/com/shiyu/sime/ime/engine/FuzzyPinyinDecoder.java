@@ -15,7 +15,7 @@ import java.util.Set;
 public final class FuzzyPinyinDecoder implements Decoder {
     private static final int MAX_FUZZY_RESULTS = 6;
     private static final int MAX_T9_QUERIES = 8;
-    /** Native T9 lattice handles both enabled fuzzy pairs in one decode. */
+    /** Native T9 lattice handles all enabled fuzzy categories in one decode. */
     static volatile boolean nativeT9Fuzzy = true;
     private final Decoder base;
 
