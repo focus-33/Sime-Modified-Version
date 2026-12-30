@@ -58,6 +58,7 @@ public class CandidatesBar extends FrameLayout {
         default void onSettingsClick() {}
         /** Toolbar shortcut: "traditional", "clipboard", "textedit", "language". */
         default void onShortcutClick(String key) {}
+        default void onTranslationClick() {}
         default void onHideClick() {}
         default void onExpandToggle() {}
         default void onSettingsBackClick() {}
@@ -102,6 +103,7 @@ public class CandidatesBar extends FrameLayout {
     private final java.util.Map<String, View> shortcuts = new java.util.HashMap<>();
     private TextView languageShortcut;
     private TextView traditionalShortcut;
+    private TextView translationShortcut;
     /** Share of the bar width, measured from the right edge, where the expand button is centred (0 = at the edge). */
     private float expandAlignFraction = 0f;
     /**
@@ -173,6 +175,7 @@ public class CandidatesBar extends FrameLayout {
         addTraditionalShortcut();
         addShortcut("clipboard", com.shiyu.sime.R.drawable.ic_toolbar_clipboard);
         addShortcut("textedit", com.shiyu.sime.R.drawable.ic_toolbar_textedit);
+        addTranslationShortcut();
         addLanguageShortcut();
 
         idleRightButton = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_hide);
@@ -356,6 +359,21 @@ public class CandidatesBar extends FrameLayout {
     private void addTraditionalShortcut() {
         traditionalShortcut = pairCell("traditional");
         showPair(traditionalShortcut, "简", "繁", !traditionalOn);
+    }
+
+    private void addTranslationShortcut() {
+        translationShortcut = pairCell("translation");
+        translationShortcut.setText("译");
+        translationShortcut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        InputFeedbacks.wireClick(translationShortcut,
+                () -> listener.onTranslationClick());
+    }
+
+    public void setTranslationActive(boolean active) {
+        if (translationShortcut != null) {
+            translationShortcut.setTextColor(
+                    active ? theme.accentColor : theme.barForeground);
+        }
     }
 
     private void addLanguageShortcut() {
