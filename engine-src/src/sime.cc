@@ -336,7 +336,7 @@ void Sime::SetFuzzyPinyinEnabled(bool enabled) {
 
 void Sime::SetFuzzyPinyinCategoryMask(uint32_t mask) {
     std::lock_guard<std::mutex> lock(decode_mutex_);
-    mask &= 0x3f;
+    mask &= 0x1f;
     if (fuzzy_pinyin_category_mask_ == mask) return;
     fuzzy_pinyin_category_mask_ = mask;
     // Cached manual lattices contain category-specific fuzzy edges.
@@ -737,6 +737,7 @@ void Sime::InitNumNet(std::string_view start,
                 {"heng", "hen", 0}, {"keng", "ken", 0}, {"meng", "men", 0},
                 {"peng", "pen", 0}, {"reng", "ren", 0}, {"seng", "sen", 0},
                 {"weng", "wen", 0}, {"zeng", "zen", 0},
+                {"zheng", "zhen", 0}, {"cheng", "chen", 0}, {"sheng", "shen", 0},
                 {"bing", "bin", 1}, {"jing", "jin", 1}, {"ling", "lin", 1},
                 {"ming", "min", 1}, {"ping", "pin", 1}, {"qing", "qin", 1},
                 {"xing", "xin", 1}, {"ying", "yin", 1},
@@ -746,7 +747,11 @@ void Sime::InitNumNet(std::string_view start,
                 {"hong", "hun", 4}, {"jong", "jun", 4}, {"kong", "kun", 4},
                 {"long", "lun", 4}, {"qong", "qun", 4}, {"rong", "run", 4},
                 {"song", "sun", 4}, {"tong", "tun", 4}, {"yong", "yun", 4},
-                {"zong", "zun", 4}, {"xie", "xue", 5}
+                {"zong", "zun", 4},
+                {"xong", "xun", 4}, {"jiong", "jun", 4},
+                {"zhong", "zhun", 4}, {"chong", "chun", 4},
+                {"shong", "shun", 4},
+                {"xuan", "xian", 6}, {"teng", "tun", 6}, {"xie", "xue", 6}
             };
             struct FuzzyEdit {
                 std::size_t source_pos;
@@ -757,7 +762,8 @@ void Sime::InitNumNet(std::string_view start,
             };
             std::vector<FuzzyEdit> edits;
             for (const auto& rule : kDirectedRules) {
-                if ((fuzzy_pinyin_category_mask_ & (1u << rule.category)) == 0) continue;
+                if (rule.category < 5
+                        && (fuzzy_pinyin_category_mask_ & (1u << rule.category)) == 0) continue;
                 const std::string source_keys = LettersToKeys(rule.source);
                 const std::string target_keys = LettersToKeys(rule.target);
                 if (source_keys.empty() || target_keys.empty()) continue;
