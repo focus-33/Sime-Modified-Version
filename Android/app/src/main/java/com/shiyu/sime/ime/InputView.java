@@ -117,6 +117,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                     translationListener.onLanguagesChanged(source, target);
                 }
             }
+            @Override public void onCloseRequested() {
+                if (translationListener != null) translationListener.onToggleRequested();
+            }
         });
         addView(translationPanel, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
