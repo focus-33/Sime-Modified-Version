@@ -363,8 +363,9 @@ public class CandidatesBar extends FrameLayout {
 
     private void addTranslationShortcut() {
         translationShortcut = pairCell("translation");
-        translationShortcut.setText("译");
-        translationShortcut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        translationShortcut.setText("Google 翻译");
+        translationShortcut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        translationShortcut.setContentDescription("Translate with Google");
         InputFeedbacks.wireClick(translationShortcut,
                 () -> listener.onTranslationClick());
     }
