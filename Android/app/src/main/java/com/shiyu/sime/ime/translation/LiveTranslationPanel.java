@@ -2,6 +2,8 @@ package com.shiyu.sime.ime.translation;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -70,8 +72,26 @@ public final class LiveTranslationPanel extends LinearLayout {
         titleRow.addView(titleView, new LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
 
+        TextView attributionView = new TextView(context);
+        attributionView.setText("Powered by Google Translate");
+        attributionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        attributionView.setTextColor(Color.parseColor("#777278"));
+        attributionView.setGravity(Gravity.CENTER_VERTICAL);
+        attributionView.setPadding(dp(8), 0, 0, 0);
+        titleRow.addView(attributionView, new LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+
         View titleSpacer = new View(context);
         titleRow.addView(titleSpacer, new LayoutParams(0, 1, 1f));
+
+        TextView moreView = new TextView(context);
+        moreView.setText("⋮");
+        moreView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        moreView.setTextColor(Color.parseColor("#4A464B"));
+        moreView.setGravity(Gravity.CENTER);
+        moreView.setContentDescription("翻译服务说明");
+        moreView.setOnClickListener(v -> showTranslationInfo());
+        titleRow.addView(moreView, new LayoutParams(dp(32), LayoutParams.MATCH_PARENT));
 
         LinearLayout languageRow = new LinearLayout(context);
         languageRow.setOrientation(HORIZONTAL);
@@ -171,6 +191,23 @@ public final class LiveTranslationPanel extends LinearLayout {
         });
 
         refreshLanguageLabels();
+    }
+
+    private void showTranslationInfo() {
+        new AlertDialog.Builder(getContext())
+                .setTitle("翻译服务说明")
+                .setMessage("本功能使用 Google ML Kit 设备端翻译。翻译由 Google 翻译技术提供，处理在设备上完成。\n\n"
+                        + "本服务可能包含由 Google 提供的翻译。Google 不对翻译的准确性、可靠性、适销性、特定用途适用性或不侵权作出任何明示或默示保证。")
+                .setPositiveButton("知道了", null)
+                .setNeutralButton("Google 翻译网站", (dialog, which) -> {
+                    try {
+                        getContext().startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://translate.google.com/")));
+                    } catch (RuntimeException ignored) {
+                        // The attribution remains visible even if no browser can open the link.
+                    }
+                })
+                .show();
     }
 
     private GradientDrawable languagePill() {
