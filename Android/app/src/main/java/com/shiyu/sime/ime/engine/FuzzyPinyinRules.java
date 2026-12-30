@@ -6,15 +6,15 @@ import java.util.List;
 
 /** Versioned, immutable fuzzy-pinyin spelling rules. */
 public final class FuzzyPinyinRules {
-    public static final int VERSION = 9;
+    public static final int VERSION = 10;
 
     public static final int CATEGORY_EN_ENG = 0;
     public static final int CATEGORY_IN_ING = 1;
     public static final int CATEGORY_ONG_IONG = 2;
     public static final int CATEGORY_XIONG_XUN = 3;
     public static final int CATEGORY_ONG_UN = 4;
-    public static final int CATEGORY_XIE_XUE = 5;
-    public static final int CATEGORY_COUNT = 6;
+    public static final int CATEGORY_ALWAYS_ON = -1;
+    public static final int CATEGORY_COUNT = 5;
     public static final int ALL_CATEGORIES_MASK = (1 << CATEGORY_COUNT) - 1;
 
     public static final class Rule {
@@ -44,6 +44,9 @@ public final class FuzzyPinyinRules {
             new Rule("seng_to_sen", "seng", "sen", CATEGORY_EN_ENG),
             new Rule("weng_to_wen", "weng", "wen", CATEGORY_EN_ENG),
             new Rule("zeng_to_zen", "zeng", "zen", CATEGORY_EN_ENG),
+            new Rule("zheng_to_zhen", "zheng", "zhen", CATEGORY_EN_ENG),
+            new Rule("cheng_to_chen", "cheng", "chen", CATEGORY_EN_ENG),
+            new Rule("sheng_to_shen", "sheng", "shen", CATEGORY_EN_ENG),
             new Rule("bing_to_bin", "bing", "bin", CATEGORY_IN_ING),
             new Rule("jing_to_jin", "jing", "jin", CATEGORY_IN_ING),
             new Rule("ling_to_lin", "ling", "lin", CATEGORY_IN_ING),
@@ -69,7 +72,14 @@ public final class FuzzyPinyinRules {
             new Rule("xiong_to_xun", "xiong", "xun", CATEGORY_XIONG_XUN),
             new Rule("yong_to_yun", "yong", "yun", CATEGORY_ONG_UN),
             new Rule("zong_to_zun", "zong", "zun", CATEGORY_ONG_UN),
-            new Rule("xie_to_xue", "xie", "xue", CATEGORY_XIE_XUE)
+            new Rule("xong_to_xun", "xong", "xun", CATEGORY_ONG_UN),
+            new Rule("jiong_to_jun", "jiong", "jun", CATEGORY_ONG_UN),
+            new Rule("zhong_to_zhun", "zhong", "zhun", CATEGORY_ONG_UN),
+            new Rule("chong_to_chun", "chong", "chun", CATEGORY_ONG_UN),
+            new Rule("shong_to_shun", "shong", "shun", CATEGORY_ONG_UN),
+            new Rule("xuan_to_xian", "xuan", "xian", CATEGORY_ALWAYS_ON),
+            new Rule("teng_to_tun", "teng", "tun", CATEGORY_ALWAYS_ON),
+            new Rule("xie_to_xue", "xie", "xue", CATEGORY_ALWAYS_ON)
     ));
 
     private FuzzyPinyinRules() {}
