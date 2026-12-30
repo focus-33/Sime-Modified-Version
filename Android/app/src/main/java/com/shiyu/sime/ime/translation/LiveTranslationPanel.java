@@ -18,6 +18,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -288,7 +289,11 @@ public final class LiveTranslationPanel extends LinearLayout {
             editable.delete(Math.min(start, end), Math.max(start, end));
             sourceTextView.setSelection(Math.min(start, end));
         } else if (start > 0) {
-            int previous = Character.offsetByCodePoints(editable, start, -1);
+            String prefix = editable.subSequence(0, start).toString();
+            BreakIterator iterator = BreakIterator.getCharacterInstance();
+            iterator.setText(prefix);
+            int previous = iterator.preceding(prefix.length());
+            if (previous == BreakIterator.DONE) previous = start - 1;
             editable.delete(previous, start);
             sourceTextView.setSelection(previous);
         }
