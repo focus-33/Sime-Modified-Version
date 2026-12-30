@@ -4,18 +4,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Adds one-step fuzzy-pinyin retrieval around an existing Decoder. Exact
- * results remain first; fuzzy results carry a score penalty and mapped input
- * offsets. The wrapped native decoder and its dictionary are not modified.
+ * Adds fuzzy-pinyin retrieval around an existing Decoder. Composite variants
+ * may replace several syllables; exact and fuzzy results share one score order.
  */
 public final class FuzzyPinyinDecoder implements Decoder {
-    private static final int MAX_FUZZY_RESULTS = 6;
-    private static final int MAX_T9_QUERIES = 8;
-    /** Native T9 lattice handles both enabled fuzzy pairs in one decode. */
+    
+    private static final int MAX_T9_QUERIES = 24;
+    /** Native T9 lattice handles all enabled fuzzy categories in one decode. */
     static volatile boolean nativeT9Fuzzy = true;
     private final Decoder base;
 
@@ -36,17 +36,29 @@ public final class FuzzyPinyinDecoder implements Decoder {
 
     @Override
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        if (joinedRun == null || joinedRun.isEmpty()) return new DecodeResult[0];
+
         DecodeResult[] exactRaw = base.decodeManualRunFromCache(joinedRun);
-        if (exactRaw == null) return null;
-        DecodeResult[] exact = safe(exactRaw);
-        if (joinedRun == null || joinedRun.isEmpty()) return exact;
+        // A cache miss is not an empty dictionary result. Resolve the confirmed
+        // pinyin run through the normal full-pinyin path instead of routing it
+        // through the T9 prefix/digit API (which may return no result when the
+        // digit suffix is empty).
+        DecodeResult[] exact = exactRaw == null
+                ? safe(base.decodeSentence(joinedRun, 0))
+                : safe(exactRaw);
 
         List<DecodeResult> fuzzy = new ArrayList<>();
         Set<String> exactKeys = keys(exact);
-        Map<String, DecodeResult> best = new HashMap<>();
+        Map<String, DecodeResult> best = new LinkedHashMap<>();
         Map<String, FuzzyOrigin> origins = new HashMap<>();
         for (FuzzyVariant variant : FuzzyPinyinEngine.expandPinyin(joinedRun)) {
-            DecodeResult[] found = safe(base.decodeManualRunFromCache(variant.value));
+            DecodeResult[] cached = base.decodeManualRunFromCache(variant.value);
+            DecodeResult[] found = cached == null ? new DecodeResult[0] : safe(cached);
+            // A cache miss or cached empty result is not proof that the
+            // transformed reading has no candidates. Query its pinyin directly.
+            if (found.length == 0) {
+                found = safe(base.decodeSentence(variant.value, 0));
+            }
             collectMappedStart(found, variant, exactKeys, best, origins);
         }
         fuzzy.addAll(best.values());
@@ -180,7 +192,7 @@ public final class FuzzyPinyinDecoder implements Decoder {
         String candidateUnits = restoreUnits
                 ? variant.restoreUnits(r.units, unitsOffset) : r.units;
         DecodeResult candidate = new DecodeResult(r.text, candidateUnits, mappedConsumed,
-                r.tokenIds, r.score - variant.penalty, 1, variant.penalty);
+                r.tokenIds, r.score, variant.matchCount(), 0f);
         DecodeResult old = best.get(key);
         if (old == null || candidate.score > old.score) {
             best.put(key, candidate);
@@ -197,40 +209,24 @@ public final class FuzzyPinyinDecoder implements Decoder {
         }
     }
 
-    /** Replace an exact candidate that ended inside the fuzzy syllable with
-     * its full-input fuzzy counterpart, preserving its original list position. */
+    /** Merge exact and fuzzy results into one score-ordered candidate pool. */
     private static DecodeResult[] mergeExactAndFuzzy(DecodeResult[] exact,
                                                        List<DecodeResult> fuzzy,
                                                        Map<String, FuzzyOrigin> origins) {
-        if (fuzzy.isEmpty()) return exact;
-        Map<String, DecodeResult> replacements = new HashMap<>();
-        Set<String> used = new HashSet<>();
-        for (DecodeResult f : fuzzy) {
-            FuzzyOrigin origin = origins.get(f.text + "\u0001" + f.consumed);
-            if (origin == null) continue;
-            for (DecodeResult e : exact) {
-                if (e.text.equals(f.text) && e.consumed < f.consumed
-                        && origin.variant.consumesPartialSource(e.consumed, origin.consumedOffset)) {
-                    replacements.put(e.text + "\u0001" + e.consumed, f);
-                    used.add(f.text + "\u0001" + f.consumed);
-                    break;
-                }
-            }
+        Map<String, DecodeResult> unique = new LinkedHashMap<>();
+        for (DecodeResult result : exact) {
+            if (result == null || result.text == null) continue;
+            unique.put(result.text + "\u0001" + result.consumed, result);
         }
-        List<DecodeResult> out = new ArrayList<>(exact.length + fuzzy.size());
-        for (DecodeResult e : exact) {
-            DecodeResult replacement = replacements.get(e.text + "\u0001" + e.consumed);
-            out.add(replacement == null ? e : replacement);
+        for (DecodeResult result : fuzzy) {
+            if (result == null || result.text == null) continue;
+            String key = result.text + "\u0001" + result.consumed;
+            DecodeResult old = unique.get(key);
+            if (old == null || result.score > old.score) unique.put(key, result);
         }
-        int appended = 0;
-        for (DecodeResult f : fuzzy) {
-            if (!used.contains(f.text + "\u0001" + f.consumed)) {
-                if (appended >= MAX_FUZZY_RESULTS) break;
-                out.add(f);
-                appended++;
-            }
-        }
-        return out.toArray(new DecodeResult[0]);
+        List<DecodeResult> merged = new ArrayList<>(unique.values());
+        merged.sort((a, b) -> Float.compare(b.score, a.score));
+        return merged.toArray(new DecodeResult[0]);
     }
 
     private static Set<String> keys(DecodeResult[] results) {

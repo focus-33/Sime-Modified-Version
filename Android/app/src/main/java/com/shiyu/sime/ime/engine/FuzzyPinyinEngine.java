@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +14,26 @@ import java.util.Set;
  * rank candidates, or depend on Android classes, so it can be unit tested alone.
  */
 public final class FuzzyPinyinEngine {
-    public static final int MAX_VARIANTS = 8;
+    public static final int MAX_VARIANTS = 24;
+    private static final int MAX_SINGLE_VARIANTS = 12;
+    private static volatile boolean enabled = true;
+    private static volatile int categoryMask = FuzzyPinyinRules.ALL_CATEGORIES_MASK;
+
+    public static void setEnabled(boolean value) {
+        enabled = value;
+    }
+
+    public static boolean isEnabled() {
+        return enabled;
+    }
+
+    public static void setCategoryMask(int mask) {
+        categoryMask = mask & FuzzyPinyinRules.ALL_CATEGORIES_MASK;
+    }
+
+    public static int getCategoryMask() {
+        return categoryMask;
+    }
 
     private static final List<String> SYLLABLES;
     private static final Set<String> PINYIN_SYLLABLE_KEYS;
@@ -40,18 +60,41 @@ public final class FuzzyPinyinEngine {
 
     private FuzzyPinyinEngine() {}
 
-    /** Generate one-rule variants for a complete full-pinyin string. */
+    /** Generate single-rule and composite variants for a full-pinyin string. */
     public static List<FuzzyVariant> expandPinyin(String input) {
         return expand(input, false);
     }
 
-    /** Generate one-rule variants for a complete T9 digit string. */
+    /** Generate single-rule and composite variants for a T9 digit string. */
     public static List<FuzzyVariant> expandT9(String digits) {
         return expand(digits, true);
     }
 
+    /**
+     * Return enabled fuzzy source syllables whose T9 codes match the beginning
+     * of the current digit group. This supplements the left syllable strip
+     * independently of whether native decoding returned a Hanzi candidate.
+     */
+    public static List<String> matchingT9SourceSyllables(String digits) {
+        if (!enabled || digits == null || digits.isEmpty()) {
+            return Collections.emptyList();
+        }
+        LinkedHashSet<String> matches = new LinkedHashSet<>();
+        int mask = categoryMask;
+        for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
+            if (rule.category >= 0 && (mask & (1 << rule.category)) == 0) continue;
+            if (!PINYIN_SYLLABLE_KEYS.contains(rule.to)) continue;
+            String sourceCode = encodeT9(rule.from);
+            if (!sourceCode.isEmpty() && sourceCode.length() <= digits.length()
+                    && digits.startsWith(sourceCode)) {
+                matches.add(rule.from);
+            }
+        }
+        return new ArrayList<>(matches);
+    }
+
     private static List<FuzzyVariant> expand(String input, boolean t9) {
-        if (input == null || input.isEmpty()) return Collections.emptyList();
+        if (!enabled || input == null || input.isEmpty()) return Collections.emptyList();
         LinkedHashMap<String, FuzzyVariant> unique = new LinkedHashMap<>();
         int chunkStart = 0;
         for (int i = 0; i <= input.length(); i++) {
@@ -62,6 +105,8 @@ public final class FuzzyPinyinEngine {
             }
             chunkStart = i + 1;
         }
+        List<FuzzyVariant> singles = new ArrayList<>(unique.values());
+        addCombinations(input, singles, 0, new ArrayList<FuzzyVariant>(), unique);
         return new ArrayList<>(unique.values());
     }
 
@@ -101,29 +146,31 @@ public final class FuzzyPinyinEngine {
         // order rather than giving each enabled fuzzy pair a fair chance.
         List<List<Map.Entry<String, FuzzyVariant>>> byRule = new ArrayList<>();
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
+            if (rule.category >= 0 && (categoryMask & (1 << rule.category)) == 0) continue;
             LinkedHashMap<String, FuzzyVariant> ruleVariants = new LinkedHashMap<>();
-            for (String sourceSyllable : SYLLABLES) {
-                if (!sourceSyllable.endsWith(rule.from)) continue;
-                String targetSyllable = sourceSyllable.substring(
-                        0, sourceSyllable.length() - rule.from.length()) + rule.to;
-                if (!PinyinSyllables.isSyllable(targetSyllable)) continue;
-                String from = key(sourceSyllable, t9);
-                String to = key(targetSyllable, t9);
-                for (int i = 0; i + from.length() <= n; i++) {
-                    int end = i + from.length();
-                    if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
-                    FuzzyVariant variant = new FuzzyVariant(original,
-                            offset + i, offset + end, to, sourceSyllable,
-                            targetSyllable, rule.id, rule.penalty);
-                    if (!variant.value.equals(original)) {
-                        // T9 digit strings can represent different pinyin
-                        // syllables (e.g. xing and ying). Keep distinct
-                        // source/target mappings even when their query digits
-                        // are identical; the decoded units identify the right one.
-                        String variantKey = variant.value + "\u0001" + (offset + i)
-                                + "\u0001" + sourceSyllable + "\u0001" + targetSyllable;
-                        ruleVariants.putIfAbsent(variantKey, variant);
-                    }
+            // Each setting is an explicit source-to-target mapping. Do not
+            // infer additional spellings from matching finals (for example,
+            // cheng->chen is not enabled by the explicit geng->gen rule).
+            String sourceSyllable = rule.from;
+            String targetSyllable = rule.to;
+            if (!PINYIN_SYLLABLE_KEYS.contains(targetSyllable)) continue;
+            String from = key(sourceSyllable, t9);
+            String to = key(targetSyllable, t9);
+            if (from.isEmpty() || to.isEmpty()) continue;
+            for (int i = 0; i + from.length() <= n; i++) {
+                int end = i + from.length();
+                if (!prefix[i] || !suffix[end] || !chunk.startsWith(from, i)) continue;
+                FuzzyVariant variant = new FuzzyVariant(original,
+                        offset + i, offset + end, to, sourceSyllable,
+                        targetSyllable, rule.id);
+                if (!variant.value.equals(original)) {
+                    // T9 digit strings can represent different pinyin
+                    // syllables (e.g. xing and ying). Keep distinct
+                    // source/target mappings even when their query digits
+                    // are identical; the decoded units identify the right one.
+                    String variantKey = variant.value + "\u0001" + (offset + i)
+                            + "\u0001" + sourceSyllable + "\u0001" + targetSyllable;
+                    ruleVariants.putIfAbsent(variantKey, variant);
                 }
             }
             byRule.add(new ArrayList<>(ruleVariants.entrySet()));
@@ -151,7 +198,7 @@ public final class FuzzyPinyinEngine {
                 Map.Entry<String, FuzzyVariant> entry = ruleVariants.get(round);
                 String query = entry.getValue().value;
                 if (!selectedQueries.contains(query)
-                        && selectedQueries.size() >= MAX_VARIANTS) {
+                        && selectedQueries.size() >= MAX_SINGLE_VARIANTS) {
                     continue;
                 }
                 if (!out.containsKey(entry.getKey())) {
@@ -162,10 +209,34 @@ public final class FuzzyPinyinEngine {
         }
     }
 
+ 
+    /** Add composite queries so separate fuzzy syllables can match in one decode. */
+    private static void addCombinations(String original, List<FuzzyVariant> singles,
+                                        int start, List<FuzzyVariant> chosen,
+                                        LinkedHashMap<String, FuzzyVariant> out) {
+        if (out.size() >= MAX_VARIANTS) return;
+        for (int i = start; i < singles.size() && out.size() < MAX_VARIANTS; i++) {
+            FuzzyVariant next = singles.get(i);
+            List<FuzzyVariant> combinedParts = new ArrayList<>(chosen);
+            combinedParts.add(next);
+            if (combinedParts.size() >= 2) {
+                FuzzyVariant combined = FuzzyVariant.combine(original, combinedParts);
+                if (combined != null && !combined.value.equals(original)) {
+                    String key = combined.value + "\\u0001" + combined.ruleId;
+                    out.putIfAbsent(key, combined);
+                }
+            }
+            if (i + 1 < singles.size() && out.size() < MAX_VARIANTS) {
+                chosen.add(next);
+                addCombinations(original, singles, i + 1, chosen, out);
+                chosen.remove(chosen.size() - 1);
+            }
+        }
+    }
+
     private static String key(String syllable, boolean t9) {
         if (!t9) return syllable;
-        String digits = T9_KEYS_BY_SYLLABLE.get(syllable);
-        return digits != null ? digits : "";
+        return encodeT9(syllable);
     }
 
     private static String encodeT9(String syllable) {

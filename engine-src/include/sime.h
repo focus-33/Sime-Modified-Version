@@ -68,6 +68,8 @@ public:
     // thing. Empty until/unless an LM was successfully loaded.
     const std::string& VocabSignature() const { return vocab_sig_; }
     void SetBlockedTexts(const std::vector<std::string>& texts);
+    void SetFuzzyPinyinEnabled(bool enabled);
+    void SetFuzzyPinyinCategoryMask(uint32_t mask);
 
     void LearnUserSentence(const std::vector<TokenID>& context,
                            const std::vector<TokenID>& sentence);
@@ -127,7 +129,7 @@ private:
         float_t penalty = 0;           // syllable mismatch penalty
         bool expansion = false;        // tail-expansion edge (lower priority in PruneNode)
         bool english = false;          // edge from English DAT (lower priority than full pinyin)
-        bool fuzzy = false;            // [PD-V23] en/eng, in/ing fuzzy edge (penalised)
+        bool fuzzy = false;            // Category-controlled fuzzy-pinyin edge
     };
 
     struct Node {
@@ -169,8 +171,6 @@ private:
     // abbreviation expansions don't crowd out the natural full-pinyin
     // path in long sentences.
     static constexpr float_t ExpansionPenalty = 5.5;
-    // [PD-V23] Same value as FuzzyPinyinRules.DEFAULT_PENALTY on the Java side.
-    static constexpr float_t FuzzyPenalty = 1.25;
     static constexpr float_t ExpansionPenaltyShort = 4.0;
     // Flat penalty for English edges so Chinese full-pinyin matches rank
     // higher in beam search and Layer 2, while common English words
@@ -246,6 +246,8 @@ private:
     UserSentence user_sentence_;
     std::string vocab_sig_;
     bool user_sentence_enabled_ = false;
+    bool fuzzy_pinyin_enabled_ = true;
+    uint32_t fuzzy_pinyin_category_mask_ = 0x0f;
     bool ready_ = false;
     std::unique_ptr<GruReranker> gru_;
     WordPhraseWeightModel word_phrase_weight_model_;

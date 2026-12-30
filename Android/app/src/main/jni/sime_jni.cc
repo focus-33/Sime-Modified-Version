@@ -444,6 +444,22 @@ Java_com_shiyu_sime_SimeEngine_nativeSaveUserSentence(
 }
 
 JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeSetFuzzyPinyinEnabled(
+    JNIEnv* /*env*/, jclass /*clazz*/, jboolean enabled) {
+    if (g_sime && g_sime->Ready()) {
+        g_sime->SetFuzzyPinyinEnabled(static_cast<bool>(enabled));
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeSetFuzzyPinyinCategoryMask(
+    JNIEnv* /*env*/, jclass /*clazz*/, jint mask) {
+    if (g_sime && g_sime->Ready()) {
+        g_sime->SetFuzzyPinyinCategoryMask(static_cast<uint32_t>(mask));
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeSetUserSentenceEnabled(
     JNIEnv* /*env*/, jclass /*clazz*/, jboolean enabled) {
     if (!g_sime || !g_sime->Ready()) return;

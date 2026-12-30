@@ -261,18 +261,32 @@ public class InputKernel {
             };
 
     private DecodeResult[] nativeManualRunResults(String joined) {
-        DecodeResult[] cached = nativeManualRunCache.get(joined);
+        String cacheKey = joined + "\u0001" + fuzzyPinyinCacheKey();
+        DecodeResult[] cached = nativeManualRunCache.get(cacheKey);
         if (cached != null) return cached.clone();
         DecodeResult[] decoded = decoder.decodeManualRunFromCache(joined);
-        if (decoded == null) decoded = decoder.decodeNumSentence(joined, "", 0);
+        // A manual-run cache can return an empty array when the confirmed
+        // spelling has no cached native path (including a fuzzy source spelling).
+        // Retry through the full-pinyin decoder; this is a confirmed pinyin run,
+        // not a T9 digit-prefix query.
+        if (decoded == null || decoded.length == 0) {
+            decoded = decoder.decodeSentence(joined, 0);
+        }
         DecodeResult[] snapshot = decoded == null
                 ? new DecodeResult[0] : decoded.clone();
-        nativeManualRunCache.put(joined, snapshot);
+        nativeManualRunCache.put(cacheKey, snapshot);
         return snapshot.clone();
     }
 
+    /** Distinguishes cached results produced under different fuzzy-pinyin settings. */
+    private static String fuzzyPinyinCacheKey() {
+        return (FuzzyPinyinEngine.isEnabled() ? "1" : "0")
+                + ":" + FuzzyPinyinEngine.getCategoryMask();
+    }
+
     private List<DecodeResult> nativeT9GroupCandidates(String digits) {
-        List<DecodeResult> cached = nativeT9GroupCache.get(digits);
+        String cacheKey = digits + "\u0001" + fuzzyPinyinCacheKey();
+        List<DecodeResult> cached = nativeT9GroupCache.get(cacheKey);
         if (cached != null) return cached;
         DecodeResult[] decoded = decoder.decodeNumSentence("", digits, 0);
         List<DecodeResult> nativeResults = new ArrayList<>();
@@ -286,7 +300,7 @@ public class InputKernel {
                 }
             }
         }
-        nativeT9GroupCache.put(digits, nativeResults);
+        nativeT9GroupCache.put(cacheKey, nativeResults);
         return nativeResults;
     }
 
@@ -365,7 +379,7 @@ public class InputKernel {
             boolean learnedGroup = learnedGroupCandidates.contains(group);
             boolean validSyllables = true;
             for (String syllable : groupUnits) {
-                if (!PinyinSyllables.isSyllable(syllable)
+                if (!isPinyinSyllableOrFuzzy(syllable)
                         || (!learnedGroup && !hasNativeSyllableWord(syllable))) {
                     validSyllables = false;
                     break;
@@ -1886,6 +1900,7 @@ public class InputKernel {
         key.append(chineseLayout.ordinal()).append('|')
                 .append(privateField ? '1' : '0')
                 .append(traditionalEnabled ? '1' : '0').append('|')
+                .append("fuzzy:").append(fuzzyPinyinCacheKey()).append('|')
                 .append(state.lettersEnd).append('|')
                 .append(state.selectedLength()).append('|')
                 .append(state.buffer.length()).append(':').append(state.buffer);
@@ -2649,13 +2664,23 @@ public class InputKernel {
         return -1;
     }
 
+    /** True for a legal syllable or an enabled directed fuzzy spelling of one. */
+    private static boolean isPinyinSyllableOrFuzzy(String syllable) {
+        if (PinyinSyllables.isSyllable(syllable)) return true;
+        for (com.shiyu.sime.ime.engine.FuzzyVariant variant
+                : FuzzyPinyinEngine.expandPinyin(syllable)) {
+            if (PinyinSyllables.isSyllable(variant.value)) return true;
+        }
+        return false;
+    }
+
     /** True if {@code s} splits into complete syllables (the last may be unfinished). */
     private static boolean canSegmentPinyin(String s) {
         if (s.isEmpty()) return true;
         for (int len = Math.min(6, s.length()); len >= 1; len--) {
             String head = s.substring(0, len);
             String tail = s.substring(len);
-            if (com.shiyu.sime.ime.engine.PinyinSyllables.isSyllable(head) && canSegmentPinyin(tail)) return true;
+            if (isPinyinSyllableOrFuzzy(head) && canSegmentPinyin(tail)) return true;
             if (tail.isEmpty() && com.shiyu.sime.ime.engine.PinyinSyllables.isSyllablePrefix(head)) return true;
         }
         return false;
@@ -2754,9 +2779,10 @@ public class InputKernel {
      */
     private boolean hasNativeSyllableWord(String syllable) {
         if (syllable == null || syllable.isEmpty()
-                || !PinyinSyllables.isSyllable(syllable)) return false;
+                || !isPinyinSyllableOrFuzzy(syllable)) return false;
         String key = syllable.toLowerCase(java.util.Locale.ROOT);
-        Boolean cached = nativeSyllableWordCache.get(key);
+        String cacheKey = key + "\u0001" + fuzzyPinyinCacheKey();
+        Boolean cached = nativeSyllableWordCache.get(cacheKey);
         if (cached != null) return cached;
         boolean valid = false;
         DecodeResult[] found = decoder.decodeSentence(key, 16);
@@ -2771,7 +2797,7 @@ public class InputKernel {
                 }
             }
         }
-        nativeSyllableWordCache.put(key, valid);
+        nativeSyllableWordCache.put(cacheKey, valid);
         return valid;
     }
 
@@ -2783,10 +2809,6 @@ public class InputKernel {
         for (com.shiyu.sime.ime.engine.FuzzyVariant variant
                 : FuzzyPinyinEngine.expandPinyin(a)) {
             if (b.equals(variant.value)) return true;
-        }
-        for (com.shiyu.sime.ime.engine.FuzzyVariant variant
-                : FuzzyPinyinEngine.expandPinyin(b)) {
-            if (a.equals(variant.value)) return true;
         }
         return false;
     }
@@ -2998,27 +3020,49 @@ public class InputKernel {
     private static List<PinyinAlt> computePinyinAltsFromRaw(
             DecodeResult[] raw, int startSyllables, int maxDigits,
             String digits, String[] nativeSyllables) {
+        // Keep decoded alternatives in their original order. Collect them
+        // before applying the display limit so enabled fuzzy spellings can
+        // receive reserved slots even when the native result list is crowded.
+        java.util.LinkedHashMap<String, PinyinAlt> decoded =
+                new java.util.LinkedHashMap<>();
+        if (raw != null) {
+            for (DecodeResult r : raw) {
+                if (r == null || r.units == null || r.units.isEmpty()) continue;
+                String[] segs = r.units.split("'");
+                if (segs.length <= startSyllables) continue;
+                String nextSyl = segs[startSyllables];
+                if (nextSyl.isEmpty() || nextSyl.length() > maxDigits) continue;
+                // Reject abbreviations / concatenated fragments.
+                if (!isPinyinSyllableOrFuzzy(nextSyl)) continue;
+                // Skip segments committed literally as English / brand names.
+                if (r.text != null && r.text.contains(nextSyl)) continue;
+                decoded.putIfAbsent(nextSyl,
+                        new PinyinAlt(nextSyl, nextSyl, nextSyl.length()));
+            }
+        }
+
         java.util.LinkedHashMap<String, PinyinAlt> seen =
                 new java.util.LinkedHashMap<>();
-        for (DecodeResult r : raw) {
-            if (r.units == null || r.units.isEmpty()) continue;
-            String[] segs = r.units.split("'");
-            if (segs.length <= startSyllables) continue;
-            String nextSyl = segs[startSyllables];
-            if (nextSyl.isEmpty()) continue;
-            if (nextSyl.length() > maxDigits) continue;  // tail-expanded or beyond first group
-            // The left strip displays one complete pinyin syllable at a time.
-            // Reject abbreviations / concatenated fragments before the 12-item
-            // limit is applied, so they cannot displace valid syllables.
-            if (!PinyinSyllables.isSyllable(nextSyl)) continue;
-            // If the segment appears literally in the decoded text, it
-            // was committed as-is (English / brand name like "iPhone")
-            // rather than as pinyin converted to hanzi — skip it.
-            if (r.text != null && r.text.contains(nextSyl)) continue;
-            if (seen.containsKey(nextSyl)) continue;
-            seen.put(nextSyl, new PinyinAlt(nextSyl, nextSyl, nextSyl.length()));
-            if (seen.size() >= MAX_PINYIN_ALTS) break;
+        // Preserve the original top decoded alternative as the first item.
+        if (!decoded.isEmpty()) {
+            Map.Entry<String, PinyinAlt> first = decoded.entrySet().iterator().next();
+            seen.put(first.getKey(), first.getValue());
         }
+
+        // Add every matching enabled fuzzy source spelling before ordinary
+        // fallback syllables. This path does not depend on native Hanzi recall.
+        for (String syl : FuzzyPinyinEngine.matchingT9SourceSyllables(digits)) {
+            if (seen.size() >= MAX_PINYIN_ALTS) break;
+            if (syl.length() > maxDigits) continue;
+            seen.putIfAbsent(syl, new PinyinAlt(syl, syl, syl.length()));
+        }
+
+        // Fill remaining slots with decoded alternatives, preserving their order.
+        for (Map.Entry<String, PinyinAlt> entry : decoded.entrySet()) {
+            if (seen.size() >= MAX_PINYIN_ALTS) break;
+            seen.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
         if (nativeSyllables != null) {
             for (String syl : nativeSyllables) {
                 if (seen.size() >= MAX_PINYIN_ALTS) break;
@@ -3026,9 +3070,7 @@ public class InputKernel {
                 String code = encodeT9(syl);
                 if (syl.length() > maxDigits || code.isEmpty()
                         || !digits.startsWith(code)) continue;
-                if (!seen.containsKey(syl)) {
-                    seen.put(syl, new PinyinAlt(syl, syl, syl.length()));
-                }
+                seen.putIfAbsent(syl, new PinyinAlt(syl, syl, syl.length()));
             }
         }
         // Always add the current digit's individual letters as fallback.

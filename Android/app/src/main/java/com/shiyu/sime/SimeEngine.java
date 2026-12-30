@@ -33,6 +33,8 @@ public class SimeEngine {
     private static final String ASSET_VERSION_MARKER = ".deployed_version";
 
     private static boolean sLoaded = false;
+    private static volatile boolean fuzzyPinyinEnabled = true;
+    private static volatile int fuzzyPinyinCategoryMask = 0x0f;
 
     static {
         try {
@@ -76,6 +78,8 @@ public class SimeEngine {
     private static native boolean nativeLoadUserSentence(String path);
     private static native boolean nativeSaveUserSentence(String path);
     private static native void nativeSetUserSentenceEnabled(boolean enabled);
+    private static native void nativeSetFuzzyPinyinEnabled(boolean enabled);
+    private static native void nativeSetFuzzyPinyinCategoryMask(int mask);
     private static native void nativeLearnUserSentence(int[] context, int[] tokens);
     private static native void nativeSetBlockedTexts(String[] texts);
 
@@ -96,6 +100,18 @@ public class SimeEngine {
     private int pendingUserSentenceSaves = 0;
     private static final int USER_SENTENCE_FLUSH_THRESHOLD = 8;
     private static final String USER_SENTENCE_FILENAME = "sentences.txt";
+
+    /** Update Native T9 fuzzy-pinyin matching immediately. */
+    public static void setFuzzyPinyinEnabled(boolean enabled) {
+        fuzzyPinyinEnabled = enabled;
+        if (nativeIsReady()) nativeSetFuzzyPinyinEnabled(enabled);
+    }
+
+    /** Update the enabled Native T9 fuzzy-pinyin rule categories. */
+    public static void setFuzzyPinyinCategoryMask(int mask) {
+        fuzzyPinyinCategoryMask = mask & 0x1f;
+        if (nativeIsReady()) nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
+    }
 
     public boolean isReady() {
         return ready;
@@ -361,9 +377,10 @@ public class SimeEngine {
             String triePath = new File(dataDir, "sime.dict").getAbsolutePath();
             String modelPath = new File(dataDir, "sime.cnt").getAbsolutePath();
             if (!nativeLoadResources(triePath, modelPath)) {
-                
                 return;
             }
+            nativeSetFuzzyPinyinEnabled(fuzzyPinyinEnabled);
+            nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
             // Load any persisted user-sentence history; vocab-signature
             // mismatch (LM regen) silently rejects the old file and a
             // fresh one is written on the next flush.
