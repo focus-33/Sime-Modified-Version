@@ -123,13 +123,12 @@ public final class FuzzyVariant {
 
     boolean matchesTargetUnits(String units, int offset) {
         if (units == null || units.isEmpty()) return false;
+        int unitCount = units.length() - units.replace("'", "").length();
         boolean checked = false;
         for (Edit edit : edits) {
-            if (matchesEdit(units, edit, offset)) {
-                checked = true;
-                continue;
-            }
-            return false;
+            if (edit.targetEndUnits + offset > unitCount) continue;
+            if (!matchesEdit(units, edit, offset)) return false;
+            checked = true;
         }
         return checked;
     }
@@ -140,30 +139,35 @@ public final class FuzzyVariant {
 
     public String restoreUnits(String units, int offset) {
         if (units == null || units.isEmpty()) return units;
+        int unitCount = units.length() - units.replace("'", "").length();
+        List<Edit> applicable = new ArrayList<>();
         for (Edit edit : edits) {
+            if (edit.targetEndUnits + offset > unitCount) continue;
             if (!matchesEdit(units, edit, offset)) return units;
+            applicable.add(edit);
         }
-        StringBuilder out = new StringBuilder(units.length() + edits.size() * 2);
+        if (applicable.isEmpty()) return units;
+        StringBuilder out = new StringBuilder(units.length() + applicable.size() * 2);
         int flat = 0;
         int editIndex = 0;
-        Edit active = edits.get(editIndex);
+        Edit active = applicable.get(editIndex);
         for (int i = 0; i < units.length(); i++) {
             char c = units.charAt(i);
-            if (c == ''') {
+            if (c == '\\'') {
                 out.append(c);
                 continue;
             }
-            if (editIndex < edits.size()
+            if (editIndex < applicable.size()
                     && flat == active.sourceStartUnits + offset) {
                 out.append(active.sourceSyllable);
             }
-            if (editIndex < edits.size()
+            if (editIndex < applicable.size()
                     && flat >= active.sourceStartUnits + offset
                     && flat < active.targetEndUnits + offset) {
                 flat++;
                 if (flat >= active.targetEndUnits + offset) {
                     editIndex++;
-                    if (editIndex < edits.size()) active = edits.get(editIndex);
+                    if (editIndex < applicable.size()) active = applicable.get(editIndex);
                 }
                 continue;
             }
