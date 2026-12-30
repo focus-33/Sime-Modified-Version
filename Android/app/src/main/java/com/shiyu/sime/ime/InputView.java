@@ -392,6 +392,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
 
         candidatesBar.setQuickEmojiPickerMode(quickEmojiPicker);
         candidatesBar.render(snap);
+        candidatesBar.setTranslationAvailable(
+                snap.mode == KeyboardMode.CHINESE || snap.mode == KeyboardMode.ENGLISH);
 
         if (expanded) {
             if (expandedView != null) {
