@@ -206,11 +206,11 @@ public final class FuzzyPinyinDecoder implements Decoder {
         Map<String, DecodeResult> unique = new HashMap<>();
         for (DecodeResult result : exact) {
             if (result == null || result.text == null) continue;
-            unique.put(result.text + "\\u0001" + result.consumed, result);
+            unique.put(result.text + "\u0001" + result.consumed, result);
         }
         for (DecodeResult result : fuzzy) {
             if (result == null || result.text == null) continue;
-            String key = result.text + "\\u0001" + result.consumed;
+            String key = result.text + "\u0001" + result.consumed;
             DecodeResult old = unique.get(key);
             if (old == null || result.score > old.score) unique.put(key, result);
         }
