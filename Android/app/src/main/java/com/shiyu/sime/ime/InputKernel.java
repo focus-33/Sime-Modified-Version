@@ -175,6 +175,7 @@ public class InputKernel {
 
     private KeyboardMode mode = KeyboardMode.CHINESE;
     private KeyboardMode previousMode = KeyboardMode.CHINESE;
+    private boolean translationMode = false;
     /** Return to Chinese T9 after the user picks a symbol from its 符号 key. */
     private boolean returnToT9ChineseAfterSymbol;
 
@@ -842,6 +843,19 @@ public class InputKernel {
         });
     }
 
+    /** Route the confirm key to the translation session while it is active. */
+    public void setTranslationMode(boolean enabled) {
+        engineRunner.post(() -> translationMode = enabled);
+    }
+
+    /** Discard only the current uncommitted input; preserve the selected language mode. */
+    public void clearInputComposition() {
+        engineRunner.post(() -> {
+            fireSetComposingText("");
+            resetAll();
+        });
+    }
+
     public void onFinishInput() {
         engineRunner.post(() -> {
             resetAll();
@@ -1434,6 +1448,10 @@ public class InputKernel {
     }
 
     private void handleEnter() {
+        if (translationMode) {
+            fireSendEnter();
+            return;
+        }
         if (mode == KeyboardMode.ENGLISH) {
             if (englishBuffer.length() > 0) {
                 // Confirm the word only; no trailing space is added.
