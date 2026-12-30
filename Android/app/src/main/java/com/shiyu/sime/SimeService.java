@@ -231,6 +231,9 @@ public class SimeService extends InputMethodService
             }
             @Override public void onLanguagesChanged(String source, String target) {
                 if (translationManager == null) return;
+                translationSourceGeneration++;
+                translationResult = "";
+                clearTranslationPreview();
                 translationManager.setLanguages(source, target);
                 scheduleLiveTranslation();
             }
@@ -282,6 +285,7 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onFinishInput() {
+        if (translationMode) exitTranslationMode(false);
         super.onFinishInput();
         if (clipboardWatcher != null) clipboardWatcher.setPaused(false);
         if (kernel != null) kernel.setPrivateField(false);
@@ -389,6 +393,10 @@ public class SimeService extends InputMethodService
         // The new translated preview will then occupy only the current cursor position.
         if (ic != null) ic.finishComposingText();
         translationMode = true;
+        if (kernel != null) {
+            kernel.setTranslationMode(true);
+            kernel.clearInputComposition();
+        }
         translationComposing = false;
         translationConfirmPending = false;
         translationResult = "";
@@ -416,6 +424,10 @@ public class SimeService extends InputMethodService
             }
         }
         translationMode = false;
+        if (kernel != null) {
+            kernel.setTranslationMode(false);
+            kernel.clearInputComposition();
+        }
         translationComposing = false;
         translationConfirmPending = false;
         translationResult = "";
@@ -427,6 +439,8 @@ public class SimeService extends InputMethodService
         if (!translationMode) return;
         translationSourceGeneration++;
         translationResult = "";
+        if (translationManager != null) translationManager.cancelPending();
+        clearTranslationPreview();
         scheduleLiveTranslation();
     }
 
@@ -470,7 +484,10 @@ public class SimeService extends InputMethodService
             @Override public void onFailure(Exception error) {
                 if (!translationMode || generation != translationSourceGeneration) return;
                 translationResult = "";
+                translationConfirmPending = false;
                 clearTranslationPreview();
+                android.widget.Toast.makeText(SimeService.this,
+                        "翻译失败，请检查网络连接后重试", android.widget.Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -485,6 +502,11 @@ public class SimeService extends InputMethodService
     private void confirmTranslation() {
         if (inputView == null || inputView.getTranslationSourceText().trim().isEmpty()) {
             exitTranslationMode(false);
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) {
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+            }
             return;
         }
         if (translationResult.isEmpty()) {
@@ -504,6 +526,10 @@ public class SimeService extends InputMethodService
         }
         translationComposing = false;
         translationMode = false;
+        if (kernel != null) {
+            kernel.setTranslationMode(false);
+            kernel.clearInputComposition();
+        }
         translationConfirmPending = false;
         translationResult = "";
         translationSourceGeneration++;
