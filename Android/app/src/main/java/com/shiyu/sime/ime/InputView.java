@@ -17,6 +17,7 @@ import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
+import com.shiyu.sime.ime.translation.LiveTranslationPanel;
 
 import java.util.List;
 
@@ -27,7 +28,16 @@ import java.util.List;
  */
 public class InputView extends LinearLayout implements InputKernel.StateObserver {
 
+    public interface TranslationListener {
+        void onToggleRequested();
+        void onSourceTextChanged(String text, int selectionStart, int selectionEnd);
+        void onSourceSelectionChanged(int selectionStart, int selectionEnd);
+        void onLanguagesChanged(String source, String target);
+    }
+
     private CandidatesBar candidatesBar;
+    private LiveTranslationPanel translationPanel;
+    private TranslationListener translationListener;
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
@@ -88,6 +98,28 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         // and is easier to tap. Matches reference IMEs which leave a
         // visible margin below the lowest key.
         setPadding(0, 0, 0, dp(28));
+
+        translationPanel = new LiveTranslationPanel(getContext());
+        translationPanel.setVisibility(GONE);
+        translationPanel.setListener(new LiveTranslationPanel.Listener() {
+            @Override public void onSourceTextChanged(String text, int start, int end) {
+                if (translationListener != null) {
+                    translationListener.onSourceTextChanged(text, start, end);
+                }
+            }
+            @Override public void onSourceSelectionChanged(int start, int end) {
+                if (translationListener != null) {
+                    translationListener.onSourceSelectionChanged(start, end);
+                }
+            }
+            @Override public void onLanguagesChanged(String source, String target) {
+                if (translationListener != null) {
+                    translationListener.onLanguagesChanged(source, target);
+                }
+            }
+        });
+        addView(translationPanel, new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         candidatesBar = new CandidatesBar(getContext());
         // Tall enough to host the active 2-row layout (preedit on top
@@ -202,12 +234,58 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 else kernel.switchMode(KeyboardMode.SETTINGS);
             }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
+            @Override public void onTranslationClick() {
+                if (translationListener != null) translationListener.onToggleRequested();
+            }
             @Override public void onHideClick() { onHideRequest.run(); }
             @Override public void onExpandToggle() { toggleExpanded(); }
             @Override public void onSettingsBackClick() { onSettingsBack(); }
         });
         // Install initial keyboard.
         swapKeyboardIfNeeded(initialSnapshot);
+    }
+
+    public void setTranslationListener(TranslationListener listener) {
+        translationListener = listener;
+    }
+
+    public void setTranslationMode(boolean active) {
+        if (translationPanel != null) translationPanel.setVisibility(active ? VISIBLE : GONE);
+        if (candidatesBar != null) candidatesBar.setTranslationActive(active);
+        if (active && expanded) setExpanded(false);
+        requestLayout();
+    }
+
+    public void setTranslationSupportedLanguages(List<String> languages) {
+        translationPanel.setSupportedLanguages(languages);
+    }
+
+    public void setTranslationLanguages(String source, String target) {
+        translationPanel.setLanguages(source, target);
+    }
+
+    public void setTranslationSourceText(String text, int selection) {
+        translationPanel.setSourceText(text, selection);
+    }
+
+    public String getTranslationSourceText() {
+        return translationPanel.getSourceText();
+    }
+
+    public int getTranslationSelectionStart() {
+        return translationPanel.getSelectionStart();
+    }
+
+    public int getTranslationSelectionEnd() {
+        return translationPanel.getSelectionEnd();
+    }
+
+    public void insertTranslationTextAtSelection(String text) {
+        translationPanel.insertAtSelection(text);
+    }
+
+    public void deleteTranslationTextBeforeSelection() {
+        translationPanel.deleteBeforeSelection();
     }
 
     public void setOnHideRequest(Runnable r) {
