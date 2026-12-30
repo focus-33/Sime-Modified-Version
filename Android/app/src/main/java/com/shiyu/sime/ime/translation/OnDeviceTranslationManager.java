@@ -104,17 +104,13 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                         modelReady = true;
                         runTranslation(text, generation, callback);
                     })
-                    .addOnFailureListener(error -> {
-                        mainHandler.post(() -> {
-                            mainHandler.post(() -> {
-                        mainHandler.post(() -> {
+                    .addOnFailureListener(error -> mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onFailure(error);
+                    }));
+        } catch (RuntimeException error) {
+            mainHandler.post(() -> {
                 if (isCurrent(generation)) callback.onFailure(error);
             });
-                    });
-                        });
-                    });
-        } catch (RuntimeException error) {
-            if (isCurrent(generation)) callback.onFailure(error);
         }
     }
 
@@ -136,9 +132,9 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                         if (isCurrent(generation)) callback.onTranslated(result);
                     });
                 })
-                .addOnFailureListener(error -> {
+                .addOnFailureListener(error -> mainHandler.post(() -> {
                     if (isCurrent(generation)) callback.onFailure(error);
-                });
+                }));
     }
 
     private boolean isCurrent(long generation) {
