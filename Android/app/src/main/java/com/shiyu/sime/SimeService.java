@@ -434,7 +434,7 @@ public class SimeService extends InputMethodService
     private void exitTranslationMode(boolean commitPreview) {
         if (!translationMode) return;
         translationHandler.removeCallbacks(translationDebounce);
-        if (translationManager != null) translationManager.cancelPending();
+        if (translationManager != null) translationManager.releaseTranslator();
         InputConnection ic = getCurrentInputConnection();
         if (ic != null && translationComposing) {
             // Empty commit replaces only Sime's composing span, not surrounding host text.
@@ -556,7 +556,7 @@ public class SimeService extends InputMethodService
         translationResult = "";
         translationSourceGeneration++;
         translationHandler.removeCallbacks(translationDebounce);
-        if (translationManager != null) translationManager.cancelPending();
+        if (translationManager != null) translationManager.releaseTranslator();
         if (inputView != null) {
             inputView.setTranslationSourceText("", 0);
             inputView.setTranslationMode(false);
