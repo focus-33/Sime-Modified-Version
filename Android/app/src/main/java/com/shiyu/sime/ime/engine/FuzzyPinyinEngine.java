@@ -111,11 +111,12 @@ public final class FuzzyPinyinEngine {
         List<List<Map.Entry<String, FuzzyVariant>>> byRule = new ArrayList<>();
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
             LinkedHashMap<String, FuzzyVariant> ruleVariants = new LinkedHashMap<>();
-            for (String sourceSyllable : SYLLABLES) {
-                if (!sourceSyllable.endsWith(rule.from)) continue;
-                String targetSyllable = sourceSyllable.substring(
-                        0, sourceSyllable.length() - rule.from.length()) + rule.to;
-                if (!PinyinSyllables.isSyllable(targetSyllable)) continue;
+            // Iterate dictionary-valid target syllables. The typed source
+            // spelling may intentionally be non-standard (e.g. "jong").
+            for (String targetSyllable : SYLLABLES) {
+                if (!targetSyllable.endsWith(rule.to)) continue;
+                String sourceSyllable = targetSyllable.substring(
+                        0, targetSyllable.length() - rule.to.length()) + rule.from;
                 String from = key(sourceSyllable, t9);
                 String to = key(targetSyllable, t9);
                 for (int i = 0; i + from.length() <= n; i++) {
