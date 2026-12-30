@@ -73,6 +73,13 @@ android {
 }
 
 dependencies {
+    constraints {
+        // Kotlin 1.8 merged the JDK 7/8 extensions into kotlin-stdlib.
+        // Keep legacy transitive requests on the matching compatibility artifacts.
+        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22")
+        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22")
+    }
+
     implementation("androidx.core:core:1.15.0")
     implementation("com.google.mlkit:translate:17.0.3")
 }
