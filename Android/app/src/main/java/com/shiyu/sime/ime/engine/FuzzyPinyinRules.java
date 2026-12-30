@@ -11,10 +11,9 @@ public final class FuzzyPinyinRules {
     public static final int CATEGORY_EN_ENG = 0;
     public static final int CATEGORY_IN_ING = 1;
     public static final int CATEGORY_ONG_IONG = 2;
-    public static final int CATEGORY_XIONG_XUN = 3;
-    public static final int CATEGORY_ONG_UN = 4;
+    public static final int CATEGORY_ONG_UN = 3;
     public static final int CATEGORY_ALWAYS_ON = -1;
-    public static final int CATEGORY_COUNT = 5;
+    public static final int CATEGORY_COUNT = 4;
     public static final int ALL_CATEGORIES_MASK = (1 << CATEGORY_COUNT) - 1;
 
     public static final class Rule {
@@ -69,7 +68,7 @@ public final class FuzzyPinyinRules {
             new Rule("rong_to_run", "rong", "run", CATEGORY_ONG_UN),
             new Rule("song_to_sun", "song", "sun", CATEGORY_ONG_UN),
             new Rule("tong_to_tun", "tong", "tun", CATEGORY_ONG_UN),
-            new Rule("xiong_to_xun", "xiong", "xun", CATEGORY_XIONG_XUN),
+            new Rule("xiong_to_xun", "xiong", "xun", CATEGORY_ONG_UN),
             new Rule("yong_to_yun", "yong", "yun", CATEGORY_ONG_UN),
             new Rule("zong_to_zun", "zong", "zun", CATEGORY_ONG_UN),
             new Rule("xong_to_xun", "xong", "xun", CATEGORY_ONG_UN),
