@@ -336,7 +336,7 @@ void Sime::SetFuzzyPinyinEnabled(bool enabled) {
 
 void Sime::SetFuzzyPinyinCategoryMask(uint32_t mask) {
     std::lock_guard<std::mutex> lock(decode_mutex_);
-    mask &= 0x1f;
+    mask &= 0x0f;
     if (fuzzy_pinyin_category_mask_ == mask) return;
     fuzzy_pinyin_category_mask_ = mask;
     // Cached manual lattices contain category-specific fuzzy edges.
@@ -742,7 +742,6 @@ void Sime::InitNumNet(std::string_view start,
                 {"ming", "min", 1}, {"ping", "pin", 1}, {"qing", "qin", 1},
                 {"xing", "xin", 1}, {"ying", "yin", 1},
                 {"xong", "xiong", 2}, {"jong", "jiong", 2}, {"qong", "qiong", 2},
-                {"xiong", "xun", 3},
                 {"cong", "cun", 4}, {"dong", "dun", 4}, {"gong", "gun", 4},
                 {"hong", "hun", 4}, {"jong", "jun", 4}, {"kong", "kun", 4},
                 {"long", "lun", 4}, {"qong", "qun", 4}, {"rong", "run", 4},
@@ -750,7 +749,8 @@ void Sime::InitNumNet(std::string_view start,
                 {"zong", "zun", 4},
                 {"xong", "xun", 4}, {"jiong", "jun", 4},
                 {"zhong", "zhun", 4}, {"chong", "chun", 4},
-                {"shong", "shun", 4},
+                {"shong", "shun", 3},
+                {"xiong", "xun", 3},
                 {"xuan", "xian", 6}, {"teng", "tun", 6}, {"xie", "xue", 6}
             };
             struct FuzzyEdit {
@@ -762,7 +762,7 @@ void Sime::InitNumNet(std::string_view start,
             };
             std::vector<FuzzyEdit> edits;
             for (const auto& rule : kDirectedRules) {
-                if (rule.category < 5
+                if (rule.category < 4
                         && (fuzzy_pinyin_category_mask_ & (1u << rule.category)) == 0) continue;
                 const std::string source_keys = LettersToKeys(rule.source);
                 const std::string target_keys = LettersToKeys(rule.target);
