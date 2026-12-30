@@ -135,7 +135,8 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         // Tall enough to host the active 2-row layout (preedit on top
         // of the candidates row). Idle / settings modes use the same
         // height with center-vertical icons.
-        LayoutParams cbLp = new LayoutParams(LayoutParams.MATCH_PARENT, dp(52));
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(52));
         keyboardContainer.addView(candidatesBar, cbLp);
     }
 
@@ -519,7 +520,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                 renderExpandedCandidates(lastSnapshot);
             }
         });
-        LayoutParams lp = new LayoutParams(
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, getKeyboardHeightPx());
         keyboardContainer.addView(expandedView, lp);
     }
