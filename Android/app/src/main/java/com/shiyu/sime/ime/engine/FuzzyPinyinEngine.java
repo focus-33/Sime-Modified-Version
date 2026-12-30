@@ -15,6 +15,7 @@ import java.util.Set;
 public final class FuzzyPinyinEngine {
     public static final int MAX_VARIANTS = 8;
     private static volatile boolean enabled = true;
+    private static volatile int categoryMask = FuzzyPinyinRules.ALL_CATEGORIES_MASK;
 
     public static void setEnabled(boolean value) {
         enabled = value;
@@ -22,6 +23,14 @@ public final class FuzzyPinyinEngine {
 
     public static boolean isEnabled() {
         return enabled;
+    }
+
+    public static void setCategoryMask(int mask) {
+        categoryMask = mask & FuzzyPinyinRules.ALL_CATEGORIES_MASK;
+    }
+
+    public static int getCategoryMask() {
+        return categoryMask;
     }
 
     private static final List<String> SYLLABLES;
@@ -110,6 +119,7 @@ public final class FuzzyPinyinEngine {
         // order rather than giving each enabled fuzzy pair a fair chance.
         List<List<Map.Entry<String, FuzzyVariant>>> byRule = new ArrayList<>();
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
+            if ((categoryMask & (1 << rule.category)) == 0) continue;
             LinkedHashMap<String, FuzzyVariant> ruleVariants = new LinkedHashMap<>();
             // Iterate dictionary-valid target syllables. The typed source
             // spelling may intentionally be non-standard (e.g. "jong").
