@@ -47,6 +47,13 @@ public final class FuzzyPinyinDecoder implements Decoder {
         Map<String, FuzzyOrigin> origins = new HashMap<>();
         for (FuzzyVariant variant : FuzzyPinyinEngine.expandPinyin(joinedRun)) {
             DecodeResult[] found = safe(base.decodeManualRunFromCache(variant.value));
+            // A cached empty result is not proof that the transformed reading
+            // has no candidates: the native cache may contain the typed source
+            // spelling but not its fuzzy target. Fall back to a normal decode
+            // for that target so a manually selected fuzzy syllable can resolve.
+            if (found.length == 0) {
+                found = safe(base.decodeNumSentence(variant.value, "", 0));
+            }
             collectMappedStart(found, variant, exactKeys, best, origins);
         }
         fuzzy.addAll(best.values());
