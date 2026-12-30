@@ -3020,27 +3020,49 @@ public class InputKernel {
     private static List<PinyinAlt> computePinyinAltsFromRaw(
             DecodeResult[] raw, int startSyllables, int maxDigits,
             String digits, String[] nativeSyllables) {
+        // Keep decoded alternatives in their original order. Collect them
+        // before applying the display limit so enabled fuzzy spellings can
+        // receive reserved slots even when the native result list is crowded.
+        java.util.LinkedHashMap<String, PinyinAlt> decoded =
+                new java.util.LinkedHashMap<>();
+        if (raw != null) {
+            for (DecodeResult r : raw) {
+                if (r == null || r.units == null || r.units.isEmpty()) continue;
+                String[] segs = r.units.split("'");
+                if (segs.length <= startSyllables) continue;
+                String nextSyl = segs[startSyllables];
+                if (nextSyl.isEmpty() || nextSyl.length() > maxDigits) continue;
+                // Reject abbreviations / concatenated fragments.
+                if (!isPinyinSyllableOrFuzzy(nextSyl)) continue;
+                // Skip segments committed literally as English / brand names.
+                if (r.text != null && r.text.contains(nextSyl)) continue;
+                decoded.putIfAbsent(nextSyl,
+                        new PinyinAlt(nextSyl, nextSyl, nextSyl.length()));
+            }
+        }
+
         java.util.LinkedHashMap<String, PinyinAlt> seen =
                 new java.util.LinkedHashMap<>();
-        for (DecodeResult r : raw) {
-            if (r.units == null || r.units.isEmpty()) continue;
-            String[] segs = r.units.split("'");
-            if (segs.length <= startSyllables) continue;
-            String nextSyl = segs[startSyllables];
-            if (nextSyl.isEmpty()) continue;
-            if (nextSyl.length() > maxDigits) continue;  // tail-expanded or beyond first group
-            // The left strip displays one complete pinyin syllable at a time.
-            // Reject abbreviations / concatenated fragments before the 12-item
-            // limit is applied, so they cannot displace valid syllables.
-            if (!isPinyinSyllableOrFuzzy(nextSyl)) continue;
-            // If the segment appears literally in the decoded text, it
-            // was committed as-is (English / brand name like "iPhone")
-            // rather than as pinyin converted to hanzi — skip it.
-            if (r.text != null && r.text.contains(nextSyl)) continue;
-            if (seen.containsKey(nextSyl)) continue;
-            seen.put(nextSyl, new PinyinAlt(nextSyl, nextSyl, nextSyl.length()));
-            if (seen.size() >= MAX_PINYIN_ALTS) break;
+        // Preserve the original top decoded alternative as the first item.
+        if (!decoded.isEmpty()) {
+            Map.Entry<String, PinyinAlt> first = decoded.entrySet().iterator().next();
+            seen.put(first.getKey(), first.getValue());
         }
+
+        // Add every matching enabled fuzzy source spelling before ordinary
+        // fallback syllables. This path does not depend on native Hanzi recall.
+        for (String syl : FuzzyPinyinEngine.matchingT9SourceSyllables(digits)) {
+            if (seen.size() >= MAX_PINYIN_ALTS) break;
+            if (syl.length() > maxDigits) continue;
+            seen.putIfAbsent(syl, new PinyinAlt(syl, syl, syl.length()));
+        }
+
+        // Fill remaining slots with decoded alternatives, preserving their order.
+        for (Map.Entry<String, PinyinAlt> entry : decoded.entrySet()) {
+            if (seen.size() >= MAX_PINYIN_ALTS) break;
+            seen.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
         if (nativeSyllables != null) {
             for (String syl : nativeSyllables) {
                 if (seen.size() >= MAX_PINYIN_ALTS) break;
@@ -3048,9 +3070,7 @@ public class InputKernel {
                 String code = encodeT9(syl);
                 if (syl.length() > maxDigits || code.isEmpty()
                         || !digits.startsWith(code)) continue;
-                if (!seen.containsKey(syl)) {
-                    seen.put(syl, new PinyinAlt(syl, syl, syl.length()));
-                }
+                seen.putIfAbsent(syl, new PinyinAlt(syl, syl, syl.length()));
             }
         }
         // Always add the current digit's individual letters as fallback.
