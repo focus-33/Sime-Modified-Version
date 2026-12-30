@@ -196,59 +196,6 @@ std::string MakeVocabSignature(const std::filesystem::path& dict_path,
 //                  -> the restored (typed) spelling gets a final 'g'
 // Succeeds only if the final sits exactly at the end of one syllable. The restored string
 // keeps the typed spelling so units/letter counts agree with the typed digits.
-// [PD-V31] T9 key of a lower-case pinyin letter, 0 if it is not a letter.
-char T9KeyOf(char c) {
-    switch (c) {
-        case 'a': case 'b': case 'c': return '2';
-        case 'd': case 'e': case 'f': return '3';
-        case 'g': case 'h': case 'i': return '4';
-        case 'j': case 'k': case 'l': return '5';
-        case 'm': case 'n': case 'o': return '6';
-        case 'p': case 'q': case 'r': case 's': return '7';
-        case 't': case 'u': case 'v': return '8';
-        case 'w': case 'x': case 'y': case 'z': return '9';
-        default: return 0;
-    }
-}
-
-struct FuzzySite {
-    std::size_t pos;
-    bool is_en;
-    bool add;
-};
-
-bool RestoreFuzzyPieces(const char* pieces, std::size_t letter_pos,
-                        bool is_en, bool add, std::string* restored) {
-    if (pieces == nullptr) return false;
-    const char* target = add ? (is_en ? "eng" : "ing") : (is_en ? "en" : "in");
-    const std::size_t target_len = add ? 3 : 2;
-    std::vector<std::string> syls;
-    for (const char* q = pieces; *q;) {
-        const char* b = q;
-        while (*q && *q != '\'') ++q;
-        if (q > b) syls.emplace_back(b, q - b);
-        if (*q == '\'') ++q;
-    }
-    std::size_t cum = 0;
-    for (std::size_t k = 0; k < syls.size(); ++k) {
-        const std::size_t n = syls[k].size();
-        if (letter_pos >= cum && letter_pos < cum + n) {
-            const std::size_t off = letter_pos - cum;
-            if (off + target_len != n) return false;
-            if (syls[k].compare(off, target_len, target) != 0) return false;
-            if (add) syls[k].pop_back(); else syls[k].push_back('g');
-            restored->clear();
-            for (std::size_t j = 0; j < syls.size(); ++j) {
-                if (j) restored->push_back('\'');
-                restored->append(syls[j]);
-            }
-            return true;
-        }
-        cum += n;
-    }
-    return false;
-}
-
 bool RestoreDirectedFuzzyPieces(const char* pieces, std::size_t letter_pos,
                                  std::string_view source, std::string_view target,
                                  std::string* restored) {
@@ -280,56 +227,6 @@ bool RestoreDirectedFuzzyPieces(const char* pieces, std::size_t letter_pos,
     return false;
 }
 
-bool RestoreFuzzyPiecesPair(const char* pieces,
-                            const std::array<FuzzySite, 2>& sites,
-                            std::string* restored) {
-    if (pieces == nullptr) return false;
-    std::vector<std::string> syls;
-    for (const char* q = pieces; *q;) {
-        const char* b = q;
-        while (*q && *q != '\'') ++q;
-        if (q > b) syls.emplace_back(b, q - b);
-        if (*q == '\'') ++q;
-    }
-    struct LocatedSite { std::size_t syllable; std::size_t offset; FuzzySite site; };
-    std::vector<LocatedSite> located;
-    for (const auto& site : sites) {
-        std::size_t cum = 0;
-        bool found = false;
-        for (std::size_t k = 0; k < syls.size(); ++k) {
-            const std::size_t n = syls[k].size();
-            if (site.pos >= cum && site.pos < cum + n) {
-                const std::size_t off = site.pos - cum;
-                const char* target = site.add
-                    ? (site.is_en ? "eng" : "ing")
-                    : (site.is_en ? "en" : "in");
-                const std::size_t len = site.add ? 3 : 2;
-                if (off + len != n || syls[k].compare(off, len, target) != 0)
-                    return false;
-                located.push_back({k, off, site});
-                found = true;
-                break;
-            }
-            cum += n;
-        }
-        if (!found) return false;
-    }
-    std::sort(located.begin(), located.end(),
-        [](const LocatedSite& a, const LocatedSite& b) {
-            if (a.syllable != b.syllable) return a.syllable > b.syllable;
-            return a.offset > b.offset;
-        });
-    for (const auto& item : located) {
-        if (item.site.add) syls[item.syllable].erase(item.offset + 2, 1);
-        else syls[item.syllable].insert(item.offset + 2, 1, 'g');
-    }
-    restored->clear();
-    for (std::size_t j = 0; j < syls.size(); ++j) {
-        if (j) restored->push_back('\'');
-        restored->append(syls[j]);
-    }
-    return true;
-}
 
 } // namespace
 
