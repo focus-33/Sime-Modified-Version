@@ -52,9 +52,9 @@ public final class SimePrefs {
         sp.edit().putBoolean(KEY_TRADITIONAL_ENABLED, enabled).apply();
     }
 
-    /** Whether clipboard history keeps multiple entries (default: enabled). */
+    /** Whether clipboard history keeps multiple entries (default: disabled). */
     public boolean getClipboardEnabled() {
-        return sp.getBoolean(KEY_CLIPBOARD_ENABLED, true);
+        return sp.getBoolean(KEY_CLIPBOARD_ENABLED, false);
     }
 
     public void setClipboardEnabled(boolean enabled) {
