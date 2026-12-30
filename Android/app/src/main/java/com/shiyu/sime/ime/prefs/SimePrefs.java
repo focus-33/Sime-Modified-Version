@@ -19,6 +19,8 @@ public final class SimePrefs {
     private static final String KEY_TRADITIONAL_ENABLED = "traditional_enabled";
     private static final String KEY_CLIPBOARD_ENABLED = "clipboard_enabled";
     private static final String KEY_FUZZY_PINYIN_ENABLED = "fuzzy_pinyin_enabled";
+    private static final String KEY_FUZZY_PINYIN_CATEGORY_MASK =
+            "fuzzy_pinyin_category_mask";
 
     private final SharedPreferences sp;
 
@@ -64,6 +66,19 @@ public final class SimePrefs {
 
     public void setFuzzyPinyinEnabled(boolean enabled) {
         sp.edit().putBoolean(KEY_FUZZY_PINYIN_ENABLED, enabled).apply();
+    }
+
+    /** Bit mask of enabled fuzzy-pinyin rule categories (all enabled by default). */
+    public int getFuzzyPinyinCategoryMask() {
+        return sp.getInt(KEY_FUZZY_PINYIN_CATEGORY_MASK, 0x3f) & 0x3f;
+    }
+
+    public void setFuzzyPinyinCategoryEnabled(int category, boolean enabled) {
+        if (category < 0 || category >= 6) return;
+        int mask = getFuzzyPinyinCategoryMask();
+        int bit = 1 << category;
+        mask = enabled ? (mask | bit) : (mask & ~bit);
+        sp.edit().putInt(KEY_FUZZY_PINYIN_CATEGORY_MASK, mask).apply();
     }
 
     /** Insert a space when an English prediction follows an English word. */
