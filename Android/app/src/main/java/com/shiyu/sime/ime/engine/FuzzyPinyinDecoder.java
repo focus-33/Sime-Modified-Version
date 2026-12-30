@@ -36,23 +36,28 @@ public final class FuzzyPinyinDecoder implements Decoder {
 
     @Override
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
+        if (joinedRun == null || joinedRun.isEmpty()) return new DecodeResult[0];
+
         DecodeResult[] exactRaw = base.decodeManualRunFromCache(joinedRun);
-        if (exactRaw == null) return null;
-        DecodeResult[] exact = safe(exactRaw);
-        if (joinedRun == null || joinedRun.isEmpty()) return exact;
+        // A cache miss is not an empty dictionary result. Resolve the confirmed
+        // pinyin run through the normal full-pinyin path instead of routing it
+        // through the T9 prefix/digit API (which may return no result when the
+        // digit suffix is empty).
+        DecodeResult[] exact = exactRaw == null
+                ? safe(base.decodeSentence(joinedRun, 0))
+                : safe(exactRaw);
 
         List<DecodeResult> fuzzy = new ArrayList<>();
         Set<String> exactKeys = keys(exact);
         Map<String, DecodeResult> best = new LinkedHashMap<>();
         Map<String, FuzzyOrigin> origins = new HashMap<>();
         for (FuzzyVariant variant : FuzzyPinyinEngine.expandPinyin(joinedRun)) {
-            DecodeResult[] found = safe(base.decodeManualRunFromCache(variant.value));
-            // A cached empty result is not proof that the transformed reading
-            // has no candidates: the native cache may contain the typed source
-            // spelling but not its fuzzy target. Fall back to a normal decode
-            // for that target so a manually selected fuzzy syllable can resolve.
+            DecodeResult[] cached = base.decodeManualRunFromCache(variant.value);
+            DecodeResult[] found = cached == null ? new DecodeResult[0] : safe(cached);
+            // A cache miss or cached empty result is not proof that the
+            // transformed reading has no candidates. Query its pinyin directly.
             if (found.length == 0) {
-                found = safe(base.decodeNumSentence(variant.value, "", 0));
+                found = safe(base.decodeSentence(variant.value, 0));
             }
             collectMappedStart(found, variant, exactKeys, best, origins);
         }
