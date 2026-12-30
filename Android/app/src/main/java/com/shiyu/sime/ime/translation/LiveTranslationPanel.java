@@ -2,8 +2,6 @@ package com.shiyu.sime.ime.translation;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -145,24 +143,6 @@ public final class LiveTranslationPanel extends LinearLayout {
         });
 
         refreshLanguageLabels();
-    }
-
-    private void showTranslationInfo() {
-        new AlertDialog.Builder(getContext())
-                .setTitle("翻译服务说明")
-                .setMessage("本功能使用 Google ML Kit 设备端翻译。首次使用时需要联网下载语言模型，下载后可离线翻译。"
-                        + "\n\n翻译原文和译文在设备本地处理，不会发送到 Google 服务器。ML Kit 可能连接 Google 服务器下载或更新模型，并发送功能使用及性能统计数据。"
-                        + "\n\n本服务可能包含由 Google 提供的翻译。Google 不对翻译的准确性、可靠性、适销性、特定用途适用性或不侵权作出任何明示或默示保证。")
-                .setPositiveButton("知道了", null)
-                .setNeutralButton("Google 翻译网站", (dialog, which) -> {
-                    try {
-                        getContext().startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse("https://translate.google.com/")));
-                    } catch (RuntimeException ignored) {
-                        // The attribution remains visible even if no browser can open the link.
-                    }
-                })
-                .show();
     }
 
     private GradientDrawable languagePill() {
