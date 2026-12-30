@@ -2,6 +2,7 @@ package com.shiyu.sime.ime.translation;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
@@ -9,12 +10,11 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import com.shiyu.sime.ime.theme.SimeTheme;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,9 +26,9 @@ public final class LiveTranslationPanel extends LinearLayout {
         void onSourceTextChanged(String text, int selectionStart, int selectionEnd);
         void onSourceSelectionChanged(int selectionStart, int selectionEnd);
         void onLanguagesChanged(String source, String target);
+        void onCloseRequested();
     }
 
-    private final SimeTheme theme;
     private final TextView sourceLanguageView;
     private final TextView targetLanguageView;
     private final SelectionEditText sourceTextView;
@@ -41,67 +41,112 @@ public final class LiveTranslationPanel extends LinearLayout {
 
     public LiveTranslationPanel(Context context) {
         super(context);
-        theme = SimeTheme.fromContext(context);
         setOrientation(VERTICAL);
-        setBackgroundColor(theme.barBackground);
+        setBackgroundColor(Color.parseColor("#F7EAF0"));
+
+        LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setPadding(dp(12), 0, dp(12), 0);
+        addView(titleRow, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(42)));
+
+        TextView backView = new TextView(context);
+        backView.setText("←");
+        backView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        backView.setTextColor(Color.parseColor("#333238"));
+        backView.setGravity(Gravity.CENTER);
+        backView.setContentDescription("关闭翻译");
+        backView.setOnClickListener(v -> {
+            if (listener != null) listener.onCloseRequested();
+        });
+        titleRow.addView(backView, new LayoutParams(dp(42), LayoutParams.MATCH_PARENT));
+
+        TextView titleView = new TextView(context);
+        titleView.setText("翻译");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        titleView.setTextColor(Color.parseColor("#29272C"));
+        titleView.setTypeface(null, Typeface.BOLD);
+        titleRow.addView(titleView, new LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+
+        View titleSpacer = new View(context);
+        titleRow.addView(titleSpacer, new LayoutParams(0, 1, 1f));
 
         LinearLayout languageRow = new LinearLayout(context);
         languageRow.setOrientation(HORIZONTAL);
         languageRow.setGravity(Gravity.CENTER_VERTICAL);
-        languageRow.setPadding(dp(12), 0, dp(12), 0);
+        languageRow.setPadding(dp(12), dp(3), dp(12), dp(7));
         addView(languageRow, new LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(38)));
+                LayoutParams.MATCH_PARENT, dp(52)));
 
         sourceLanguageView = languageCell(context);
+        sourceLanguageView.setGravity(Gravity.CENTER);
+        sourceLanguageView.setBackground(languagePill());
         sourceLanguageView.setOnClickListener(v -> showLanguagePicker(true));
         languageRow.addView(sourceLanguageView,
                 new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
         TextView swapView = new TextView(context);
         swapView.setText("⇄");
-        swapView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        swapView.setTextColor(theme.accentColor);
+        swapView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
+        swapView.setTextColor(Color.parseColor("#4A4A4D"));
         swapView.setGravity(Gravity.CENTER);
         swapView.setContentDescription("交换翻译语言");
         swapView.setOnClickListener(v -> swapLanguages());
         languageRow.addView(swapView,
-                new LayoutParams(dp(44), LayoutParams.MATCH_PARENT));
+                new LayoutParams(dp(48), LayoutParams.MATCH_PARENT));
 
         targetLanguageView = languageCell(context);
         targetLanguageView.setGravity(Gravity.CENTER);
+        targetLanguageView.setBackground(languagePill());
         targetLanguageView.setOnClickListener(v -> showLanguagePicker(false));
         languageRow.addView(targetLanguageView,
                 new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
-        View divider = new View(context);
-        divider.setBackgroundColor(theme.dividerColor);
-        addView(divider, new LayoutParams(LayoutParams.MATCH_PARENT, dp(1)));
-
         LinearLayout sourceRow = new LinearLayout(context);
         sourceRow.setOrientation(HORIZONTAL);
         sourceRow.setGravity(Gravity.CENTER_VERTICAL);
-        sourceRow.setPadding(dp(12), dp(4), dp(12), dp(4));
+        sourceRow.setPadding(dp(12), dp(4), dp(12), dp(10));
         addView(sourceRow, new LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(44)));
+                LayoutParams.MATCH_PARENT, dp(54)));
+
+        FrameLayout sourceFrame = new FrameLayout(context);
+        GradientDrawable fieldBackground = new GradientDrawable();
+        fieldBackground.setColor(Color.parseColor("#FCF5F8"));
+        fieldBackground.setCornerRadius(dp(22));
+        fieldBackground.setStroke(dp(1), Color.parseColor("#A7A0A5"));
 
         sourceTextView = new SelectionEditText(context);
         sourceTextView.setSingleLine(true);
-        sourceTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        sourceTextView.setTextColor(theme.candidateText);
-        sourceTextView.setHintTextColor(theme.hintLabelColor);
+        sourceTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        sourceTextView.setTextColor(Color.parseColor("#29272C"));
+        sourceTextView.setHintTextColor(Color.parseColor("#777278"));
         sourceTextView.setGravity(Gravity.CENTER_VERTICAL);
         sourceTextView.setHint("在这里输入要翻译的内容");
-        sourceTextView.setPadding(dp(10), 0, dp(10), 0);
+        sourceTextView.setPadding(dp(16), 0, dp(46), 0);
         sourceTextView.setShowSoftInputOnFocus(false);
         sourceTextView.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         sourceTextView.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
-        GradientDrawable fieldBackground = new GradientDrawable();
-        fieldBackground.setColor(theme.keyboardBackground);
-        fieldBackground.setCornerRadius(dp(7));
-        fieldBackground.setStroke(dp(1), theme.dividerColor);
         sourceTextView.setBackground(fieldBackground);
-        sourceRow.addView(sourceTextView, new LayoutParams(
+        sourceFrame.addView(sourceTextView, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        TextView clearView = new TextView(context);
+        clearView.setText("×");
+        clearView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        clearView.setTextColor(Color.parseColor("#68636A"));
+        clearView.setGravity(Gravity.CENTER);
+        clearView.setContentDescription("清空原文");
+        clearView.setOnClickListener(v -> {
+            sourceTextView.setText("");
+            sourceTextView.setSelection(0);
+        });
+        FrameLayout.LayoutParams clearLp = new FrameLayout.LayoutParams(
+                dp(42), LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        sourceFrame.addView(clearView, clearLp);
+        sourceRow.addView(sourceFrame, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         sourceTextView.addTextChangedListener(new TextWatcher() {
@@ -126,12 +171,19 @@ public final class LiveTranslationPanel extends LinearLayout {
         refreshLanguageLabels();
     }
 
+    private GradientDrawable languagePill() {
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(Color.parseColor("#B9D0D4"));
+        pill.setCornerRadius(dp(28));
+        return pill;
+    }
+
     private TextView languageCell(Context context) {
         TextView view = new TextView(context);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        view.setTextColor(theme.barForeground);
+        view.setTextColor(Color.parseColor("#29272C"));
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setTypeface(null, Typeface.BOLD);
         view.setFocusable(true);
