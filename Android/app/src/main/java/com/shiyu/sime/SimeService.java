@@ -18,6 +18,7 @@ import com.shiyu.sime.ime.data.TraditionalConverter;
 import com.shiyu.sime.ime.engine.CandidateTuning;
 import com.shiyu.sime.ime.engine.ContextualSelectionMemory;
 import com.shiyu.sime.ime.engine.FuzzyPinyinDecoder;
+import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
 import com.shiyu.sime.ime.engine.LearnedSentenceStore;
 import com.shiyu.sime.ime.engine.PronunciationWeightStore;
 import com.shiyu.sime.ime.engine.SimeEngineDecoder;
@@ -184,6 +185,9 @@ public class SimeService extends InputMethodService
             }
         }
         kernel.setAutoSpaceEnglishWords(prefs.getAutoSpaceEnglishWords());
+        boolean fuzzyPinyin = prefs.getFuzzyPinyinEnabled();
+        FuzzyPinyinEngine.setEnabled(fuzzyPinyin);
+        SimeEngine.setFuzzyPinyinEnabled(fuzzyPinyin);
     }
 
     @Override
