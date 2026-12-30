@@ -129,7 +129,7 @@ private:
         float_t penalty = 0;           // syllable mismatch penalty
         bool expansion = false;        // tail-expansion edge (lower priority in PruneNode)
         bool english = false;          // edge from English DAT (lower priority than full pinyin)
-        bool fuzzy = false;            // Category-controlled fuzzy-pinyin edge (penalised)
+        bool fuzzy = false;            // Category-controlled fuzzy-pinyin edge
     };
 
     struct Node {
@@ -171,8 +171,6 @@ private:
     // abbreviation expansions don't crowd out the natural full-pinyin
     // path in long sentences.
     static constexpr float_t ExpansionPenalty = 5.5;
-    // [PD-V23] Same value as FuzzyPinyinRules.DEFAULT_PENALTY on the Java side.
-    static constexpr float_t FuzzyPenalty = 1.25;
     static constexpr float_t ExpansionPenaltyShort = 4.0;
     // Flat penalty for English edges so Chinese full-pinyin matches rank
     // higher in beam search and Layer 2, while common English words
