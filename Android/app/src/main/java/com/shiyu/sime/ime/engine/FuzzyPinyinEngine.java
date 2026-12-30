@@ -174,8 +174,7 @@ public final class FuzzyPinyinEngine {
 
     private static String key(String syllable, boolean t9) {
         if (!t9) return syllable;
-        String digits = T9_KEYS_BY_SYLLABLE.get(syllable);
-        return digits != null ? digits : "";
+        return encodeT9(syllable);
     }
 
     private static String encodeT9(String syllable) {
