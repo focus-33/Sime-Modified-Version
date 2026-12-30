@@ -80,6 +80,8 @@ public final class FuzzyVariant {
         return new FuzzyVariant(original, combined, ids.toString());
     }
 
+    public int matchCount() { return edits.size(); }
+
     String diagnosticInfo() {
         return ruleId + " query=" + value + " edits=" + edits.size();
     }
@@ -153,7 +155,7 @@ public final class FuzzyVariant {
         Edit active = applicable.get(editIndex);
         for (int i = 0; i < units.length(); i++) {
             char c = units.charAt(i);
-            if (c == '\\'') {
+            if (c == 39) {
                 out.append(c);
                 continue;
             }
