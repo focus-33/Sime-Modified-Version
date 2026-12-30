@@ -392,8 +392,27 @@ public class SimeService extends InputMethodService
         if (translationManager == null || inputView == null) return;
         InputConnection ic = getCurrentInputConnection();
         // Finalize any composition that existed before translation starts.
-        // The new translated preview will then occupy only the current cursor position.
-        if (ic != null) ic.finishComposingText();
+        // Collapse a host selection at its right edge so the translated preview
+        // is inserted at the cursor instead of replacing pre-existing selected text.
+        if (ic != null) {
+            ic.finishComposingText();
+            ExtractedTextRequest request = new ExtractedTextRequest();
+            request.hintMaxChars = 100000;
+            request.hintMaxLines = 10000;
+            ExtractedText extracted = ic.getExtractedText(request, 0);
+            if (extracted != null && extracted.selectionStart >= 0
+                    && extracted.selectionEnd >= 0
+                    && extracted.selectionStart != extracted.selectionEnd) {
+                int cursor = extracted.startOffset
+                        + Math.max(extracted.selectionStart, extracted.selectionEnd);
+                ic.setSelection(cursor, cursor);
+            } else {
+                CharSequence selected = ic.getSelectedText(0);
+                if (selected != null && selected.length() > 0) {
+                    sendCursorKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, false);
+                }
+            }
+        }
         translationMode = true;
         if (kernel != null) {
             kernel.setTranslationMode(true);
