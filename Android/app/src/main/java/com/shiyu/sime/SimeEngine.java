@@ -34,7 +34,7 @@ public class SimeEngine {
 
     private static boolean sLoaded = false;
     private static volatile boolean fuzzyPinyinEnabled = true;
-    private static volatile int fuzzyPinyinCategoryMask = 0x3f;
+    private static volatile int fuzzyPinyinCategoryMask = 0x1f;
 
     static {
         try {
@@ -109,7 +109,7 @@ public class SimeEngine {
 
     /** Update the enabled Native T9 fuzzy-pinyin rule categories. */
     public static void setFuzzyPinyinCategoryMask(int mask) {
-        fuzzyPinyinCategoryMask = mask & 0x3f;
+        fuzzyPinyinCategoryMask = mask & 0x1f;
         if (nativeIsReady()) nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
     }
 
