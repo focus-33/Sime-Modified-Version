@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Versioned, immutable fuzzy-pinyin spelling rules. */
 public final class FuzzyPinyinRules {
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
 
     public static final int CATEGORY_EN_ENG = 0;
     public static final int CATEGORY_IN_ING = 1;
@@ -47,13 +47,21 @@ public final class FuzzyPinyinRules {
             new Rule("cheng_to_chen", "cheng", "chen", CATEGORY_EN_ENG),
             new Rule("sheng_to_shen", "sheng", "shen", CATEGORY_EN_ENG),
             new Rule("bing_to_bin", "bing", "bin", CATEGORY_IN_ING),
+            new Rule("bin_to_bing", "bin", "bing", CATEGORY_IN_ING),
             new Rule("jing_to_jin", "jing", "jin", CATEGORY_IN_ING),
+            new Rule("jin_to_jing", "jin", "jing", CATEGORY_IN_ING),
             new Rule("ling_to_lin", "ling", "lin", CATEGORY_IN_ING),
+            new Rule("lin_to_ling", "lin", "ling", CATEGORY_IN_ING),
             new Rule("ming_to_min", "ming", "min", CATEGORY_IN_ING),
+            new Rule("min_to_ming", "min", "ming", CATEGORY_IN_ING),
             new Rule("ping_to_pin", "ping", "pin", CATEGORY_IN_ING),
+            new Rule("pin_to_ping", "pin", "ping", CATEGORY_IN_ING),
             new Rule("qing_to_qin", "qing", "qin", CATEGORY_IN_ING),
+            new Rule("qin_to_qing", "qin", "qing", CATEGORY_IN_ING),
             new Rule("xing_to_xin", "xing", "xin", CATEGORY_IN_ING),
+            new Rule("xin_to_xing", "xin", "xing", CATEGORY_IN_ING),
             new Rule("ying_to_yin", "ying", "yin", CATEGORY_IN_ING),
+            new Rule("yin_to_ying", "yin", "ying", CATEGORY_IN_ING),
             new Rule("xong_to_xiong", "xong", "xiong", CATEGORY_ONG_IONG),
             new Rule("jong_to_jiong", "jong", "jiong", CATEGORY_ONG_IONG),
             new Rule("qong_to_qiong", "qong", "qiong", CATEGORY_ONG_IONG),
