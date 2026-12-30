@@ -249,6 +249,37 @@ bool RestoreFuzzyPieces(const char* pieces, std::size_t letter_pos,
     return false;
 }
 
+bool RestoreDirectedFuzzyPieces(const char* pieces, std::size_t letter_pos,
+                                 std::string_view source, std::string_view target,
+                                 std::string* restored) {
+    if (pieces == nullptr || source.empty() || target.empty()) return false;
+    std::vector<std::string> syls;
+    for (const char* q = pieces; *q;) {
+        const char* b = q;
+        while (*q && *q != '\'') ++q;
+        if (q > b) syls.emplace_back(b, q - b);
+        if (*q == '\'') ++q;
+    }
+    std::size_t cum = 0;
+    for (std::size_t k = 0; k < syls.size(); ++k) {
+        const std::size_t n = syls[k].size();
+        if (letter_pos >= cum && letter_pos < cum + n) {
+            const std::size_t off = letter_pos - cum;
+            if (off + target.size() != n
+                    || syls[k].compare(off, target.size(), target) != 0) return false;
+            syls[k].replace(off, target.size(), source);
+            restored->clear();
+            for (std::size_t j = 0; j < syls.size(); ++j) {
+                if (j) restored->push_back('\'');
+                restored->append(syls[j]);
+            }
+            return true;
+        }
+        cum += n;
+    }
+    return false;
+}
+
 bool RestoreFuzzyPiecesPair(const char* pieces,
                             const std::array<FuzzySite, 2>& sites,
                             std::string* restored) {
@@ -898,6 +929,56 @@ void Sime::InitNumNet(std::string_view start,
                             std::string restored;
                             if (!RestoreFuzzyPiecesPair(entry.items[k].pieces,
                                                         mapped, &restored)) continue;
+                            std::string key = std::to_string(entry.items[k].id);
+                            key += '@';
+                            key += std::to_string(new_col);
+                            key += '@';
+                            key += restored;
+                            if (!fuzzy_seen.insert(std::move(key)).second) continue;
+                            fuzzy_store->push_back(std::move(restored));
+                            net[s].es.push_back({s, new_col, entry.items[k].id,
+                                                 fuzzy_store->back().c_str(), 0, false,
+                                                 false, true});
+                        }
+                    }
+                }
+            }
+            // Directed fuzzy spellings: typed source -> dictionary target only.
+            // The restored pieces retain the user's original spelling so that
+            // candidate offsets and syllable boundaries remain aligned to input.
+            struct DirectedRule { const char* source; const char* target; };
+            static constexpr DirectedRule kDirectedRules[] = {
+                {"xong", "xiong"},
+                {"jong", "jiong"},
+                {"qong", "qiong"},
+                {"ong", "un"},
+                {"xie", "xue"}
+            };
+            for (const auto& rule : kDirectedRules) {
+                const std::string source_keys = LettersToKeys(rule.source);
+                const std::string target_keys = LettersToKeys(rule.target);
+                if (source_keys.empty() || target_keys.empty()) continue;
+                for (std::size_t i = 0; i + source_keys.size() <= limit; ++i) {
+                    if (num_suffix.substr(i, source_keys.size()) != source_keys) continue;
+                    std::string variant(num_suffix.substr(0, limit));
+                    variant.replace(i, source_keys.size(), target_keys);
+                    const std::size_t region_end = i + target_keys.size();
+                    auto results = dict_.Dat(Dict::LetterPinyin).PrefixSearchT9(
+                        variant, Dict::NumToLettersLower, 256);
+                    for (const auto& r : results) {
+                        if (r.length < region_end) continue;
+                        const long typed_len_signed = static_cast<long>(r.length)
+                                - static_cast<long>(target_keys.size())
+                                + static_cast<long>(source_keys.size());
+                        if (typed_len_signed < 0) continue;
+                        const std::size_t new_col = s
+                                + static_cast<std::size_t>(typed_len_signed);
+                        if (new_col > total) continue;
+                        auto entry = dict_.GetEntry(Dict::LetterPinyin, r.value);
+                        for (uint32_t k = 0; k < entry.count; ++k) {
+                            std::string restored;
+                            if (!RestoreDirectedFuzzyPieces(entry.items[k].pieces, i,
+                                    rule.source, rule.target, &restored)) continue;
                             std::string key = std::to_string(entry.items[k].id);
                             key += '@';
                             key += std::to_string(new_col);
