@@ -68,6 +68,7 @@ public:
     // thing. Empty until/unless an LM was successfully loaded.
     const std::string& VocabSignature() const { return vocab_sig_; }
     void SetBlockedTexts(const std::vector<std::string>& texts);
+    void SetFuzzyPinyinEnabled(bool enabled);
 
     void LearnUserSentence(const std::vector<TokenID>& context,
                            const std::vector<TokenID>& sentence);
@@ -246,6 +247,7 @@ private:
     UserSentence user_sentence_;
     std::string vocab_sig_;
     bool user_sentence_enabled_ = false;
+    bool fuzzy_pinyin_enabled_ = true;
     bool ready_ = false;
     std::unique_ptr<GruReranker> gru_;
     WordPhraseWeightModel word_phrase_weight_model_;
