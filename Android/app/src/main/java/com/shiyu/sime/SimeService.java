@@ -233,6 +233,8 @@ public class SimeService extends InputMethodService
                 if (translationManager == null) return;
                 translationSourceGeneration++;
                 translationResult = "";
+                translationConfirmPending = false;
+                translationManager.cancelPending();
                 clearTranslationPreview();
                 translationManager.setLanguages(source, target);
                 scheduleLiveTranslation();
@@ -439,6 +441,7 @@ public class SimeService extends InputMethodService
         if (!translationMode) return;
         translationSourceGeneration++;
         translationResult = "";
+        translationConfirmPending = false;
         if (translationManager != null) translationManager.cancelPending();
         clearTranslationPreview();
         scheduleLiveTranslation();
