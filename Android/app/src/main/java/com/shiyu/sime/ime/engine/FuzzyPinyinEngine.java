@@ -13,8 +13,8 @@ import java.util.Set;
  * rank candidates, or depend on Android classes, so it can be unit tested alone.
  */
 public final class FuzzyPinyinEngine {
-    public static final int MAX_VARIANTS = 64;
-    private static final int MAX_SINGLE_VARIANTS = 24;
+    public static final int MAX_VARIANTS = 24;
+    private static final int MAX_SINGLE_VARIANTS = 12;
     private static volatile boolean enabled = true;
     private static volatile int categoryMask = FuzzyPinyinRules.ALL_CATEGORIES_MASK;
 
@@ -59,12 +59,12 @@ public final class FuzzyPinyinEngine {
 
     private FuzzyPinyinEngine() {}
 
-    /** Generate one-rule variants for a complete full-pinyin string. */
+    /** Generate single-rule and composite variants for a full-pinyin string. */
     public static List<FuzzyVariant> expandPinyin(String input) {
         return expand(input, false);
     }
 
-    /** Generate one-rule variants for a complete T9 digit string. */
+    /** Generate single-rule and composite variants for a T9 digit string. */
     public static List<FuzzyVariant> expandT9(String digits) {
         return expand(digits, true);
     }
