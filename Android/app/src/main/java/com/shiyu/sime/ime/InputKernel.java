@@ -265,7 +265,13 @@ public class InputKernel {
         DecodeResult[] cached = nativeManualRunCache.get(cacheKey);
         if (cached != null) return cached.clone();
         DecodeResult[] decoded = decoder.decodeManualRunFromCache(joined);
-        if (decoded == null) decoded = decoder.decodeNumSentence(joined, "", 0);
+        // A manual-run cache can return an empty array when the confirmed
+        // spelling has no cached native path (including a fuzzy source spelling).
+        // Retry through the full-pinyin decoder; this is a confirmed pinyin run,
+        // not a T9 digit-prefix query.
+        if (decoded == null || decoded.length == 0) {
+            decoded = decoder.decodeSentence(joined, 0);
+        }
         DecodeResult[] snapshot = decoded == null
                 ? new DecodeResult[0] : decoded.clone();
         nativeManualRunCache.put(cacheKey, snapshot);
