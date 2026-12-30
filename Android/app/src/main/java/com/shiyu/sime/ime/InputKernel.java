@@ -2774,9 +2774,9 @@ public class InputKernel {
     private boolean hasNativeSyllableWord(String syllable) {
         if (syllable == null || syllable.isEmpty()
                 || !isPinyinSyllableOrFuzzy(syllable)) return false;
-        String key = syllable.toLowerCase(java.util.Locale.ROOT)
-                + "\u0001" + fuzzyPinyinCacheKey();
-        Boolean cached = nativeSyllableWordCache.get(key);
+        String key = syllable.toLowerCase(java.util.Locale.ROOT);
+        String cacheKey = key + "\u0001" + fuzzyPinyinCacheKey();
+        Boolean cached = nativeSyllableWordCache.get(cacheKey);
         if (cached != null) return cached;
         boolean valid = false;
         DecodeResult[] found = decoder.decodeSentence(key, 16);
@@ -2791,7 +2791,7 @@ public class InputKernel {
                 }
             }
         }
-        nativeSyllableWordCache.put(key, valid);
+        nativeSyllableWordCache.put(cacheKey, valid);
         return valid;
     }
 
