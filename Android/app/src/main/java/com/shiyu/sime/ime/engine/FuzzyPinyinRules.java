@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Versioned, immutable fuzzy-pinyin spelling rules. */
 public final class FuzzyPinyinRules {
-    public static final int VERSION = 8;
+    public static final int VERSION = 9;
 
     public static final int CATEGORY_EN_ENG = 0;
     public static final int CATEGORY_IN_ING = 1;
@@ -32,6 +32,7 @@ public final class FuzzyPinyinRules {
     }
 
     private static final List<Rule> RULES = Collections.unmodifiableList(Arrays.asList(
+            new Rule("eng_to_en", "eng", "en", CATEGORY_EN_ENG),
             new Rule("beng_to_ben", "beng", "ben", CATEGORY_EN_ENG),
             new Rule("feng_to_fen", "feng", "fen", CATEGORY_EN_ENG),
             new Rule("geng_to_gen", "geng", "gen", CATEGORY_EN_ENG),
