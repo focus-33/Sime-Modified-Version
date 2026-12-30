@@ -139,6 +139,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         clearView.setTextColor(Color.parseColor("#68636A"));
         clearView.setGravity(Gravity.CENTER);
         clearView.setContentDescription("清空原文");
+        clearView.setVisibility(GONE);
         clearView.setOnClickListener(v -> {
             sourceTextView.setText("");
             sourceTextView.setSelection(0);
@@ -154,6 +155,7 @@ public final class LiveTranslationPanel extends LinearLayout {
                     int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start,
                     int before, int count) {
+                clearView.setVisibility(s.length() > 0 ? VISIBLE : GONE);
                 if (!updatingText && listener != null) {
                     listener.onSourceTextChanged(s.toString(),
                             sourceTextView.getSelectionStart(),
@@ -256,7 +258,7 @@ public final class LiveTranslationPanel extends LinearLayout {
 
     private void refreshLanguageLabels() {
         sourceLanguageView.setText(OnDeviceTranslationManager.languageName(sourceLanguage));
-        targetLanguageView.setText(OnDeviceTranslationManager.languageName(targetLanguage));
+        targetLanguageView.setText(OnDeviceTranslationManager.languageName(targetLanguage) + "  ▾");
     }
 
     private void swapLanguages() {
