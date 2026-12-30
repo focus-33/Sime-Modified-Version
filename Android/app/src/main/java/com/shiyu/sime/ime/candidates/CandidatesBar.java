@@ -377,6 +377,12 @@ public class CandidatesBar extends FrameLayout {
         }
     }
 
+    public void setTranslationAvailable(boolean available) {
+        if (translationShortcut != null) {
+            translationShortcut.setVisibility(available ? VISIBLE : GONE);
+        }
+    }
+
     private void addLanguageShortcut() {
         languageShortcut = pairCell("language");
         showPair(languageShortcut, "中", "EN", !languageEnglish);
