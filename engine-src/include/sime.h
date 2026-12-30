@@ -69,6 +69,7 @@ public:
     const std::string& VocabSignature() const { return vocab_sig_; }
     void SetBlockedTexts(const std::vector<std::string>& texts);
     void SetFuzzyPinyinEnabled(bool enabled);
+    void SetFuzzyPinyinCategoryMask(uint32_t mask);
 
     void LearnUserSentence(const std::vector<TokenID>& context,
                            const std::vector<TokenID>& sentence);
@@ -248,6 +249,7 @@ private:
     std::string vocab_sig_;
     bool user_sentence_enabled_ = false;
     bool fuzzy_pinyin_enabled_ = true;
+    uint32_t fuzzy_pinyin_category_mask_ = 0x3f;
     bool ready_ = false;
     std::unique_ptr<GruReranker> gru_;
     WordPhraseWeightModel word_phrase_weight_model_;
