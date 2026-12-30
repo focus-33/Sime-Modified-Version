@@ -451,6 +451,36 @@ void Sime::CacheManualEdges(std::string_view input,
         }
     };
 
+    auto fuzzy_rule_enabled = [&](uint32_t category) {
+        if (!fuzzy_pinyin_enabled_) return false;
+        return category >= 4
+                || (fuzzy_pinyin_category_mask_ & (1u << category)) != 0;
+    };
+    struct ManualFuzzyRule {
+        const char* source;
+        uint32_t category;
+    };
+    static constexpr ManualFuzzyRule kManualFuzzyRules[] = {
+        {"eng", 0},
+        {"beng", 0}, {"ben", 0}, {"feng", 0}, {"fen", 0},
+        {"geng", 0}, {"gen", 0}, {"heng", 0}, {"hen", 0},
+        {"keng", 0}, {"ken", 0}, {"meng", 0}, {"men", 0},
+        {"peng", 0}, {"pen", 0}, {"reng", 0}, {"ren", 0},
+        {"seng", 0}, {"sen", 0}, {"weng", 0}, {"wen", 0},
+        {"zeng", 0}, {"zen", 0}, {"zheng", 0}, {"cheng", 0}, {"sheng", 0},
+        {"bing", 1}, {"bin", 1}, {"jing", 1}, {"jin", 1},
+        {"ling", 1}, {"lin", 1}, {"ming", 1}, {"min", 1},
+        {"ping", 1}, {"pin", 1}, {"qing", 1}, {"qin", 1},
+        {"xing", 1}, {"xin", 1}, {"ying", 1}, {"yin", 1},
+        {"xong", 2}, {"jong", 2}, {"qong", 2},
+        {"cong", 3}, {"dong", 3}, {"gong", 3}, {"hong", 3},
+        {"jong", 3}, {"kong", 3}, {"long", 3}, {"qong", 3},
+        {"rong", 3}, {"song", 3}, {"tong", 3}, {"yong", 3},
+        {"zong", 3}, {"xong", 3}, {"jiong", 3}, {"zhong", 3},
+        {"chong", 3}, {"shong", 3}, {"xiong", 3},
+        {"xuan", 6}, {"teng", 6}, {"xie", 6}, {"che", 6}
+    };
+
     std::vector<bool> pinyin_reachable(p + 1, false);
     pinyin_reachable[0] = true;
     for (std::size_t pos = 0; pos < p; ++pos) {
@@ -461,8 +491,18 @@ void Sime::CacheManualEdges(std::string_view input,
         }
         const std::size_t max_len = std::min(p - pos, std::size_t(6));
         for (std::size_t len = 1; len <= max_len; ++len) {
-            if (Dict::IsKnownPinyin(std::string(input.substr(pos, len)))) {
+            const auto syllable = input.substr(pos, len);
+            if (Dict::IsKnownPinyin(std::string(syllable))) {
                 pinyin_reachable[pos + len] = true;
+            }
+        }
+        if (fuzzy_pinyin_enabled_) {
+            for (const auto& rule : kManualFuzzyRules) {
+                const std::size_t len = std::char_traits<char>::length(rule.source);
+                if (fuzzy_rule_enabled(rule.category) && len <= max_len
+                        && input.substr(pos, len) == rule.source) {
+                    pinyin_reachable[pos + len] = true;
+                }
             }
         }
     }
@@ -484,6 +524,16 @@ void Sime::CacheManualEdges(std::string_view input,
         for (std::size_t len = 1; len <= max_len; ++len) {
             if (Dict::IsKnownT9Syllable(input.substr(absolute, len))) {
                 digit_reachable[pos + len] = true;
+            }
+        }
+        if (fuzzy_pinyin_enabled_) {
+            for (const auto& rule : kManualFuzzyRules) {
+                if (!fuzzy_rule_enabled(rule.category)) continue;
+                const std::string keys = LettersToKeys(rule.source);
+                if (!keys.empty() && keys.size() <= max_len
+                        && input.substr(absolute, keys.size()) == keys) {
+                    digit_reachable[pos + keys.size()] = true;
+                }
             }
         }
     }
@@ -754,13 +804,13 @@ void Sime::InitNumNet(std::string_view start,
                 {"xing", "xin", 1}, {"xin", "xing", 1},
                 {"ying", "yin", 1}, {"yin", "ying", 1},
                 {"xong", "xiong", 2}, {"jong", "jiong", 2}, {"qong", "qiong", 2},
-                {"cong", "cun", 4}, {"dong", "dun", 4}, {"gong", "gun", 4},
-                {"hong", "hun", 4}, {"jong", "jun", 4}, {"kong", "kun", 4},
-                {"long", "lun", 4}, {"qong", "qun", 4}, {"rong", "run", 4},
-                {"song", "sun", 4}, {"tong", "tun", 4}, {"yong", "yun", 4},
-                {"zong", "zun", 4},
-                {"xong", "xun", 4}, {"jiong", "jun", 4},
-                {"zhong", "zhun", 4}, {"chong", "chun", 4},
+                {"cong", "cun", 3}, {"dong", "dun", 3}, {"gong", "gun", 3},
+                {"hong", "hun", 3}, {"jong", "jun", 3}, {"kong", "kun", 3},
+                {"long", "lun", 3}, {"qong", "qun", 3}, {"rong", "run", 3},
+                {"song", "sun", 3}, {"tong", "tun", 3}, {"yong", "yun", 3},
+                {"zong", "zun", 3},
+                {"xong", "xun", 3}, {"jiong", "jun", 3},
+                {"zhong", "zhun", 3}, {"chong", "chun", 3},
                 {"shong", "shun", 3},
                 {"xiong", "xun", 3},
                 {"xuan", "xian", 6}, {"teng", "tun", 6}, {"xie", "xue", 6}, {"che", "ce", 6}
