@@ -9,7 +9,6 @@ import java.util.List;
 public final class FuzzyVariant {
     public final String value;
     public final String ruleId;
-    public final float penalty;
 
     private static final class Edit {
         final int sourceStart;
@@ -36,7 +35,7 @@ public final class FuzzyVariant {
 
     FuzzyVariant(String original, int sourceStart, int sourceEnd,
                  String replacement, String sourcePinyinSyllable,
-                 String targetPinyinSyllable, String ruleId, float penalty) {
+                 String targetPinyinSyllable, String ruleId) {
         this(original, Collections.singletonList(new Edit(original, sourceStart,
                 sourceEnd, replacement, sourcePinyinSyllable, targetPinyinSyllable)),
                 ruleId);
@@ -55,7 +54,6 @@ public final class FuzzyVariant {
         query.append(original, cursor, original.length());
         this.value = query.toString();
         this.ruleId = ruleId;
-        this.penalty = 0f;
         this.edits = Collections.unmodifiableList(ordered);
     }
 
