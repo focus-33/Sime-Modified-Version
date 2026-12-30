@@ -247,7 +247,7 @@ private:
     std::string vocab_sig_;
     bool user_sentence_enabled_ = false;
     bool fuzzy_pinyin_enabled_ = true;
-    uint32_t fuzzy_pinyin_category_mask_ = 0x3f;
+    uint32_t fuzzy_pinyin_category_mask_ = 0x1f;
     bool ready_ = false;
     std::unique_ptr<GruReranker> gru_;
     WordPhraseWeightModel word_phrase_weight_model_;
