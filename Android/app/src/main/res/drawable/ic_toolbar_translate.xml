@@ -30,17 +30,17 @@
         android:fillColor="#AAB1C5"
         android:pathData="M26.5,37.2l7.2,0 -7.2,9.8z"/>
 
-    <!-- Knocked-out G: even-odd ring reveals the rear sheet through its counter. -->
+    <!-- G is rendered in the rear-sheet color to simulate a true cutout
+         through the front sheet; its inner counter remains front-sheet blue. -->
     <path
-        android:fillColor="#00000000"
+        android:fillColor="#DCD9E5"
         android:fillType="evenOdd"
-        android:pathData="M18.2,12.2a10.2,10.2 0,1 0,0 20.4a10.2,10.2 0,1 0,0 -20.4z M18.2,15.7a6.7,6.7 0,1 1,0 13.4a6.7,6.7 0,1 1,0 -13.4z"/>
-    <!-- Blue bridge opens the ring at the upper-right to form a G rather than an O. -->
+        android:pathData="M16.2,12.2a8.2,8.2 0,1 0,0 16.4a8.2,8.2 0,1 0,0 -16.4z M16.2,15.5a4.9,4.9 0,1 1,0 9.8a4.9,4.9 0,1 1,0 -9.8z"/>
+    <!-- Open the upper-right of the ring and add the G crossbar. -->
     <path
         android:fillColor="#8991AA"
-        android:pathData="M21.1,13.8l3.2,2.2 -2.1,2.5 -3.1,-2.2z"/>
-    <!-- Transparent horizontal G bar; the rear sheet shows through. -->
+        android:pathData="M17.8,11.8h8.2v7.1h-4.2l-4,-3.1z"/>
     <path
-        android:fillColor="#00000000"
-        android:pathData="M17.8,21.4h8.3v3.1h-8.3z"/>
+        android:fillColor="#DCD9E5"
+        android:pathData="M16.2,19.1h9.5v3.1h-9.5z"/>
 </vector>
