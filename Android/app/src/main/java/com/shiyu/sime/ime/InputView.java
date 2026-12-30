@@ -307,6 +307,10 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             kernel.dismissPunctuationPickerPublic();
             return true;
         }
+        if (translationPanel != null && translationPanel.getVisibility() == VISIBLE) {
+            if (translationListener != null) translationListener.onToggleRequested();
+            return true;
+        }
         if (currentKeyboard instanceof PickerPanelView) {
             return ((PickerPanelView) currentKeyboard).handleSystemBack();
         }
