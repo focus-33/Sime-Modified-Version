@@ -396,8 +396,7 @@ void Sime::ComputeEdgePenalties(std::vector<Node>& net,
                     ? EnglishPenalty : EnglishPenaltyShort;
             }
             edge.penalty = en_pen
-                + (edge.expansion ? expansion_penalty : 0.0f)
-                + (edge.fuzzy ? FuzzyPenalty : 0.0f);  // [PD-V23]
+                + (edge.expansion ? expansion_penalty : 0.0f);
         }
 
 
@@ -1090,8 +1089,7 @@ bool Sime::DecodeManualRunFromCache(
                 ? EnglishPenalty : EnglishPenaltyShort;
         }
         edge.penalty = en_penalty
-            + (edge.expansion ? expansion_penalty : 0.0f)
-            + (edge.fuzzy ? FuzzyPenalty : 0.0f);
+            + (edge.expansion ? expansion_penalty : 0.0f);
         std::u32string text_u32 = ToText(edge);
         if (text_u32.empty()) continue;
         std::string text_utf8 = TextFromU32(text_u32);
@@ -1169,7 +1167,7 @@ std::vector<DecodeResult> Sime::DecodeNumSentence(
     // reach every character, including rare ones cut by NodeSize.
     if ((!start.empty() || !nums.empty()) && nums.find('\'') == std::string_view::npos) {
         for (const auto& edge : net[0].es) {
-            if (edge.id == NotToken || edge.english || edge.expansion || edge.fuzzy
+            if (edge.id == NotToken || edge.english || edge.expansion
                     || edge.end != total) continue;
             std::u32string token = ToText(edge);
             if (!token.empty() && token.front() == 0x2581) {
@@ -1709,10 +1707,9 @@ void Sime::PruneNode(std::vector<Link>& edges,
             auto& kept_idx = unique_indices[found->second];
             const auto& kept = edges[kept_idx];
             const auto candidate_rank = std::tuple{
-                candidate.penalty, candidate.fuzzy, candidate.expansion,
-                candidate.english};
+                candidate.penalty, candidate.expansion, candidate.english};
             const auto kept_rank = std::tuple{
-                kept.penalty, kept.fuzzy, kept.expansion, kept.english};
+                kept.penalty, kept.expansion, kept.english};
             if (candidate_rank < kept_rank) kept_idx = idx;
         }
 
