@@ -137,8 +137,6 @@ public class SettingsKeyboardView extends KeyboardView {
                 FuzzyPinyinRules.CATEGORY_XIONG_XUN));
         categories.add(new SettingItem("ong=un", null, true,
                 FuzzyPinyinRules.CATEGORY_ONG_UN));
-        categories.add(new SettingItem("xie=xue", null, true,
-                FuzzyPinyinRules.CATEGORY_XIE_XUE));
         renderPage("模糊拼音设置", categories);
     }
 
