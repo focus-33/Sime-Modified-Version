@@ -70,11 +70,11 @@ public final class SimePrefs {
 
     /** Bit mask of enabled fuzzy-pinyin rule categories (all enabled by default). */
     public int getFuzzyPinyinCategoryMask() {
-        return sp.getInt(KEY_FUZZY_PINYIN_CATEGORY_MASK, 0x3f) & 0x3f;
+        return sp.getInt(KEY_FUZZY_PINYIN_CATEGORY_MASK, 0x1f) & 0x1f;
     }
 
     public void setFuzzyPinyinCategoryEnabled(int category, boolean enabled) {
-        if (category < 0 || category >= 6) return;
+        if (category < 0 || category >= 5) return;
         int mask = getFuzzyPinyinCategoryMask();
         int bit = 1 << category;
         mask = enabled ? (mask | bit) : (mask & ~bit);
