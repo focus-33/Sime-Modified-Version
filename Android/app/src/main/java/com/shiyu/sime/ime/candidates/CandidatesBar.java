@@ -362,6 +362,9 @@ public class CandidatesBar extends FrameLayout {
 
     private void addTranslationShortcut() {
         translationShortcut = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_translate);
+        // This drawable is intentionally two-tone: keep the white G visible
+        // on its dark tile and the dark translation glyph on the rear sheet.
+        translationShortcut.setColorFilter(null);
         translationShortcut.setContentDescription("Translate with Google");
         InputFeedbacks.wireClick(translationShortcut,
                 () -> listener.onTranslationClick());
@@ -370,8 +373,8 @@ public class CandidatesBar extends FrameLayout {
 
     public void setTranslationActive(boolean active) {
         if (translationShortcut != null) {
-            translationShortcut.setColorFilter(
-                    active ? theme.accentColor : theme.barForeground);
+            // Do not tint this two-tone icon; use opacity for active feedback.
+            translationShortcut.setAlpha(active ? 0.72f : 1.0f);
         }
     }
 
