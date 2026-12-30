@@ -82,7 +82,7 @@ public final class FuzzyPinyinEngine {
         LinkedHashSet<String> matches = new LinkedHashSet<>();
         int mask = categoryMask;
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
-            if ((mask & (1 << rule.category)) == 0) continue;
+            if (rule.category >= 0 && (mask & (1 << rule.category)) == 0) continue;
             if (!PINYIN_SYLLABLE_KEYS.contains(rule.to)) continue;
             String sourceCode = encodeT9(rule.from);
             if (!sourceCode.isEmpty() && sourceCode.length() <= digits.length()
@@ -146,7 +146,7 @@ public final class FuzzyPinyinEngine {
         // order rather than giving each enabled fuzzy pair a fair chance.
         List<List<Map.Entry<String, FuzzyVariant>>> byRule = new ArrayList<>();
         for (FuzzyPinyinRules.Rule rule : FuzzyPinyinRules.all()) {
-            if ((categoryMask & (1 << rule.category)) == 0) continue;
+            if (rule.category >= 0 && (categoryMask & (1 << rule.category)) == 0) continue;
             LinkedHashMap<String, FuzzyVariant> ruleVariants = new LinkedHashMap<>();
             // Each setting is an explicit source-to-target mapping. Do not
             // infer additional spellings from matching finals (for example,
