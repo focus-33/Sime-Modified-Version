@@ -186,8 +186,11 @@ public class SimeService extends InputMethodService
         }
         kernel.setAutoSpaceEnglishWords(prefs.getAutoSpaceEnglishWords());
         boolean fuzzyPinyin = prefs.getFuzzyPinyinEnabled();
+        int fuzzyPinyinCategoryMask = prefs.getFuzzyPinyinCategoryMask();
         FuzzyPinyinEngine.setEnabled(fuzzyPinyin);
+        FuzzyPinyinEngine.setCategoryMask(fuzzyPinyinCategoryMask);
         SimeEngine.setFuzzyPinyinEnabled(fuzzyPinyin);
+        SimeEngine.setFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
     }
 
     @Override
