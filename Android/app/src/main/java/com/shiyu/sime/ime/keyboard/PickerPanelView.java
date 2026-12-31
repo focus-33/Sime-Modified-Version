@@ -20,8 +20,8 @@ import com.shiyu.sime.ime.feedback.InputFeedbacks;
 import java.util.List;
 
 /**
- * Clipboard history picker panel.
- * Tapping an entry commits it; the clear action removes all history.
+ * Single-item clipboard picker panel.
+ * Tapping the latest copied or cut item commits it; the clear action removes it.
  */
 public class PickerPanelView extends KeyboardView {
 
@@ -112,7 +112,7 @@ public class PickerPanelView extends KeyboardView {
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         tabPill.addView(buildTab("剪切板", Tab.CLIPBOARD));
 
-        // Right action: enter edit mode, or clear the complete history.
+        // Right action: enter edit mode, or clear the saved item.
         LinearLayout rightSlot = new LinearLayout(getContext());
         rightSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         header.addView(rightSlot, new LinearLayout.LayoutParams(0,
@@ -173,8 +173,7 @@ public class PickerPanelView extends KeyboardView {
         List<String> items = clipboardStore.getAll();
         if (items.isEmpty()) {
             TextView empty = new TextView(getContext());
-            empty.setText("剪切板暂无记录\\n复制文本后会自动保留最近 "
-                    + clipboardStore.getMaxItems() + " 条");
+            empty.setText("剪切板暂无记录\\n复制或剪切文本后会自动保留最近一条");
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.CAPTION);
             empty.setTextColor(theme.hintLabelColor);
             empty.setGravity(Gravity.CENTER);

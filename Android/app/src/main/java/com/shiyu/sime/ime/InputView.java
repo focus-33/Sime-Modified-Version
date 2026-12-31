@@ -581,9 +581,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                 candidatesBar.setTraditionalActive(enabled);
             });
             sk.setOnOpenPanelListener(panelKey -> {
-                if (SettingsKeyboardView.PANEL_CLIPBOARD.equals(panelKey)) {
-                    kernel.switchMode(KeyboardMode.CLIPBOARD);
-                } else if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
+                if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
                     kernel.switchMode(KeyboardMode.TEXT_EDIT);
                 } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
                     showLanguageModelManager();

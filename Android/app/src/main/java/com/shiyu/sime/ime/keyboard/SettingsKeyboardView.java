@@ -15,7 +15,6 @@ import com.shiyu.sime.SimeEngine;
 import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
 import com.shiyu.sime.ime.engine.FuzzyPinyinRules;
-import com.shiyu.sime.ime.data.ClipboardStore;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
 import java.util.ArrayList;
@@ -43,7 +42,6 @@ public class SettingsKeyboardView extends KeyboardView {
         void onOpenPanel(String panelKey);
     }
 
-    public static final String PANEL_CLIPBOARD = "clipboard";
     public static final String PANEL_TEXT_EDIT = "textedit";
     public static final String PANEL_LANGUAGE_MODELS = "language_models";
 
@@ -104,7 +102,6 @@ public class SettingsKeyboardView extends KeyboardView {
     private void build() {
         setPadding(0, 0, 0, 0);
         settings.add(new SettingItem("全键模式", null, true));
-        settings.add(new SettingItem("剪切板", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
         settings.add(new SettingItem("模糊拼音设置", this::renderFuzzyPinyinSettings, false));
@@ -239,7 +236,6 @@ public class SettingsKeyboardView extends KeyboardView {
         if ("全键模式".equals(node.label)) {
             return prefs.getChineseLayout() == ChineseLayout.QWERTY;
         }
-        if ("剪切板".equals(node.label)) return prefs.getClipboardEnabled();
         if ("繁体中文".equals(node.label)) return prefs.getTraditionalEnabled();
         return prefs.getFuzzyPinyinEnabled();
     }
@@ -250,8 +246,6 @@ public class SettingsKeyboardView extends KeyboardView {
             applyFuzzyPinyinCategoryMask();
         } else if ("全键模式".equals(node.label)) {
             pickLayout(enabled ? ChineseLayout.QWERTY : ChineseLayout.T9);
-        } else if ("剪切板".equals(node.label)) {
-            onClipboardSwitchChanged(enabled);
         } else if ("繁体中文".equals(node.label)) {
             onTraditionalSwitchChanged(enabled);
         } else {
@@ -272,18 +266,6 @@ public class SettingsKeyboardView extends KeyboardView {
     private void pickLayout(ChineseLayout layout) {
         prefs.setChineseLayout(layout);
         if (layoutListener != null) layoutListener.onLayoutChanged(layout);
-    }
-
-    private void onClipboardSwitchChanged(boolean enabled) {
-        setClipboardEnabled(enabled);
-    }
-
-    private void setClipboardEnabled(boolean enabled) {
-        prefs.setClipboardEnabled(enabled);
-        if (!enabled) {
-            // Immediately discard older history entries when switching to single-item mode.
-            new ClipboardStore(getContext()).getAll();
-        }
     }
 
     private void onTraditionalSwitchChanged(boolean enabled) {
