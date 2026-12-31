@@ -270,6 +270,9 @@ public class SimeService extends InputMethodService
             @Override public void onCloseRequested() {
                 if (translationMode) exitTranslationMode(false);
             }
+            @Override public void onRetryRequested() {
+                if (translationMode) scheduleLiveTranslation();
+            }
         });
         return translationPanel;
     }
@@ -511,6 +514,9 @@ public class SimeService extends InputMethodService
         if (!translationMode) return;
         if (translationPanel == null || translationPanel.getSourceText().trim().isEmpty()) {
             if (translationManager != null) translationManager.cancelPending();
+            if (translationPanel != null) {
+                translationPanel.setModelStatus("", false, false);
+            }
             translationResult = "";
             translationResultSource = "";
             translationConfirmPending = false;
@@ -529,10 +535,18 @@ public class SimeService extends InputMethodService
         }
         final long generation = translationSourceGeneration;
         translationManager.translate(source, new OnDeviceTranslationManager.Callback() {
+            @Override public void onStatus(String message, boolean busy, boolean retryable) {
+                if (translationMode && generation == translationSourceGeneration
+                        && translationPanel != null) {
+                    translationPanel.setModelStatus(message, busy, retryable);
+                }
+            }
+
             @Override public void onTranslated(String translated) {
                 if (!translationMode || generation != translationSourceGeneration
                         || translationPanel == null
                         || !source.equals(translationPanel.getSourceText())) return;
+                translationPanel.setModelStatus("", false, false);
                 translationResult = translated == null ? "" : translated;
                 translationResultSource = source;
                 InputConnection ic = getCurrentInputConnection();
