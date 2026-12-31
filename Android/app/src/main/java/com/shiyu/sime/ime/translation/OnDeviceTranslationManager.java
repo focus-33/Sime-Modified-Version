@@ -28,6 +28,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     public interface Callback {
         void onTranslated(String text);
         void onFailure(Exception error);
+        void onStatus(String message, boolean busy, boolean retryable);
     }
 
     private final Context appContext;
@@ -157,6 +158,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         try {
             ensureTranslator(normalizedSource);
             if (modelReady) {
+                postStatus(generation, callback, "正在翻译…", true, false);
                 runTranslation(text, generation, callback);
                 return;
             }
@@ -170,6 +172,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
             }
             ensureLanguageModels(requiredLanguages, 0, generation, text, callback);
         } catch (RuntimeException error) {
+            postStatus(generation, callback, "模型准备失败，点击重试", false, true);
             mainHandler.post(() -> {
                 if (isCurrent(generation)) callback.onFailure(error);
             });
@@ -187,6 +190,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         if (!isCurrent(generation)) return;
         if (index >= languages.size()) {
             modelReady = true;
+            postStatus(generation, callback, "模型已就绪，正在翻译…", true, false);
             runTranslation(text, generation, callback);
             return;
         }
@@ -195,6 +199,8 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         TranslateRemoteModel model =
                 new TranslateRemoteModel.Builder(language).build();
         RemoteModelManager modelManager = RemoteModelManager.getInstance();
+        postStatus(generation, callback,
+                "正在检查模型：" + languageName(language), true, false);
         modelManager.isModelDownloaded(model)
                 .addOnSuccessListener(downloaded -> {
                     if (!isCurrent(generation)) return;
@@ -203,6 +209,8 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                                 generation, text, callback);
                         return;
                     }
+                    postStatus(generation, callback,
+                            "正在下载：" + languageName(language), true, false);
                     DownloadConditions conditions =
                             new DownloadConditions.Builder().build();
                     modelManager.download(model, conditions)
@@ -212,16 +220,29 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                                         generation, text, callback);
                             })
                             .addOnFailureListener(error -> {
+                                postStatus(generation, callback,
+                                        "模型下载失败，点击重试", false, true);
                                 mainHandler.post(() -> {
                                     if (isCurrent(generation)) callback.onFailure(error);
                                 });
                             });
                 })
                 .addOnFailureListener(error -> {
+                    postStatus(generation, callback,
+                            "模型检查失败，点击重试", false, true);
                     mainHandler.post(() -> {
                         if (isCurrent(generation)) callback.onFailure(error);
                     });
                 });
+    }
+
+    private void postStatus(long generation, Callback callback,
+            String message, boolean busy, boolean retryable) {
+        mainHandler.post(() -> {
+            if (isCurrent(generation)) {
+                callback.onStatus(message, busy, retryable);
+            }
+        });
     }
 
     private void postTranslated(long generation, Callback callback, String text) {
@@ -250,6 +271,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                     if (isCurrent(generation)) callback.onTranslated(result);
                 }))
                 .addOnFailureListener(error -> {
+                    postStatus(generation, callback, "翻译失败，点击重试", false, true);
                     mainHandler.post(() -> {
                         if (isCurrent(generation)) callback.onFailure(error);
                     });
