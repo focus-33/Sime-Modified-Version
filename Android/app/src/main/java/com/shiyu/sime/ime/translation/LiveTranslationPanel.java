@@ -346,10 +346,14 @@ public final class LiveTranslationPanel extends LinearLayout {
         popup.setFocusable(false);
         popup.setElevation(dp(6));
         popup.setOnDismissListener(() -> {
-            if (activeLanguagePopup == popup) activeLanguagePopup = null;
-            suppressLanguagePickerClick = true;
-            // ACTION_UP may dispatch the underlying button click after dismissal.
-            postDelayed(() -> suppressLanguagePickerClick = false, 300L);
+            // Only an outside-touch dismissal leaves the popup active here.
+            // Programmatic dismissal already clears activeLanguagePopup first.
+            if (activeLanguagePopup == popup) {
+                activeLanguagePopup = null;
+                suppressLanguagePickerClick = true;
+                // ACTION_UP may dispatch the underlying button click after dismissal.
+                postDelayed(() -> suppressLanguagePickerClick = false, 300L);
+            }
         });
         list.setOnItemClickListener((parent, view, which, id) -> {
             if (which < 0 || which >= choices.size()) return;
