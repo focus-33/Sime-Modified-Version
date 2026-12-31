@@ -485,6 +485,9 @@ public class SimeService extends InputMethodService
         if (!translationMode) return;
         if (translationPanel == null || translationPanel.getSourceText().trim().isEmpty()) {
             if (translationManager != null) translationManager.cancelPending();
+            if (translationPanel != null) {
+                translationPanel.setModelStatus("", false, false);
+            }
             translationResult = "";
             translationResultSource = "";
             translationConfirmPending = false;
