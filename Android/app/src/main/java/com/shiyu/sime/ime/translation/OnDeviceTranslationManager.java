@@ -29,7 +29,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     private final Context appContext;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private String sourceLanguage = TranslateLanguage.CHINESE;
+    private String sourceLanguage = "zh-CN";
     private String targetLanguage = TranslateLanguage.ENGLISH;
     private Translator translator;
     private boolean modelReady;
@@ -43,12 +43,17 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     /** ML Kit's complete supported-language set, sorted by localized display name. */
     public static List<String> getSupportedLanguages() {
         List<String> languages = new ArrayList<>(TranslateLanguage.getAllLanguages());
+        languages.remove(TranslateLanguage.CHINESE);
+        languages.add("zh-CN");
+        languages.add("zh-TW");
         Collections.sort(languages, (a, b) ->
                 languageName(a).compareToIgnoreCase(languageName(b)));
         return Collections.unmodifiableList(languages);
     }
 
     public static String languageName(String languageTag) {
+        if ("zh-CN".equals(languageTag)) return "中文（简体）";
+        if ("zh-TW".equals(languageTag)) return "中文（繁体）";
         Locale locale = Locale.forLanguageTag(languageTag);
         String name = locale.getDisplayName(Locale.getDefault());
         return name == null || name.trim().isEmpty() ? languageTag : name;
@@ -116,11 +121,21 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
 
     private void ensureTranslator() {
         if (translator != null) return;
+        // ML Kit officially lists only "zh". Keep the UI variants distinct,
+        // but test whether its translator accepts the regional target tag "zh-TW".
+        String mlKitSource = isChineseVariant(sourceLanguage)
+                ? TranslateLanguage.CHINESE : sourceLanguage;
+        String mlKitTarget = "zh-CN".equals(targetLanguage)
+                ? TranslateLanguage.CHINESE : targetLanguage;
         TranslatorOptions options = new TranslatorOptions.Builder()
-                .setSourceLanguage(sourceLanguage)
-                .setTargetLanguage(targetLanguage)
+                .setSourceLanguage(mlKitSource)
+                .setTargetLanguage(mlKitTarget)
                 .build();
         translator = Translation.getClient(options);
+    }
+
+    private static boolean isChineseVariant(String language) {
+        return "zh-CN".equals(language) || "zh-TW".equals(language);
     }
 
     private void runTranslation(String text, long generation, Callback callback) {
