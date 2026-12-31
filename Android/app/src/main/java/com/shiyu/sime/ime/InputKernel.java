@@ -885,7 +885,26 @@ public class InputKernel {
         engineRunner.post(() -> {
             this.traditionalEnabled = enabled;
             clearDecodeCache();
-            // Re-publish with trad-mapped candidate text (or simp if off).
+            if (!enabled) {
+                if (tradConverter != null) tradConverter.unload();
+                publish();
+                return;
+            }
+            if (tradConverter == null) {
+                publish();
+                return;
+            }
+            // Load the conversion table when traditional output is enabled at runtime.
+            // Re-publish only after loading finishes so candidates use the selected script.
+            tradConverter.loadAsync(() -> engineRunner.post(() -> {
+                if (!traditionalEnabled) {
+                    // A load may finish after the user has switched back to simplified.
+                    tradConverter.unload();
+                    return;
+                }
+                clearDecodeCache();
+                publish();
+            }));
             publish();
         });
     }
