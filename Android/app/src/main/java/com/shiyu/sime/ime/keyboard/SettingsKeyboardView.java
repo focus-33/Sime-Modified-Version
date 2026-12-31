@@ -14,7 +14,6 @@ import android.widget.TextView;
 import com.shiyu.sime.SimeEngine;
 import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
-import com.shiyu.sime.ime.engine.FuzzyPinyinRules;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
 import java.util.ArrayList;
@@ -44,6 +43,7 @@ public class SettingsKeyboardView extends KeyboardView {
 
     public static final String PANEL_TEXT_EDIT = "textedit";
     public static final String PANEL_LANGUAGE_MODELS = "language_models";
+    public static final String PANEL_FUZZY_PINYIN_SETTINGS = "fuzzy_pinyin_settings";
 
     private OnLayoutChangedListener layoutListener;
     private OnExitListener exitListener;
@@ -52,24 +52,15 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private final SimePrefs prefs;
     private final List<SettingItem> settings = new ArrayList<>();
-    private boolean fuzzySettingsPage;
 
     private static final class SettingItem {
         final String label;
         final Runnable action;
         final boolean switchSetting;
-        final int fuzzyCategory;
-
         SettingItem(String label, Runnable action, boolean switchSetting) {
-            this(label, action, switchSetting, -1);
-        }
-
-        SettingItem(String label, Runnable action, boolean switchSetting,
-                    int fuzzyCategory) {
             this.label = label;
             this.action = action;
             this.switchSetting = switchSetting;
-            this.fuzzyCategory = fuzzyCategory;
         }
     }
 
@@ -104,38 +95,22 @@ public class SettingsKeyboardView extends KeyboardView {
         settings.add(new SettingItem("全键模式", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
-        settings.add(new SettingItem("模糊拼音设置", this::renderFuzzyPinyinSettings, false));
+        settings.add(new SettingItem("模糊拼音设置",
+                () -> openPanel(PANEL_FUZZY_PINYIN_SETTINGS), false));
         settings.add(new SettingItem("语言模型管理", () -> openPanel(PANEL_LANGUAGE_MODELS), false));
         renderTop();
     }
 
-    /** Back returns from the fuzzy-pinyin subpage, otherwise exits settings. */
+    /** Back exits the settings page; floating subpages handle Back separately. */
     public void goBack() {
-        if (fuzzySettingsPage) {
-            renderTop();
-        } else if (exitListener != null) {
-            exitListener.onExitSettings();
-        }
+        if (exitListener != null) exitListener.onExitSettings();
     }
 
     private void renderTop() {
-        fuzzySettingsPage = false;
         renderPage("设置", settings);
     }
 
-    private void renderFuzzyPinyinSettings() {
-        fuzzySettingsPage = true;
-        List<SettingItem> categories = new ArrayList<>();
-        categories.add(new SettingItem("eng=en", null, true,
-                FuzzyPinyinRules.CATEGORY_EN_ENG));
-        categories.add(new SettingItem("ying=yin", null, true,
-                FuzzyPinyinRules.CATEGORY_IN_ING));
-        categories.add(new SettingItem("ong=iong", null, true,
-                FuzzyPinyinRules.CATEGORY_ONG_IONG));
-        categories.add(new SettingItem("ong=un", null, true,
-                FuzzyPinyinRules.CATEGORY_ONG_UN));
-        renderPage("模糊拼音设置", categories);
-    }
+
 
     private void renderPage(String pageTitle, List<SettingItem> items) {
         removeAllViews();
@@ -229,10 +204,6 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private boolean isSwitchChecked(SettingItem node) {
-        if (node.fuzzyCategory >= 0) {
-            return (prefs.getFuzzyPinyinCategoryMask()
-                    & (1 << node.fuzzyCategory)) != 0;
-        }
         if ("全键模式".equals(node.label)) {
             return prefs.getChineseLayout() == ChineseLayout.QWERTY;
         }
@@ -241,10 +212,7 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void onSwitchSettingChanged(SettingItem node, boolean enabled) {
-        if (node.fuzzyCategory >= 0) {
-            prefs.setFuzzyPinyinCategoryEnabled(node.fuzzyCategory, enabled);
-            applyFuzzyPinyinCategoryMask();
-        } else if ("全键模式".equals(node.label)) {
+        if ("全键模式".equals(node.label)) {
             pickLayout(enabled ? ChineseLayout.QWERTY : ChineseLayout.T9);
         } else if ("繁体中文".equals(node.label)) {
             onTraditionalSwitchChanged(enabled);
