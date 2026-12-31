@@ -2,11 +2,11 @@ package com.shiyu.sime.ime.translation;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.PopupWindow;
@@ -44,10 +44,6 @@ public final class LanguageModelManagerActivity {
     private Button refreshButton;
     private boolean loading;
     private boolean closed;
-    private int popupY;
-    private int maxPopupY;
-    private float dragStartRawY;
-    private int dragStartPopupY;
 
     public LanguageModelManagerActivity(Context context, View anchor, Runnable onClose) {
         this.context = context;
@@ -64,9 +60,6 @@ public final class LanguageModelManagerActivity {
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setMinimumHeight(dp(56));
-        title.setClickable(true);
-        title.setOnTouchListener((view, event) -> handleTitleDrag(event));
         root.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -118,19 +111,13 @@ public final class LanguageModelManagerActivity {
         popupRoot.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         DisplayMetrics display = context.getResources().getDisplayMetrics();
-        int navigationInset = getNavigationBarInset();
-        int dragSpace = dp(64);
-        // Keep the popup shorter than the display so it has a safe bottom gap,
-        // while leaving equal room to drag it upward or downward.
-        int popupHeight = Math.max(dp(240),
-                display.heightPixels - navigationInset - dragSpace * 2);
-        maxPopupY = dragSpace * 2;
+        int popupHeight = getSafePopupHeight();
         popup = new PopupWindow(popupRoot, display.widthPixels, popupHeight, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
-        // Keep the popup above the system navigation area. The remaining bottom
-        // space also provides room to drag the page vertically.
+        // The popup is sized to the visible screen area so the list never extends
+        // behind the system navigation controls.
         popup.setClippingEnabled(false);
         popup.setOnDismissListener(() -> {
             closed = true;
@@ -140,8 +127,8 @@ public final class LanguageModelManagerActivity {
 
     public void start() {
         if (!popup.isShowing() && anchor != null && anchor.isAttachedToWindow()) {
-            popupY = dp(64);
-            popup.showAtLocation(anchor, Gravity.TOP | Gravity.START, 0, popupY);
+            popup.setHeight(getSafePopupHeight());
+            popup.showAtLocation(anchor, Gravity.TOP | Gravity.START, 0, 0);
             loadModels();
         }
     }
@@ -159,25 +146,34 @@ public final class LanguageModelManagerActivity {
         return inset;
     }
 
-    private boolean handleTitleDrag(MotionEvent event) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                dragStartRawY = event.getRawY();
-                dragStartPopupY = popupY;
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (popup.isShowing()) {
-                    int offset = Math.round(event.getRawY() - dragStartRawY);
-                    popupY = Math.max(0, Math.min(maxPopupY, dragStartPopupY + offset));
-                    popup.update(0, popupY, -1, -1);
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                return true;
-            default:
-                return true;
+    private int getSafePopupHeight() {
+        DisplayMetrics display = context.getResources().getDisplayMetrics();
+        int screenBottom = display.heightPixels;
+        if (anchor != null) {
+            Rect visibleFrame = new Rect();
+            anchor.getWindowVisibleDisplayFrame(visibleFrame);
+            if (visibleFrame.bottom > 0) {
+                screenBottom = Math.min(screenBottom, visibleFrame.bottom);
+            }
         }
+        screenBottom = Math.min(screenBottom,
+                display.heightPixels - getNavigationBarInset());
+        // Leave a small gap above the system navigation area. The weighted
+        // ScrollView then uses the remaining height and scrolls the model list.
+        return Math.max(dp(240), screenBottom - dp(16));
+    }
+
+    private int getNavigationBarInset() {
+        int inset = 0;
+        if (anchor != null && anchor.getRootWindowInsets() != null) {
+            inset = anchor.getRootWindowInsets().getSystemWindowInsetBottom();
+        }
+        int resourceId = context.getResources().getIdentifier(
+                "navigation_bar_height", "dimen", "android");
+        if (resourceId != 0) {
+            inset = Math.max(inset, context.getResources().getDimensionPixelSize(resourceId));
+        }
+        return inset;
     }
 
     public void close() {
