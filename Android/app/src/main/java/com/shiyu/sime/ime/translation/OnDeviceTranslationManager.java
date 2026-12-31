@@ -21,7 +21,7 @@ import java.util.concurrent.Future;
 import openccjava.OpenCC;
 
 /**
- * Owns the on-device ML Kit translator used by Sime's live-translation mode.
+ * Coordinates on-device ML Kit translation and local OpenCC script conversion.
  * Translation text is never sent to a cloud translation endpoint.
  */
 public final class OnDeviceTranslationManager implements AutoCloseable {
