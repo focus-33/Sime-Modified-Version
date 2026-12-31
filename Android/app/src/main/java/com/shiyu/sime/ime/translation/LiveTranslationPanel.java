@@ -303,7 +303,8 @@ public final class LiveTranslationPanel extends LinearLayout {
     private void showLanguagePicker(boolean source) {
         if (languages.isEmpty()) return;
         if (activeLanguagePopup != null && activeLanguagePopup.isShowing()) {
-            activeLanguagePopup.dismiss();
+            hideLanguagePicker();
+            return;
         }
 
         List<String> choices = new ArrayList<>();
