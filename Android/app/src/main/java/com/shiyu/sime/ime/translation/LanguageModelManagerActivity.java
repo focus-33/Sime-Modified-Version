@@ -27,6 +27,16 @@ import java.util.Set;
 /** Lists and removes ML Kit translation models downloaded for Sime. */
 public final class LanguageModelManagerActivity extends Activity {
 
+    private static volatile LanguageModelManagerActivity activeInstance;
+
+    /** Lets the IME consume Back before Android hides the keyboard window. */
+    public static boolean closeIfOpen() {
+        LanguageModelManagerActivity activity = activeInstance;
+        if (activity == null || activity.isFinishing()) return false;
+        activity.runOnUiThread(activity::finish);
+        return true;
+    }
+
     private static final int TEXT = 0xFF202124;
     private static final int SECONDARY = 0xFF6B7280;
     private static final int ACCENT = 0xFF4A90E2;
@@ -103,7 +113,14 @@ public final class LanguageModelManagerActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        activeInstance = this;
         loadModels();
+    }
+
+    @Override
+    protected void onPause() {
+        if (activeInstance == this) activeInstance = null;
+        super.onPause();
     }
 
     private void loadModels() {
@@ -157,7 +174,7 @@ public final class LanguageModelManagerActivity extends Activity {
         labels.addView(name);
 
         TextView code = new TextView(this);
-        code.setText(language);
+        code.setText(language + "  ·  约 30 MB");
         code.setTextColor(SECONDARY);
         code.setTextSize(12);
         LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
