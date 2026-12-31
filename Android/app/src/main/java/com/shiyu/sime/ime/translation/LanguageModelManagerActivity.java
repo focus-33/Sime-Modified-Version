@@ -33,8 +33,19 @@ public final class LanguageModelManagerActivity extends Activity {
     public static boolean closeIfOpen() {
         LanguageModelManagerActivity activity = activeInstance;
         if (activity == null || activity.isFinishing()) return false;
-        activity.runOnUiThread(activity::finish);
+        activity.runOnUiThread(activity::returnToImeSettings);
         return true;
+    }
+
+    private void returnToImeSettings() {
+        finish();
+        new android.os.Handler(getMainLooper()).postDelayed(
+                com.shiyu.sime.SimeService::restoreImeAfterModelManager, 120L);
+    }
+
+    @Override
+    public void onBackPressed() {
+        returnToImeSettings();
     }
 
     private static final int TEXT = 0xFF202124;
@@ -174,7 +185,7 @@ public final class LanguageModelManagerActivity extends Activity {
         labels.addView(name);
 
         TextView code = new TextView(this);
-        code.setText(language + "  ·  约 30 MB");
+        code.setText(language);
         code.setTextColor(SECONDARY);
         code.setTextSize(12);
         LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
