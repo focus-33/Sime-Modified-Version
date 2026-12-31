@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -103,11 +104,14 @@ public final class LanguageModelManagerActivity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        popup = new PopupWindow(root, ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, true);
+        DisplayMetrics display = context.getResources().getDisplayMetrics();
+        popup = new PopupWindow(root, display.widthPixels, display.heightPixels, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
+        // The IME window is shorter than the display. Let the floating manager
+        // extend beyond the IME bounds to retain the previous full-page size.
+        popup.setClippingEnabled(false);
         popup.setOnDismissListener(() -> {
             closed = true;
             if (this.onClose != null) this.onClose.run();
@@ -116,7 +120,7 @@ public final class LanguageModelManagerActivity {
 
     public void start() {
         if (!popup.isShowing() && anchor != null && anchor.isAttachedToWindow()) {
-            popup.showAsDropDown(anchor, 0, -anchor.getHeight(), Gravity.TOP | Gravity.START);
+            popup.showAtLocation(anchor, Gravity.TOP | Gravity.START, 0, 0);
             loadModels();
         }
     }
