@@ -114,18 +114,11 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         return candidatesBar;
     }
 
-    /** Show the language model manager as an in-tree IME panel, without a new window. */
+    /** Show the language model manager in a floating window attached to the IME view. */
     private void showLanguageModelManager() {
         if (modelManagerView != null) return;
         modelManagerView = new com.shiyu.sime.ime.translation.LanguageModelManagerActivity(
-                getContext(), () -> {
-                    if (modelManagerView != null) {
-                        removeView(modelManagerView);
-                        modelManagerView = null;
-                    }
-                });
-        addView(modelManagerView, new FrameLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP));
+                getContext(), this, () -> modelManagerView = null);
         modelManagerView.start();
     }
 
