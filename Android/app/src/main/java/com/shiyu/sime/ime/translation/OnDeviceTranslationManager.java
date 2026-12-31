@@ -5,6 +5,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.nl.languageid.LanguageIdentification;
+import com.google.mlkit.nl.languageid.LanguageIdentifier;
 import com.google.mlkit.nl.translate.TranslateLanguage;
 import com.google.mlkit.nl.translate.Translation;
 import com.google.mlkit.nl.translate.Translator;
@@ -29,9 +31,13 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     private final Context appContext;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private String sourceLanguage = "zh-CN";
+    private String sourceLanguage = AUTO_DETECT;
     private String targetLanguage = TranslateLanguage.ENGLISH;
     private Translator translator;
+    private LanguageIdentifier languageIdentifier;
+    private String activeSourceLanguage;
+
+    public static final String AUTO_DETECT = "auto";
     private boolean modelReady;
     private long requestGeneration;
     private boolean closed;
@@ -52,6 +58,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     }
 
     public static String languageName(String languageTag) {
+        if (AUTO_DETECT.equals(languageTag)) return "自动检测";
         if ("zh-CN".equals(languageTag)) return "中文（简体）";
         if ("zh-TW".equals(languageTag)) return "中文（繁体）";
         Locale locale = Locale.forLanguageTag(languageTag);
@@ -60,9 +67,11 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     }
 
     public void setLanguages(String source, String target) {
-        if (source == null || target == null || source.equals(target)) return;
+        if (source == null || target == null) return;
+        if (!AUTO_DETECT.equals(source) && source.equals(target)) return;
         List<String> supported = getSupportedLanguages();
-        if (!supported.contains(source) || !supported.contains(target)) return;
+        if ((!AUTO_DETECT.equals(source) && !supported.contains(source))
+                || !supported.contains(target)) return;
         if (source.equals(sourceLanguage) && target.equals(targetLanguage)) return;
         sourceLanguage = source;
         targetLanguage = target;
@@ -95,13 +104,64 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
             return;
         }
 
+        if (AUTO_DETECT.equals(sourceLanguage)) {
+            identifySourceAndTranslate(text, generation, callback);
+        } else {
+            translateWithLanguage(text, sourceLanguage, generation, callback);
+        }
+    }
+
+    private void identifySourceAndTranslate(String text, long generation, Callback callback) {
+        if (text.codePointCount(0, text.length()) < 2) {
+            postTranslated(generation, callback, "");
+            return;
+        }
         try {
-            ensureTranslator();
+            if (languageIdentifier == null) {
+                languageIdentifier = LanguageIdentification.getClient();
+            }
+            languageIdentifier.identifyLanguage(text)
+                    .addOnSuccessListener(languageTag -> {
+                        if (!isCurrent(generation)) return;
+                        String detected = toTranslationLanguage(languageTag);
+                        if (detected == null) {
+                            postTranslated(generation, callback, "");
+                            return;
+                        }
+                        translateWithLanguage(text, detected, generation, callback);
+                    })
+                    .addOnFailureListener(error -> postTranslated(generation, callback, ""));
+        } catch (RuntimeException error) {
+            postTranslated(generation, callback, "");
+        }
+    }
+
+    private String toTranslationLanguage(String languageTag) {
+        if (languageTag == null || languageTag.isEmpty() || "und".equals(languageTag)) return null;
+        if (languageTag.startsWith("zh")) return TranslateLanguage.CHINESE;
+        String primary = Locale.forLanguageTag(languageTag).getLanguage();
+        return TranslateLanguage.getAllLanguages().contains(primary) ? primary : null;
+    }
+
+    private void translateWithLanguage(String text, String resolvedSource,
+            long generation, Callback callback) {
+        if (!isCurrent(generation)) return;
+        String normalizedSource = toTranslationLanguage(resolvedSource);
+        String normalizedTarget = toTranslationLanguage(targetLanguage);
+        if (normalizedSource == null) {
+            postTranslated(generation, callback, "");
+            return;
+        }
+        if (normalizedSource.equals(normalizedTarget)) {
+            postTranslated(generation, callback, text);
+            return;
+        }
+        try {
+            ensureTranslator(normalizedSource);
             if (modelReady) {
                 runTranslation(text, generation, callback);
                 return;
             }
-
             DownloadConditions conditions = new DownloadConditions.Builder().build();
             translator.downloadModelIfNeeded(conditions)
                     .addOnSuccessListener(unused -> {
@@ -119,23 +179,22 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         }
     }
 
-    private void ensureTranslator() {
-        if (translator != null) return;
-        // ML Kit exposes Chinese as "zh". Keep simplified/traditional labels
-        // distinct in Sime's UI, while mapping both variants to that ML Kit code.
-        String mlKitSource = isChineseVariant(sourceLanguage)
-                ? TranslateLanguage.CHINESE : sourceLanguage;
-        String mlKitTarget = isChineseVariant(targetLanguage)
-                ? TranslateLanguage.CHINESE : targetLanguage;
-        TranslatorOptions options = new TranslatorOptions.Builder()
-                .setSourceLanguage(mlKitSource)
-                .setTargetLanguage(mlKitTarget)
-                .build();
-        translator = Translation.getClient(options);
+    private void postTranslated(long generation, Callback callback, String text) {
+        mainHandler.post(() -> {
+            if (isCurrent(generation)) callback.onTranslated(text);
+        });
     }
 
-    private static boolean isChineseVariant(String language) {
-        return "zh-CN".equals(language) || "zh-TW".equals(language);
+    private void ensureTranslator(String resolvedSource) {
+        if (translator != null && resolvedSource.equals(activeSourceLanguage)) return;
+        closeTranslator();
+        TranslatorOptions options = new TranslatorOptions.Builder()
+                .setSourceLanguage(resolvedSource)
+                .setTargetLanguage(targetLanguage.startsWith("zh")
+                        ? TranslateLanguage.CHINESE : targetLanguage)
+                .build();
+        translator = Translation.getClient(options);
+        activeSourceLanguage = resolvedSource;
     }
 
     private void runTranslation(String text, long generation, Callback callback) {
@@ -159,12 +218,22 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         requestGeneration++;
         modelReady = false;
         closeTranslator();
+        closeLanguageIdentifier();
     }
 
     private void closeTranslator() {
         if (translator != null) {
             translator.close();
             translator = null;
+        }
+        activeSourceLanguage = null;
+        modelReady = false;
+    }
+
+    private void closeLanguageIdentifier() {
+        if (languageIdentifier != null) {
+            languageIdentifier.close();
+            languageIdentifier = null;
         }
     }
 
@@ -173,5 +242,6 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         closed = true;
         requestGeneration++;
         closeTranslator();
+        closeLanguageIdentifier();
     }
 }
