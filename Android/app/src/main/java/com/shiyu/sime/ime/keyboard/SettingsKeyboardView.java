@@ -45,6 +45,7 @@ public class SettingsKeyboardView extends KeyboardView {
 
     public static final String PANEL_CLIPBOARD = "clipboard";
     public static final String PANEL_TEXT_EDIT = "textedit";
+    public static final String PANEL_LANGUAGE_MODELS = "language_models";
 
     private OnLayoutChangedListener layoutListener;
     private OnExitListener exitListener;
@@ -107,6 +108,7 @@ public class SettingsKeyboardView extends KeyboardView {
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
         settings.add(new SettingItem("模糊拼音设置", this::renderFuzzyPinyinSettings, false));
+        settings.add(new SettingItem("语言模型管理", () -> openPanel(PANEL_LANGUAGE_MODELS), false));
         renderTop();
     }
 
