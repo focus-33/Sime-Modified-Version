@@ -82,5 +82,4 @@ dependencies {
 
     implementation("androidx.core:core:1.15.0")
     implementation("com.google.mlkit:translate:17.0.3")
-    implementation("io.github.laisuk:openccjava:1.5.0")
 }
