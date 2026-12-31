@@ -287,8 +287,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             return false;
         }
         if (currentKeyboard instanceof SettingsKeyboardView) {
-            // Preserve the settings navigation stack: Back pops one settings layer,
-            // and exits to the previous keyboard only when already at the root.
+            // Floating settings pages are handled above; Back here exits settings.
             onSettingsBack();
         } else {
             kernel.onKey(SimeKey.toBack());
@@ -314,9 +313,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     /**
      * Called when the user taps the ← icon on the candidates bar
-     * (which only appears in settings mode). Pops one settings layer;
-     * the SettingsKeyboardView decides whether to exit when the stack
-     * is at the root.
+     * while settings mode is active. The settings page exits to the previous keyboard.
      */
     private void onSettingsBack() {
         if (currentKeyboard instanceof SettingsKeyboardView) {
