@@ -1,6 +1,5 @@
 package com.shiyu.sime.ime.translation;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -15,7 +14,6 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ListPopupWindow;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -38,6 +36,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final TextView sourceLanguageView;
     private final TextView targetLanguageView;
     private final SelectionEditText sourceTextView;
+    private final ListView languageOptionsView;
     private final LinearLayout modelStatusRow;
     private final TextView modelStatusView;
     private final ProgressBar modelProgressView;
@@ -47,7 +46,9 @@ public final class LiveTranslationPanel extends LinearLayout {
     private String targetLanguage = "en";
     private Listener listener;
     private boolean updatingText;
-    private ListPopupWindow activeLanguagePopup;
+    private boolean languagePickerVisible;
+    private boolean languagePickerSource;
+    private List<String> languageChoices = new ArrayList<>();
 
     public LiveTranslationPanel(Context context) {
         super(context);
@@ -84,6 +85,30 @@ public final class LiveTranslationPanel extends LinearLayout {
         targetLanguageView.setOnClickListener(v -> showLanguagePicker(false));
         languageRow.addView(targetLanguageView,
                 new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
+
+        // Keep the language list inside the IME candidates view. A separate
+        // popup window can cause Android 9 to hide the IME window and trigger
+        // translation-mode teardown.
+        languageOptionsView = new ListView(context);
+        languageOptionsView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        languageOptionsView.setVisibility(GONE);
+        languageOptionsView.setBackgroundColor(Color.parseColor("#FCF5F8"));
+        addView(languageOptionsView, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(180)));
+        languageOptionsView.setOnItemClickListener((parent, view, which, id) -> {
+            if (which < 0 || which >= languageChoices.size()) return;
+            String picked = languageChoices.get(which);
+            boolean source = languagePickerSource;
+            hideLanguagePicker();
+            if (picked.equals(source ? targetLanguage : sourceLanguage)) return;
+
+            if (source) sourceLanguage = picked;
+            else targetLanguage = picked;
+            refreshLanguageLabels();
+            if (listener != null) {
+                listener.onLanguagesChanged(sourceLanguage, targetLanguage);
+            }
+        });
 
         LinearLayout sourceRow = new LinearLayout(context);
         sourceRow.setOrientation(HORIZONTAL);
@@ -294,67 +319,45 @@ public final class LiveTranslationPanel extends LinearLayout {
         if (listener != null) listener.onLanguagesChanged(sourceLanguage, targetLanguage);
     }
 
-    /** Consume Back while a language picker is open, before IME mode handling. */
+    /** Consume Back while the in-panel language list is open. */
     public boolean handleSystemBack() {
-        ListPopupWindow popup = activeLanguagePopup;
-        if (popup == null || !popup.isShowing()) return false;
-        popup.dismiss();
-        activeLanguagePopup = null;
+        if (!languagePickerVisible) return false;
+        hideLanguagePicker();
         return true;
     }
 
     private void showLanguagePicker(boolean source) {
         if (languages.isEmpty()) return;
-        if (activeLanguagePopup != null && activeLanguagePopup.isShowing()) {
-            activeLanguagePopup.dismiss();
-        }
 
-        List<String> choices = new ArrayList<>();
-        if (source) choices.add(OnDeviceTranslationManager.AUTO_DETECT);
-        choices.addAll(languages);
-        String[] labels = new String[choices.size()];
+        languagePickerSource = source;
+        languageChoices = new ArrayList<>();
+        if (source) languageChoices.add(OnDeviceTranslationManager.AUTO_DETECT);
+        languageChoices.addAll(languages);
+
+        List<String> labels = new ArrayList<>();
         int selected = -1;
         String current = source ? sourceLanguage : targetLanguage;
-        for (int i = 0; i < choices.size(); i++) {
-            labels[i] = OnDeviceTranslationManager.languageName(choices.get(i));
-            if (choices.get(i).equals(current)) selected = i;
+        for (int i = 0; i < languageChoices.size(); i++) {
+            String choice = languageChoices.get(i);
+            labels.add(OnDeviceTranslationManager.languageName(choice));
+            if (choice.equals(current)) selected = i;
         }
 
-        // Anchor the picker to the language cell. An AlertDialog created from
-        // an InputMethodService context can request a window token that is not
-        // valid for the IME window on Android 9; an anchored popup uses the
-        // already-attached candidates-view token instead.
-        TextView anchor = source ? sourceLanguageView : targetLanguageView;
-        ListPopupWindow popup = new ListPopupWindow(getContext());
-        popup.setAnchorView(anchor);
-        popup.setAdapter(new ArrayAdapter<>(getContext(),
+        languageOptionsView.setAdapter(new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_list_item_single_choice, labels));
-        popup.setModal(true);
-        activeLanguagePopup = popup;
-        popup.setOnDismissListener(() -> {
-            if (activeLanguagePopup == popup) activeLanguagePopup = null;
-        });
-        popup.setWidth(Math.max(anchor.getWidth(), dp(220)));
-        popup.setHeight(LayoutParams.WRAP_CONTENT);
-        popup.setOnItemClickListener((parent, view, which, id) -> {
-            String picked = choices.get(which);
-            popup.dismiss();
-            if (picked.equals(source ? targetLanguage : sourceLanguage)) return;
-
-            if (source) sourceLanguage = picked;
-            else targetLanguage = picked;
-            refreshLanguageLabels();
-            if (listener != null) {
-                listener.onLanguagesChanged(sourceLanguage, targetLanguage);
-            }
-        });
-        popup.show();
-
-        ListView list = popup.getListView();
-        if (list != null && selected >= 0) {
-            list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-            list.setItemChecked(selected, true);
+        languageOptionsView.clearChoices();
+        if (selected >= 0) {
+            languageOptionsView.setItemChecked(selected, true);
         }
+        languagePickerVisible = true;
+        languageOptionsView.setVisibility(VISIBLE);
+    }
+
+    private void hideLanguagePicker() {
+        languagePickerVisible = false;
+        languageOptionsView.setVisibility(GONE);
+        languageOptionsView.setAdapter(null);
+        languageChoices.clear();
     }
 
     private int dp(int value) {
