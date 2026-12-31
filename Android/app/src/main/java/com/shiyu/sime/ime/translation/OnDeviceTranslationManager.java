@@ -14,14 +14,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-
-import openccjava.OpenCC;
 
 /**
- * Coordinates on-device ML Kit translation and local OpenCC script conversion.
+ * Owns the on-device ML Kit translator used by Sime's live-translation mode.
  * Translation text is never sent to a cloud translation endpoint.
  */
 public final class OnDeviceTranslationManager implements AutoCloseable {
@@ -40,19 +35,12 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     private boolean modelReady;
     private long requestGeneration;
     private boolean closed;
-    private final ExecutorService scriptConversionExecutor =
-            Executors.newSingleThreadExecutor(r -> {
-                Thread thread = new Thread(r, "sime-opencc");
-                thread.setDaemon(true);
-                return thread;
-            });
-    private Future<?> scriptConversionTask;
 
     public OnDeviceTranslationManager(Context context) {
         appContext = context.getApplicationContext();
     }
 
-    /** ML Kit languages plus locally supported Chinese script variants. */
+    /** ML Kit's complete supported-language set, with separate Chinese UI variants. */
     public static List<String> getSupportedLanguages() {
         List<String> languages = new ArrayList<>(TranslateLanguage.getAllLanguages());
         languages.remove(TranslateLanguage.CHINESE);
@@ -76,7 +64,6 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         List<String> supported = getSupportedLanguages();
         if (!supported.contains(source) || !supported.contains(target)) return;
         if (source.equals(sourceLanguage) && target.equals(targetLanguage)) return;
-        cancelScriptConversion();
         sourceLanguage = source;
         targetLanguage = target;
         requestGeneration++;
@@ -95,30 +82,16 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     /** Invalidates an in-flight result without destroying the cached model. */
     public void cancelPending() {
         requestGeneration++;
-        cancelScriptConversion();
-    }
-
-    private void cancelScriptConversion() {
-        if (scriptConversionTask != null) {
-            scriptConversionTask.cancel(true);
-            scriptConversionTask = null;
-        }
     }
 
     public void translate(String sourceText, Callback callback) {
         if (closed || callback == null) return;
         final long generation = ++requestGeneration;
-        cancelScriptConversion();
         final String text = sourceText == null ? "" : sourceText;
         if (text.trim().isEmpty()) {
             mainHandler.post(() -> {
                 if (isCurrent(generation)) callback.onTranslated("");
             });
-            return;
-        }
-
-        if (isChineseVariant(sourceLanguage) && isChineseVariant(targetLanguage)) {
-            translateChineseScript(text, generation, callback);
             return;
         }
 
@@ -146,33 +119,10 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         }
     }
 
-    private void translateChineseScript(String text, long generation, Callback callback) {
-        // OpenCC performs phrase-aware conversion locally; no ML Kit model is needed.
-        final String config = "zh-TW".equals(targetLanguage) ? "s2twp" : "tw2sp";
-        try {
-            scriptConversionTask = scriptConversionExecutor.submit(() -> {
-                try {
-                    String converted = OpenCC.convert(text, config);
-                    mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onTranslated(converted);
-                    });
-                } catch (Exception error) {
-                    mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onFailure(error);
-                    });
-                }
-            });
-        } catch (RuntimeException error) {
-            mainHandler.post(() -> {
-                if (isCurrent(generation)) callback.onFailure(error);
-            });
-        }
-    }
-
     private void ensureTranslator() {
         if (translator != null) return;
-        // ML Kit officially lists only "zh". Map Chinese regional source
-        // variants to that code when translating to a non-Chinese language.
+        // ML Kit exposes Chinese as "zh". Keep simplified/traditional labels
+        // distinct in Sime's UI, while mapping both variants to that ML Kit code.
         String mlKitSource = isChineseVariant(sourceLanguage)
                 ? TranslateLanguage.CHINESE : sourceLanguage;
         String mlKitTarget = isChineseVariant(targetLanguage)
@@ -192,41 +142,12 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         Translator active = translator;
         if (active == null || !isCurrent(generation)) return;
         active.translate(text)
-                .addOnSuccessListener(result ->
-                        deliverTranslatedResult(result, generation, callback))
+                .addOnSuccessListener(result -> mainHandler.post(() -> {
+                    if (isCurrent(generation)) callback.onTranslated(result);
+                }))
                 .addOnFailureListener(error -> mainHandler.post(() -> {
                     if (isCurrent(generation)) callback.onFailure(error);
                 }));
-    }
-
-    private void deliverTranslatedResult(String text, long generation, Callback callback) {
-        if (!"zh-TW".equals(targetLanguage)) {
-            mainHandler.post(() -> {
-                if (isCurrent(generation)) callback.onTranslated(text);
-            });
-            return;
-        }
-
-        // ML Kit's Chinese model returns its generic Chinese script. Convert
-        // the completed translation to Taiwan Traditional before displaying it.
-        try {
-            scriptConversionTask = scriptConversionExecutor.submit(() -> {
-                try {
-                    String converted = OpenCC.convert(text, "s2twp");
-                    mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onTranslated(converted);
-                    });
-                } catch (Exception error) {
-                    mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onFailure(error);
-                    });
-                }
-            });
-        } catch (RuntimeException error) {
-            mainHandler.post(() -> {
-                if (isCurrent(generation)) callback.onFailure(error);
-            });
-        }
     }
 
     private boolean isCurrent(long generation) {
@@ -236,7 +157,6 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     /** Release translator resources when the translation panel is closed; downloaded models remain cached. */
     public void releaseTranslator() {
         requestGeneration++;
-        cancelScriptConversion();
         modelReady = false;
         closeTranslator();
     }
@@ -252,8 +172,6 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     public void close() {
         closed = true;
         requestGeneration++;
-        cancelScriptConversion();
-        scriptConversionExecutor.shutdownNow();
         closeTranslator();
     }
 }
