@@ -19,7 +19,6 @@ import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
-import com.shiyu.sime.ime.translation.LiveTranslationPanel;
 
 import java.util.List;
 
@@ -32,14 +31,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public interface TranslationListener {
         void onToggleRequested();
-        void onSourceTextChanged(String text, int selectionStart, int selectionEnd);
-        void onSourceSelectionChanged(int selectionStart, int selectionEnd);
-        void onLanguagesChanged(String source, String target);
     }
 
     private LinearLayout keyboardContainer;
     private CandidatesBar candidatesBar;
-    private LiveTranslationPanel translationPanel;
     private TranslationListener translationListener;
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
@@ -104,32 +99,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         keyboardContainer.setPadding(0, 0, 0, dp(28));
         addView(keyboardContainer, new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
-
-        translationPanel = new LiveTranslationPanel(getContext());
-        translationPanel.setVisibility(GONE);
-        translationPanel.setListener(new LiveTranslationPanel.Listener() {
-            @Override public void onSourceTextChanged(String text, int start, int end) {
-                if (translationListener != null) {
-                    translationListener.onSourceTextChanged(text, start, end);
-                }
-            }
-            @Override public void onSourceSelectionChanged(int start, int end) {
-                if (translationListener != null) {
-                    translationListener.onSourceSelectionChanged(start, end);
-                }
-            }
-            @Override public void onLanguagesChanged(String source, String target) {
-                if (translationListener != null) {
-                    translationListener.onLanguagesChanged(source, target);
-                }
-            }
-            @Override public void onCloseRequested() {
-                if (translationListener != null) translationListener.onToggleRequested();
-            }
-        });
-        FrameLayout.LayoutParams translationLp = new FrameLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        addView(translationPanel, translationLp);
 
         candidatesBar = new CandidatesBar(getContext());
         // Tall enough to host the active 2-row layout (preedit on top
@@ -261,40 +230,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     }
 
     public void setTranslationMode(boolean active) {
-        if (translationPanel != null) translationPanel.setVisibility(active ? VISIBLE : GONE);
         if (candidatesBar != null) candidatesBar.setTranslationActive(active);
-    }
-
-    public void setTranslationSupportedLanguages(List<String> languages) {
-        translationPanel.setSupportedLanguages(languages);
-    }
-
-    public void setTranslationLanguages(String source, String target) {
-        translationPanel.setLanguages(source, target);
-    }
-
-    public void setTranslationSourceText(String text, int selection) {
-        translationPanel.setSourceText(text, selection);
-    }
-
-    public String getTranslationSourceText() {
-        return translationPanel.getSourceText();
-    }
-
-    public int getTranslationSelectionStart() {
-        return translationPanel.getSelectionStart();
-    }
-
-    public int getTranslationSelectionEnd() {
-        return translationPanel.getSelectionEnd();
-    }
-
-    public void insertTranslationTextAtSelection(String text) {
-        translationPanel.insertAtSelection(text);
-    }
-
-    public void deleteTranslationTextBeforeSelection() {
-        translationPanel.deleteBeforeSelection();
     }
 
     public void setOnHideRequest(Runnable r) {
@@ -314,10 +250,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         // candidates in the candidate bar. Dismiss the active picker without changing modes.
         if (lastSnapshot != null && lastSnapshot.inPunctuationPicker) {
             kernel.dismissPunctuationPickerPublic();
-            return true;
-        }
-        if (translationPanel != null && translationPanel.getVisibility() == VISIBLE) {
-            if (translationListener != null) translationListener.onToggleRequested();
             return true;
         }
         if (currentKeyboard instanceof PickerPanelView) {
