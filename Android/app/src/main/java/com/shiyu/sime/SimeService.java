@@ -284,6 +284,11 @@ public class SimeService extends InputMethodService
             modelManagerBackConsumed = true;
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_BACK && translationMode
+                && translationPanel != null && translationPanel.handleSystemBack()) {
+            systemBackConsumed = true;
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK
                 && com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive()) {
             return true;
