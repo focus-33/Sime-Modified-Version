@@ -572,6 +572,11 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                     kernel.switchMode(KeyboardMode.CLIPBOARD);
                 } else if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
                     kernel.switchMode(KeyboardMode.TEXT_EDIT);
+                } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
+                    android.content.Intent intent = new android.content.Intent(
+                            getContext(), com.shiyu.sime.ime.translation.LanguageModelManagerActivity.class);
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(intent);
                 }
             });
         }
