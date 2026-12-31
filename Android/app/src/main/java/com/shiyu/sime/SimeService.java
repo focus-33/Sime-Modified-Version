@@ -210,18 +210,7 @@ public class SimeService extends InputMethodService
     private void applyPrefs() {
         SimePrefs prefs = new SimePrefs(this);
         kernel.setChineseLayout(prefs.getChineseLayout());
-        boolean traditional = prefs.getTraditionalEnabled();
-        kernel.setTraditionalEnabled(traditional);
-        if (tradConverter != null) {
-            if (traditional) {
-                // Re-publish the candidate list once the table is available.
-                tradConverter.loadAsync(() -> {
-                    if (kernel != null) kernel.setTraditionalEnabled(true);
-                });
-            } else {
-                tradConverter.unload();
-            }
-        }
+        kernel.setTraditionalEnabled(prefs.getTraditionalEnabled());
         kernel.setAutoSpaceEnglishWords(prefs.getAutoSpaceEnglishWords());
         boolean fuzzyPinyin = prefs.getFuzzyPinyinEnabled();
         int fuzzyPinyinCategoryMask = prefs.getFuzzyPinyinCategoryMask();
