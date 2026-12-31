@@ -11,7 +11,6 @@ import java.util.List;
  */
 public class ClipboardStore {
 
-    public static final int MAX_ITEMS = 1;
     private static final long MAX_AGE_MS = 60L * 60L * 1000L;
 
     private static final String PREFS_NAME = "sime_clipboard";
@@ -23,6 +22,7 @@ public class ClipboardStore {
 
     public ClipboardStore(Context context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        getAll(); // Trim legacy multi-item history to the single latest entry.
     }
 
     public List<String> getAll() {
@@ -52,10 +52,6 @@ public class ClipboardStore {
     public void add(String text) {
         if (text == null || text.isEmpty()) return;
         save(text, System.currentTimeMillis());
-    }
-
-    public int getMaxItems() {
-        return MAX_ITEMS;
     }
 
     public void removeAt(int index) {
