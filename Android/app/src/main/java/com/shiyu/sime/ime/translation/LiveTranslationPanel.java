@@ -38,6 +38,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final TextView targetLanguageView;
     private final SelectionEditText sourceTextView;
     private PopupWindow activeLanguagePopup;
+    private boolean suppressLanguagePickerClick;
     private final LinearLayout modelStatusRow;
     private final TextView modelStatusView;
     private final ProgressBar modelProgressView;
@@ -301,6 +302,11 @@ public final class LiveTranslationPanel extends LinearLayout {
     }
 
     private void showLanguagePicker(boolean source) {
+        // Consume the click that may follow dismissal from the same outside-touch gesture.
+        if (suppressLanguagePickerClick) {
+            suppressLanguagePickerClick = false;
+            return;
+        }
         if (languages.isEmpty()) return;
         if (activeLanguagePopup != null && activeLanguagePopup.isShowing()) {
             hideLanguagePicker();
@@ -341,6 +347,9 @@ public final class LiveTranslationPanel extends LinearLayout {
         popup.setElevation(dp(6));
         popup.setOnDismissListener(() -> {
             if (activeLanguagePopup == popup) activeLanguagePopup = null;
+            suppressLanguagePickerClick = true;
+            // ACTION_UP may dispatch the underlying button click after dismissal.
+            postDelayed(() -> suppressLanguagePickerClick = false, 300L);
         });
         list.setOnItemClickListener((parent, view, which, id) -> {
             if (which < 0 || which >= choices.size()) return;
