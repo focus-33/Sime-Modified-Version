@@ -192,14 +192,41 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         Translator active = translator;
         if (active == null || !isCurrent(generation)) return;
         active.translate(text)
-                .addOnSuccessListener(result -> {
-                    mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onTranslated(result);
-                    });
-                })
+                .addOnSuccessListener(result ->
+                        deliverTranslatedResult(result, generation, callback))
                 .addOnFailureListener(error -> mainHandler.post(() -> {
                     if (isCurrent(generation)) callback.onFailure(error);
                 }));
+    }
+
+    private void deliverTranslatedResult(String text, long generation, Callback callback) {
+        if (!"zh-TW".equals(targetLanguage)) {
+            mainHandler.post(() -> {
+                if (isCurrent(generation)) callback.onTranslated(text);
+            });
+            return;
+        }
+
+        // ML Kit's Chinese model returns its generic Chinese script. Convert
+        // the completed translation to Taiwan Traditional before displaying it.
+        try {
+            scriptConversionTask = scriptConversionExecutor.submit(() -> {
+                try {
+                    String converted = OpenCC.convert(text, "s2twp");
+                    mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onTranslated(converted);
+                    });
+                } catch (Exception error) {
+                    mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onFailure(error);
+                    });
+                }
+            });
+        } catch (RuntimeException error) {
+            mainHandler.post(() -> {
+                if (isCurrent(generation)) callback.onFailure(error);
+            });
+        }
     }
 
     private boolean isCurrent(long generation) {
