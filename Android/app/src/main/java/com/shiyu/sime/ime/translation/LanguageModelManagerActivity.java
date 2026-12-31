@@ -163,19 +163,6 @@ public final class LanguageModelManagerActivity {
         return Math.max(dp(240), screenBottom - dp(16));
     }
 
-    private int getNavigationBarInset() {
-        int inset = 0;
-        if (anchor != null && anchor.getRootWindowInsets() != null) {
-            inset = anchor.getRootWindowInsets().getSystemWindowInsetBottom();
-        }
-        int resourceId = context.getResources().getIdentifier(
-                "navigation_bar_height", "dimen", "android");
-        if (resourceId != 0) {
-            inset = Math.max(inset, context.getResources().getDimensionPixelSize(resourceId));
-        }
-        return inset;
-    }
-
     public void close() {
         if (closed) return;
         if (popup.isShowing()) {
