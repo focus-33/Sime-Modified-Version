@@ -40,6 +40,7 @@ public class SimeService extends InputMethodService
         implements InputKernel.Listener {
 
     private static final String TAG = "SimeIME";
+    private static SimeService activeService;
 
     private SimeEngine engine;
     private InputKernel kernel;
@@ -60,10 +61,13 @@ public class SimeService extends InputMethodService
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
     private boolean modelManagerBackConsumed;
+    /** Preserve the current keyboard panel while the model manager Activity is on top. */
+    private boolean preservePanelOnNextShow;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        activeService = this;
         translationManager = new OnDeviceTranslationManager(getApplicationContext());
         engine = new SimeEngine();
         engine.start(getApplicationContext());
@@ -153,12 +157,31 @@ public class SimeService extends InputMethodService
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
+        if (preservePanelOnNextShow) {
+            preservePanelOnNextShow = false;
+            return;
+        }
         if (inputView != null) inputView.resetTransientPanels();
         if (kernel != null) kernel.resetToDefault();
     }
 
+    /** Called before opening the model manager so the settings panel survives the Activity switch. */
+    public static void prepareModelManagerLaunch() {
+        SimeService service = activeService;
+        if (service != null) service.preservePanelOnNextShow = true;
+    }
+
+    /** Re-show the IME after the model manager Activity returns to the host editor. */
+    public static void restoreImeAfterModelManager() {
+        SimeService service = activeService;
+        if (service != null) {
+            service.requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
+        }
+    }
+
     @Override
     public void onDestroy() {
+        if (activeService == this) activeService = null;
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
