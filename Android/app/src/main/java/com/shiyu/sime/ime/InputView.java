@@ -1,11 +1,14 @@
 package com.shiyu.sime.ime;
 
 import android.content.Context;
+import android.graphics.drawable.ColorDrawable;
 import android.util.AttributeSet;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 
 import com.shiyu.sime.ime.candidates.CandidatesBar;
 import com.shiyu.sime.ime.candidates.ExpandedCandidatesView;
@@ -42,6 +45,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     private InputKernel kernel;
     private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
     private FuzzyPinyinSettingsActivity fuzzyPinyinSettingsView;
+    private PopupWindow settingsPagePopup;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -114,6 +118,60 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
+    }
+
+    /** Show the settings page in the same full-screen floating window style. */
+    private void showSettingsPage() {
+        if (settingsPagePopup != null || !isAttachedToWindow()) return;
+
+        SettingsKeyboardView settings = new SettingsKeyboardView(getContext());
+        configureSettingsKeyboard(settings);
+
+        DisplayMetrics display = getResources().getDisplayMetrics();
+        PopupWindow popup = new PopupWindow(
+                settings, display.widthPixels, display.heightPixels, true);
+        popup.setBackgroundDrawable(new ColorDrawable(
+                SimeTheme.fromContext(getContext()).keyboardBackground));
+        popup.setOutsideTouchable(false);
+        popup.setTouchable(true);
+        popup.setClippingEnabled(false);
+        popup.setOnDismissListener(() -> {
+            if (settingsPagePopup == popup) settingsPagePopup = null;
+            candidatesBar.setSettingsMode(false);
+        });
+
+        settingsPagePopup = popup;
+        candidatesBar.setSettingsMode(true);
+        popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
+    }
+
+    private void closeSettingsPage() {
+        PopupWindow popup = settingsPagePopup;
+        if (popup != null && popup.isShowing()) {
+            popup.dismiss();
+        } else {
+            settingsPagePopup = null;
+            candidatesBar.setSettingsMode(false);
+        }
+    }
+
+    private void configureSettingsKeyboard(SettingsKeyboardView settings) {
+        settings.setOnLayoutChangedListener(picked -> kernel.setChineseLayout(picked));
+        settings.setOnExitListener(this::closeSettingsPage);
+        settings.setOnTraditionalChangedListener(enabled -> {
+            kernel.setTraditionalEnabled(enabled);
+            candidatesBar.setTraditionalActive(enabled);
+        });
+        settings.setOnOpenPanelListener(panelKey -> {
+            if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
+                closeSettingsPage();
+                kernel.switchMode(KeyboardMode.TEXT_EDIT);
+            } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
+                showLanguageModelManager();
+            } else if (SettingsKeyboardView.PANEL_FUZZY_PINYIN_SETTINGS.equals(panelKey)) {
+                showFuzzyPinyinSettings();
+            }
+        });
     }
 
     /** Show the fuzzy-pinyin settings in the same full-screen floating window style. */
@@ -229,8 +287,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             }
             @Override public void onEnglishLiteralCommit() { kernel.onEnglishLiteralCommit(); }
             @Override public void onSettingsClick() {
-                if (shownMode == KeyboardMode.SETTINGS) kernel.onKey(SimeKey.toBack());
-                else kernel.switchMode(KeyboardMode.SETTINGS);
+                showSettingsPage();
             }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
             @Override public void onTranslationClick() {
@@ -264,6 +321,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         }
         if (modelManagerView != null) {
             modelManagerView.close();
+            return true;
+        }
+        if (settingsPagePopup != null) {
+            closeSettingsPage();
             return true;
         }
         if (kernel == null) return false;
@@ -316,7 +377,9 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
      * while settings mode is active. The settings page exits to the previous keyboard.
      */
     private void onSettingsBack() {
-        if (currentKeyboard instanceof SettingsKeyboardView) {
+        if (settingsPagePopup != null) {
+            closeSettingsPage();
+        } else if (currentKeyboard instanceof SettingsKeyboardView) {
             ((SettingsKeyboardView) currentKeyboard).goBack();
         } else if (isTemporaryBackPanel(currentKeyboard)) {
             // Sub-panel back: return to whatever the user came from
@@ -584,22 +647,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             ((QwertyKeyboardView) next).setMode(mode);
         }
         if (next instanceof SettingsKeyboardView) {
-            SettingsKeyboardView sk = (SettingsKeyboardView) next;
-            sk.setOnLayoutChangedListener(picked -> kernel.setChineseLayout(picked));
-            sk.setOnExitListener(() -> kernel.onKey(SimeKey.toBack()));
-            sk.setOnTraditionalChangedListener(enabled -> {
-                kernel.setTraditionalEnabled(enabled);
-                candidatesBar.setTraditionalActive(enabled);
-            });
-            sk.setOnOpenPanelListener(panelKey -> {
-                if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
-                    kernel.switchMode(KeyboardMode.TEXT_EDIT);
-                } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
-                    showLanguageModelManager();
-                } else if (SettingsKeyboardView.PANEL_FUZZY_PINYIN_SETTINGS.equals(panelKey)) {
-                    showFuzzyPinyinSettings();
-                }
-            });
+            configureSettingsKeyboard((SettingsKeyboardView) next);
         }
         if (next instanceof PickerPanelView) {
             PickerPanelView pp = (PickerPanelView) next;
