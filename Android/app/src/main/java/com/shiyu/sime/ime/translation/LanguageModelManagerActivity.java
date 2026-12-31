@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.widget.PopupWindow;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -46,8 +47,7 @@ public final class LanguageModelManagerActivity {
     private boolean closed;
     private int popupY;
     private int maxPopupY;
-    private float dragStartRawY;
-    private int dragStartPopupY;
+    private DraggablePopupFrame draggableRoot;
 
     public LanguageModelManagerActivity(Context context, View anchor, Runnable onClose) {
         this.context = context;
@@ -65,8 +65,6 @@ public final class LanguageModelManagerActivity {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setMinimumHeight(dp(56));
-        title.setClickable(true);
-        title.setOnTouchListener((view, event) -> handleTitleDrag(event));
         root.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -114,9 +112,11 @@ public final class LanguageModelManagerActivity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        popupRoot = new FrameLayout(context);
-        popupRoot.addView(root, new FrameLayout.LayoutParams(
+        draggableRoot = new DraggablePopupFrame(context);
+        popupRoot = draggableRoot;
+        draggableRoot.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        draggableRoot.setDragScrollView(scroll);
         DisplayMetrics display = context.getResources().getDisplayMetrics();
         int navigationInset = getNavigationBarInset();
         int dragSpace = dp(64);
@@ -159,24 +159,100 @@ public final class LanguageModelManagerActivity {
         return inset;
     }
 
-    private boolean handleTitleDrag(MotionEvent event) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                dragStartRawY = event.getRawY();
-                dragStartPopupY = popupY;
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (popup.isShowing()) {
-                    int offset = Math.round(event.getRawY() - dragStartRawY);
-                    popupY = Math.max(0, Math.min(maxPopupY, dragStartPopupY + offset));
-                    popup.update(0, popupY, -1, -1);
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                return true;
-            default:
-                return true;
+    /**
+     * Allows dragging the floating window from its content while preserving
+     * normal list scrolling and child click handling.
+     */
+    private final class DraggablePopupFrame extends FrameLayout {
+        private final int touchSlop;
+        private ScrollView dragScrollView;
+        private float downRawX;
+        private float downRawY;
+        private float lastRawY;
+        private boolean downInScroll;
+        private boolean dragging;
+
+        DraggablePopupFrame(Context context) {
+            super(context);
+            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        void setDragScrollView(ScrollView scrollView) {
+            dragScrollView = scrollView;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = event.getRawX();
+                    downRawY = event.getRawY();
+                    lastRawY = downRawY;
+                    dragging = false;
+                    downInScroll = isInsideScroll(event.getRawX(), event.getRawY());
+                    return false;
+
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - downRawX;
+                    float dy = event.getRawY() - downRawY;
+                    if (!dragging && Math.abs(dy) > touchSlop
+                            && Math.abs(dy) > Math.abs(dx)) {
+                        int direction = dy > 0 ? -1 : 1;
+                        boolean listCanScroll = downInScroll && dragScrollView != null
+                                && dragScrollView.canScrollVertically(direction);
+                        if (!listCanScroll) {
+                            dragging = true;
+                            return true;
+                        }
+                    }
+                    return dragging;
+
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!dragging) {
+                        downInScroll = false;
+                    }
+                    return dragging;
+
+                default:
+                    return dragging;
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lastRawY = event.getRawY();
+                    return true;
+
+                case MotionEvent.ACTION_MOVE:
+                    if (popup.isShowing()) {
+                        float currentRawY = event.getRawY();
+                        int delta = Math.round(currentRawY - lastRawY);
+                        popupY = Math.max(0, Math.min(maxPopupY, popupY + delta));
+                        popup.update(0, popupY, -1, -1);
+                        lastRawY = currentRawY;
+                    }
+                    return true;
+
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    downInScroll = false;
+                    return true;
+
+                default:
+                    return true;
+            }
+        }
+
+        private boolean isInsideScroll(float rawX, float rawY) {
+            if (dragScrollView == null) return false;
+            int[] location = new int[2];
+            dragScrollView.getLocationOnScreen(location);
+            return rawX >= location[0] && rawX < location[0] + dragScrollView.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + dragScrollView.getHeight();
         }
     }
 
