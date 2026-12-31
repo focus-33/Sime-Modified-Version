@@ -17,7 +17,6 @@ public final class SimePrefs {
     private static final String KEY_AUTO_SPACE_ENGLISH_WORDS =
             "auto_space_english_words";
     private static final String KEY_TRADITIONAL_ENABLED = "traditional_enabled";
-    private static final String KEY_CLIPBOARD_ENABLED = "clipboard_enabled";
     private static final String KEY_FUZZY_PINYIN_ENABLED = "fuzzy_pinyin_enabled";
     private static final String KEY_FUZZY_PINYIN_CATEGORY_MASK =
             "fuzzy_pinyin_category_mask";
@@ -50,15 +49,6 @@ public final class SimePrefs {
 
     public void setTraditionalEnabled(boolean enabled) {
         sp.edit().putBoolean(KEY_TRADITIONAL_ENABLED, enabled).apply();
-    }
-
-    /** Whether clipboard history keeps multiple entries (default: disabled). */
-    public boolean getClipboardEnabled() {
-        return sp.getBoolean(KEY_CLIPBOARD_ENABLED, false);
-    }
-
-    public void setClipboardEnabled(boolean enabled) {
-        sp.edit().putBoolean(KEY_CLIPBOARD_ENABLED, enabled).apply();
     }
 
     /** Whether fuzzy pinyin matching is enabled (default: enabled). */
