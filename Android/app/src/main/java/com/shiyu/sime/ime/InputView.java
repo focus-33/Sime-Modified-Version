@@ -39,6 +39,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
+    private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -111,6 +112,21 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
+    }
+
+    /** Show the language model manager as an in-tree IME panel, without a new window. */
+    private void showLanguageModelManager() {
+        if (modelManagerView != null) return;
+        modelManagerView = new com.shiyu.sime.ime.translation.LanguageModelManagerActivity(
+                getContext(), () -> {
+                    if (modelManagerView != null) {
+                        removeView(modelManagerView);
+                        modelManagerView = null;
+                    }
+                });
+        addView(modelManagerView, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP));
+        modelManagerView.start();
     }
 
     /** [PD-V18] Connects candidate dragging to the bar, the panel and the kernel. */
@@ -239,6 +255,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
+        if (modelManagerView != null) {
+            modelManagerView.close();
+            return true;
+        }
         if (kernel == null) return false;
         // Back cancels either way of entering the temporary 以词定字 state.
         // Keep the decoded candidate list intact so the original first candidate is restored.
@@ -573,7 +593,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                 } else if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
                     kernel.switchMode(KeyboardMode.TEXT_EDIT);
                 } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
-                    com.shiyu.sime.ime.translation.LanguageModelManagerActivity.show(getContext());
+                    showLanguageModelManager();
                 }
             });
         }
