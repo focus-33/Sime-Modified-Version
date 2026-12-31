@@ -279,11 +279,6 @@ public class SimeService extends InputMethodService
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK
-                && com.shiyu.sime.ime.translation.LanguageModelManagerActivity.closeIfOpen()) {
-            modelManagerBackConsumed = true;
-            return true;
-        }
         if (keyCode == KeyEvent.KEYCODE_BACK && translationMode
                 && translationPanel != null && translationPanel.handleSystemBack()) {
             systemBackConsumed = true;
@@ -308,10 +303,6 @@ public class SimeService extends InputMethodService
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && modelManagerBackConsumed) {
-            modelManagerBackConsumed = false;
-            return true;
-        }
         if (keyCode == KeyEvent.KEYCODE_BACK && systemBackConsumed) {
             systemBackConsumed = false;
             return true;
