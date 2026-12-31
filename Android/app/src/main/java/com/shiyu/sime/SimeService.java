@@ -49,15 +49,12 @@ public class SimeService extends InputMethodService
 
     private OnDeviceTranslationManager translationManager;
     private LiveTranslationPanel translationPanel;
-    private final android.os.Handler translationHandler =
-            new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable translationDebounce = this::requestLiveTranslation;
     private boolean translationMode;
     private boolean translationComposing;
     private boolean translationConfirmPending;
     private String translationResult = "";
+    private String translationResultSource = "";
     private long translationSourceGeneration;
-    private static final long TRANSLATION_DEBOUNCE_MS = 350L;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
     private boolean inputWindowWasHidden;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
@@ -164,7 +161,6 @@ public class SimeService extends InputMethodService
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
-        translationHandler.removeCallbacks(translationDebounce);
         if (translationManager != null) translationManager.close();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();
@@ -241,10 +237,9 @@ public class SimeService extends InputMethodService
             @Override public void onLanguagesChanged(String source, String target) {
                 if (translationManager == null) return;
                 translationSourceGeneration++;
-                translationResult = "";
+                translationResultSource = "";
                 translationConfirmPending = false;
                 translationManager.cancelPending();
-                clearTranslationPreview();
                 translationManager.setLanguages(source, target);
                 scheduleLiveTranslation();
             }
@@ -437,6 +432,7 @@ public class SimeService extends InputMethodService
         translationComposing = false;
         translationConfirmPending = false;
         translationResult = "";
+        translationResultSource = "";
         translationSourceGeneration++;
         translationPanel.setSupportedLanguages(
                 OnDeviceTranslationManager.getSupportedLanguages());
@@ -450,7 +446,6 @@ public class SimeService extends InputMethodService
 
     private void exitTranslationMode(boolean commitPreview) {
         if (!translationMode) return;
-        translationHandler.removeCallbacks(translationDebounce);
         if (translationManager != null) translationManager.releaseTranslator();
         InputConnection ic = getCurrentInputConnection();
         if (ic != null && translationComposing) {
@@ -469,6 +464,7 @@ public class SimeService extends InputMethodService
         translationComposing = false;
         translationConfirmPending = false;
         translationResult = "";
+        translationResultSource = "";
         translationSourceGeneration++;
         if (inputView != null) inputView.setTranslationMode(false);
         setCandidatesViewShown(false);
@@ -477,22 +473,22 @@ public class SimeService extends InputMethodService
     private void onTranslationSourceChanged(String text, int selectionStart, int selectionEnd) {
         if (!translationMode) return;
         translationSourceGeneration++;
-        translationResult = "";
         translationConfirmPending = false;
         if (translationManager != null) translationManager.cancelPending();
-        clearTranslationPreview();
         scheduleLiveTranslation();
     }
 
     private void scheduleLiveTranslation() {
         if (!translationMode) return;
-        translationHandler.removeCallbacks(translationDebounce);
         if (translationPanel == null || translationPanel.getSourceText().trim().isEmpty()) {
             if (translationManager != null) translationManager.cancelPending();
+            translationResult = "";
+            translationResultSource = "";
+            translationConfirmPending = false;
             clearTranslationPreview();
             return;
         }
-        translationHandler.postDelayed(translationDebounce, TRANSLATION_DEBOUNCE_MS);
+        requestLiveTranslation();
     }
 
     private void requestLiveTranslation() {
@@ -509,6 +505,7 @@ public class SimeService extends InputMethodService
                         || translationPanel == null
                         || !source.equals(translationPanel.getSourceText())) return;
                 translationResult = translated == null ? "" : translated;
+                translationResultSource = source;
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) {
                     if (translationResult.isEmpty()) {
@@ -524,9 +521,7 @@ public class SimeService extends InputMethodService
 
             @Override public void onFailure(Exception error) {
                 if (!translationMode || generation != translationSourceGeneration) return;
-                translationResult = "";
                 translationConfirmPending = false;
-                clearTranslationPreview();
                 android.widget.Toast.makeText(SimeService.this,
                         "翻译失败，请检查网络连接后重试", android.widget.Toast.LENGTH_SHORT).show();
             }
@@ -550,7 +545,8 @@ public class SimeService extends InputMethodService
             }
             return;
         }
-        if (translationResult.isEmpty()) {
+        if (translationResult.isEmpty()
+                || !translationPanel.getSourceText().equals(translationResultSource)) {
             translationConfirmPending = true;
             scheduleLiveTranslation();
             return;
@@ -573,8 +569,8 @@ public class SimeService extends InputMethodService
         }
         translationConfirmPending = false;
         translationResult = "";
+        translationResultSource = "";
         translationSourceGeneration++;
-        translationHandler.removeCallbacks(translationDebounce);
         if (translationManager != null) translationManager.releaseTranslator();
         if (translationPanel != null) translationPanel.setSourceText("", 0);
         if (inputView != null) inputView.setTranslationMode(false);
