@@ -12,8 +12,11 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListPopupWindow;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import java.text.BreakIterator;
@@ -247,6 +250,7 @@ public final class LiveTranslationPanel extends LinearLayout {
 
     private void showLanguagePicker(boolean source) {
         if (languages.isEmpty()) return;
+
         String[] labels = new String[languages.size()];
         int selected = -1;
         String current = source ? sourceLanguage : targetLanguage;
@@ -254,24 +258,38 @@ public final class LiveTranslationPanel extends LinearLayout {
             labels[i] = OnDeviceTranslationManager.languageName(languages.get(i));
             if (languages.get(i).equals(current)) selected = i;
         }
-        new AlertDialog.Builder(getContext())
-                .setTitle(source ? "选择源语言" : "选择目标语言")
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    String picked = languages.get(which);
-                    if (picked.equals(source ? targetLanguage : sourceLanguage)) {
-                        dialog.dismiss();
-                        return;
-                    }
-                    if (source) sourceLanguage = picked;
-                    else targetLanguage = picked;
-                    refreshLanguageLabels();
-                    dialog.dismiss();
-                    if (listener != null) {
-                        listener.onLanguagesChanged(sourceLanguage, targetLanguage);
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+
+        // Anchor the picker to the language cell. An AlertDialog created from
+        // an InputMethodService context can request a window token that is not
+        // valid for the IME window on Android 9; an anchored popup uses the
+        // already-attached candidates-view token instead.
+        TextView anchor = source ? sourceLanguageView : targetLanguageView;
+        ListPopupWindow popup = new ListPopupWindow(getContext());
+        popup.setAnchorView(anchor);
+        popup.setAdapter(new ArrayAdapter<>(getContext(),
+                android.R.layout.simple_list_item_single_choice, labels));
+        popup.setModal(true);
+        popup.setWidth(Math.max(anchor.getWidth(), dp(220)));
+        popup.setHeight(LayoutParams.WRAP_CONTENT);
+        popup.setOnItemClickListener((parent, view, which, id) -> {
+            String picked = languages.get(which);
+            popup.dismiss();
+            if (picked.equals(source ? targetLanguage : sourceLanguage)) return;
+
+            if (source) sourceLanguage = picked;
+            else targetLanguage = picked;
+            refreshLanguageLabels();
+            if (listener != null) {
+                listener.onLanguagesChanged(sourceLanguage, targetLanguage);
+            }
+        });
+        popup.show();
+
+        ListView list = popup.getListView();
+        if (list != null && selected >= 0) {
+            list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+            list.setItemChecked(selected, true);
+        }
     }
 
     private int dp(int value) {
