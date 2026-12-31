@@ -37,6 +37,8 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final TextView targetLanguageView;
     private final SelectionEditText sourceTextView;
     private final ListView languageOptionsView;
+    private final FrameLayout languagePickerContainer;
+    private final LinearLayout translationContent;
     private final LinearLayout modelStatusRow;
     private final TextView modelStatusView;
     private final ProgressBar modelProgressView;
@@ -86,15 +88,25 @@ public final class LiveTranslationPanel extends LinearLayout {
         languageRow.addView(targetLanguageView,
                 new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
-        // Keep the language list inside the IME candidates view. A separate
-        // popup window can cause Android 9 to hide the IME window and trigger
-        // translation-mode teardown.
+        // Keep the picker in a fixed-height content slot. Switching between
+        // the editor/status content and the language list must not change the
+        // candidates view's measured height and trigger an IME panel refresh.
+        languagePickerContainer = new FrameLayout(context);
+        addView(languagePickerContainer, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(82)));
+        translationContent = new LinearLayout(context);
+        translationContent.setOrientation(VERTICAL);
+        languagePickerContainer.addView(translationContent,
+                new FrameLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         languageOptionsView = new ListView(context);
         languageOptionsView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         languageOptionsView.setVisibility(GONE);
         languageOptionsView.setBackgroundColor(Color.parseColor("#FCF5F8"));
-        addView(languageOptionsView, new LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(180)));
+        languagePickerContainer.addView(languageOptionsView,
+                new FrameLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         languageOptionsView.setOnItemClickListener((parent, view, which, id) -> {
             if (which < 0 || which >= languageChoices.size()) return;
             String picked = languageChoices.get(which);
@@ -114,7 +126,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         sourceRow.setOrientation(HORIZONTAL);
         sourceRow.setGravity(Gravity.CENTER_VERTICAL);
         sourceRow.setPadding(dp(12), dp(7), dp(12), dp(5));
-        addView(sourceRow, new LayoutParams(
+        translationContent.addView(sourceRow, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(54)));
 
         FrameLayout sourceFrame = new FrameLayout(context);
@@ -181,7 +193,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         modelStatusRow.setGravity(Gravity.CENTER_VERTICAL);
         modelStatusRow.setPadding(dp(18), 0, dp(18), 0);
         modelStatusRow.setVisibility(GONE);
-        addView(modelStatusRow, new LayoutParams(
+        translationContent.addView(modelStatusRow, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(28)));
 
         modelStatusView = new TextView(context);
@@ -350,12 +362,14 @@ public final class LiveTranslationPanel extends LinearLayout {
             languageOptionsView.setItemChecked(selected, true);
         }
         languagePickerVisible = true;
+        translationContent.setVisibility(GONE);
         languageOptionsView.setVisibility(VISIBLE);
     }
 
     private void hideLanguagePicker() {
         languagePickerVisible = false;
         languageOptionsView.setVisibility(GONE);
+        translationContent.setVisibility(VISIBLE);
         languageOptionsView.setAdapter(null);
         languageChoices.clear();
     }
