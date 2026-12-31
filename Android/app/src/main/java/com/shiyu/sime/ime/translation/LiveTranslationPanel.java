@@ -38,7 +38,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final SelectionEditText sourceTextView;
 
     private List<String> languages = new ArrayList<>();
-    private String sourceLanguage = "zh";
+    private String sourceLanguage = "zh-CN";
     private String targetLanguage = "en";
     private Listener listener;
     private boolean updatingText;
