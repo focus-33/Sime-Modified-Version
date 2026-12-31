@@ -17,6 +17,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListPopupWindow;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.text.BreakIterator;
@@ -31,11 +32,15 @@ public final class LiveTranslationPanel extends LinearLayout {
         void onSourceSelectionChanged(int selectionStart, int selectionEnd);
         void onLanguagesChanged(String source, String target);
         void onCloseRequested();
+        void onRetryRequested();
     }
 
     private final TextView sourceLanguageView;
     private final TextView targetLanguageView;
     private final SelectionEditText sourceTextView;
+    private final LinearLayout modelStatusRow;
+    private final TextView modelStatusView;
+    private final ProgressBar modelProgressView;
 
     private List<String> languages = new ArrayList<>();
     private String sourceLanguage = OnDeviceTranslationManager.AUTO_DETECT;
@@ -145,6 +150,34 @@ public final class LiveTranslationPanel extends LinearLayout {
             }
         });
 
+        modelStatusRow = new LinearLayout(context);
+        modelStatusRow.setOrientation(HORIZONTAL);
+        modelStatusRow.setGravity(Gravity.CENTER_VERTICAL);
+        modelStatusRow.setPadding(dp(18), 0, dp(18), 0);
+        modelStatusRow.setVisibility(GONE);
+        addView(modelStatusRow, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(28)));
+
+        modelStatusView = new TextView(context);
+        modelStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        modelStatusView.setTextColor(Color.parseColor("#68636A"));
+        modelStatusView.setSingleLine(true);
+        modelStatusRow.addView(modelStatusView, new LayoutParams(
+                0, LayoutParams.MATCH_PARENT, 1f));
+
+        modelProgressView = new ProgressBar(context, null,
+                android.R.attr.progressBarStyleHorizontal);
+        modelProgressView.setIndeterminate(true);
+        modelProgressView.setVisibility(GONE);
+        modelStatusRow.addView(modelProgressView, new LayoutParams(
+                dp(42), dp(3)));
+
+        modelStatusRow.setOnClickListener(v -> {
+            if (Boolean.TRUE.equals(modelStatusRow.getTag()) && listener != null) {
+                listener.onRetryRequested();
+            }
+        });
+
         refreshLanguageLabels();
     }
 
@@ -192,6 +225,16 @@ public final class LiveTranslationPanel extends LinearLayout {
     public String getSourceText() { return sourceTextView.getText().toString(); }
     public int getSelectionStart() { return Math.max(0, sourceTextView.getSelectionStart()); }
     public int getSelectionEnd() { return Math.max(0, sourceTextView.getSelectionEnd()); }
+
+    public void setModelStatus(String message, boolean busy, boolean retryable) {
+        String value = message == null ? "" : message;
+        modelStatusRow.setVisibility(value.isEmpty() ? GONE : VISIBLE);
+        modelStatusView.setText(value);
+        modelProgressView.setVisibility(busy ? VISIBLE : GONE);
+        modelStatusRow.setTag(retryable);
+        modelStatusRow.setClickable(retryable);
+        modelStatusRow.setFocusable(retryable);
+    }
 
     public void setSourceText(String text, int selection) {
         String value = text == null ? "" : text;
