@@ -268,7 +268,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         popup.setAnchorView(anchor);
         popup.setAdapter(new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_list_item_single_choice, labels));
-        popup.setModal(true);
+        popup.setModal(false);
         popup.setWidth(Math.max(anchor.getWidth(), dp(220)));
         popup.setHeight(LayoutParams.WRAP_CONTENT);
         popup.setOnItemClickListener((parent, view, which, id) -> {
