@@ -24,6 +24,8 @@ import com.shiyu.sime.ime.engine.PronunciationWeightStore;
 import com.shiyu.sime.ime.engine.SimeEngineDecoder;
 import com.shiyu.sime.ime.engine.TunedDecoder;
 import com.shiyu.sime.ime.prefs.SimePrefs;
+import com.shiyu.sime.ime.translation.OnDeviceTranslationManager;
+import com.shiyu.sime.ime.translation.LiveTranslationPanel;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,20 +40,35 @@ public class SimeService extends InputMethodService
         implements InputKernel.Listener {
 
     private static final String TAG = "SimeIME";
+    private static SimeService activeService;
 
     private SimeEngine engine;
     private InputKernel kernel;
     private InputView inputView;
     private ClipboardWatcher clipboardWatcher;
     private TraditionalConverter tradConverter;
+
+    private OnDeviceTranslationManager translationManager;
+    private LiveTranslationPanel translationPanel;
+    private boolean translationMode;
+    private boolean translationComposing;
+    private boolean translationConfirmPending;
+    private String translationResult = "";
+    private String translationResultSource = "";
+    private long translationSourceGeneration;
     /** Set after the IME window is hidden; consumed on its next foreground show. */
     private boolean inputWindowWasHidden;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
+    private boolean modelManagerBackConsumed;
+    /** Preserve the current keyboard panel while the model manager Activity is on top. */
+    private boolean preservePanelOnNextShow;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        activeService = this;
+        translationManager = new OnDeviceTranslationManager(getApplicationContext());
         engine = new SimeEngine();
         engine.start(getApplicationContext());
         File rankDir = new File(getApplicationContext().getFilesDir(), "sime");
@@ -125,6 +142,7 @@ public class SimeService extends InputMethodService
 
         @Override
     public void onWindowHidden() {
+        if (translationMode) exitTranslationMode(false);
         super.onWindowHidden();
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.postDelayed(idleRelease, IDLE_RELEASE_DELAY_MS);
@@ -139,15 +157,35 @@ public class SimeService extends InputMethodService
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
+        if (preservePanelOnNextShow) {
+            preservePanelOnNextShow = false;
+            return;
+        }
         if (inputView != null) inputView.resetTransientPanels();
         if (kernel != null) kernel.resetToDefault();
     }
 
+    /** Called before opening the model manager so the settings panel survives the Activity switch. */
+    public static void prepareModelManagerLaunch() {
+        SimeService service = activeService;
+        if (service != null) service.preservePanelOnNextShow = true;
+    }
+
+    /** Re-show the IME after the model manager Activity returns to the host editor. */
+    public static void restoreImeAfterModelManager() {
+        SimeService service = activeService;
+        if (service != null) {
+            service.requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
+        }
+    }
+
     @Override
     public void onDestroy() {
+        if (activeService == this) activeService = null;
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
         if (clipboardWatcher != null) clipboardWatcher.stop();
+        if (translationManager != null) translationManager.close();
         if (kernel != null) kernel.detach();
         if (engine != null) engine.stop();
         super.onDestroy();
@@ -202,18 +240,61 @@ public class SimeService extends InputMethodService
                 KeyboardMode.CHINESE, kernel.getInitialChineseLayout(), "");
         inputView.attach(kernel, initialSnapshot);
         kernel.attach(this, inputView);
+        inputView.setTranslationListener(() -> {
+            if (translationMode) exitTranslationMode(false);
+            else enterTranslationMode();
+        });
         inputView.setOnHideRequest(() -> requestHideSelf(0));
         return inputView;
     }
 
     @Override
+    public View onCreateCandidatesView() {
+        translationPanel = new LiveTranslationPanel(this);
+        translationPanel.setListener(new LiveTranslationPanel.Listener() {
+            @Override public void onSourceTextChanged(String text, int start, int end) {
+                onTranslationSourceChanged(text, start, end);
+            }
+            @Override public void onSourceSelectionChanged(int start, int end) {
+                // Cursor changes affect where subsequent Sime commits are inserted.
+            }
+            @Override public void onLanguagesChanged(String source, String target) {
+                if (translationManager == null) return;
+                translationSourceGeneration++;
+                translationResultSource = "";
+                translationConfirmPending = false;
+                translationManager.cancelPending();
+                translationManager.setLanguages(source, target);
+                scheduleLiveTranslation();
+            }
+            @Override public void onCloseRequested() {
+                if (translationMode) exitTranslationMode(false);
+            }
+            @Override public void onRetryRequested() {
+                if (translationMode) scheduleLiveTranslation();
+            }
+        });
+        return translationPanel;
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && translationMode
+                && translationPanel != null && translationPanel.handleSystemBack()) {
+            systemBackConsumed = true;
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK
                 && com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive()) {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && inputView != null
                 && inputView.handleSystemBack()) {
+            systemBackConsumed = true;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK && translationMode) {
+            exitTranslationMode(false);
             systemBackConsumed = true;
             return true;
         }
@@ -249,6 +330,7 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onFinishInput() {
+        if (translationMode) exitTranslationMode(false);
         super.onFinishInput();
         if (clipboardWatcher != null) clipboardWatcher.setPaused(false);
         if (kernel != null) kernel.setPrivateField(false);
@@ -283,16 +365,23 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onCommitText(String text) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) {
-            
+        if (translationMode && translationPanel != null) {
+            translationPanel.insertAtSelection(text);
             return;
         }
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
         ic.commitText(text, 1);
     }
 
     @Override
     public void onDeleteBefore(int count) {
+        if (translationMode && translationPanel != null) {
+            for (int i = 0; i < Math.max(1, count); i++) {
+                translationPanel.deleteBeforeSelection();
+            }
+            return;
+        }
         // Route the keyboard's delete key through the same backspace action
         // used by the text-edit panel. This keeps selected-text deletion
         // and grapheme-aware deletion in one implementation.
@@ -320,6 +409,10 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onSendEnter() {
+        if (translationMode) {
+            confirmTranslation();
+            return;
+        }
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
@@ -328,6 +421,7 @@ public class SimeService extends InputMethodService
 
     @Override
     public void onSetComposingText(String preedit) {
+        if (translationMode) return;
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         if (preedit == null || preedit.isEmpty()) {
@@ -335,6 +429,195 @@ public class SimeService extends InputMethodService
         } else {
             ic.setComposingText(preedit, 1);
         }
+    }
+
+    private void enterTranslationMode() {
+        if (translationManager == null || inputView == null || translationPanel == null) return;
+        InputConnection ic = getCurrentInputConnection();
+        // Finalize any composition that existed before translation starts.
+        // Collapse a host selection at its right edge so the translated preview
+        // is inserted at the cursor instead of replacing pre-existing selected text.
+        if (ic != null) {
+            ic.finishComposingText();
+            ExtractedTextRequest request = new ExtractedTextRequest();
+            request.hintMaxChars = 100000;
+            request.hintMaxLines = 10000;
+            ExtractedText extracted = ic.getExtractedText(request, 0);
+            if (extracted != null && extracted.selectionStart >= 0
+                    && extracted.selectionEnd >= 0
+                    && extracted.selectionStart != extracted.selectionEnd) {
+                int cursor = extracted.startOffset
+                        + Math.max(extracted.selectionStart, extracted.selectionEnd);
+                ic.setSelection(cursor, cursor);
+            } else {
+                CharSequence selected = ic.getSelectedText(0);
+                if (selected != null && selected.length() > 0) {
+                    sendCursorKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, false);
+                }
+            }
+        }
+        translationMode = true;
+        if (kernel != null) {
+            kernel.setTranslationMode(true);
+            kernel.clearInputComposition();
+        }
+        translationComposing = false;
+        translationConfirmPending = false;
+        translationResult = "";
+        translationResultSource = "";
+        translationSourceGeneration++;
+        translationPanel.setSupportedLanguages(
+                OnDeviceTranslationManager.getSupportedLanguages());
+        translationPanel.setLanguages(
+                translationManager.getSourceLanguage(),
+                translationManager.getTargetLanguage());
+        translationPanel.setSourceText("", 0);
+        inputView.setTranslationMode(true);
+        setCandidatesViewShown(true);
+    }
+
+    private void exitTranslationMode(boolean commitPreview) {
+        if (!translationMode) return;
+        if (translationManager != null) translationManager.releaseTranslator();
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null && translationComposing) {
+            // Empty commit replaces only Sime's composing span, not surrounding host text.
+            if (commitPreview && !translationResult.isEmpty()) {
+                ic.commitText(translationResult, 1);
+            } else {
+                ic.commitText("", 1);
+            }
+        }
+        translationMode = false;
+        if (kernel != null) {
+            kernel.setTranslationMode(false);
+            kernel.clearInputComposition();
+        }
+        translationComposing = false;
+        translationConfirmPending = false;
+        translationResult = "";
+        translationResultSource = "";
+        translationSourceGeneration++;
+        if (inputView != null) inputView.setTranslationMode(false);
+        setCandidatesViewShown(false);
+    }
+
+    private void onTranslationSourceChanged(String text, int selectionStart, int selectionEnd) {
+        if (!translationMode) return;
+        translationSourceGeneration++;
+        translationConfirmPending = false;
+        if (translationManager != null) translationManager.cancelPending();
+        scheduleLiveTranslation();
+    }
+
+    private void scheduleLiveTranslation() {
+        if (!translationMode) return;
+        if (translationPanel == null || translationPanel.getSourceText().trim().isEmpty()) {
+            if (translationManager != null) translationManager.cancelPending();
+            if (translationPanel != null) {
+                translationPanel.setModelStatus("", false, false);
+            }
+            translationResult = "";
+            translationResultSource = "";
+            translationConfirmPending = false;
+            clearTranslationPreview();
+            return;
+        }
+        requestLiveTranslation();
+    }
+
+    private void requestLiveTranslation() {
+        if (!translationMode || translationManager == null || translationPanel == null) return;
+        final String source = translationPanel.getSourceText();
+        if (source.trim().isEmpty()) {
+            clearTranslationPreview();
+            return;
+        }
+        final long generation = translationSourceGeneration;
+        translationManager.translate(source, new OnDeviceTranslationManager.Callback() {
+            @Override public void onStatus(String message, boolean busy, boolean retryable) {
+                if (translationMode && generation == translationSourceGeneration
+                        && translationPanel != null) {
+                    translationPanel.setModelStatus(message, busy, retryable);
+                }
+            }
+
+            @Override public void onTranslated(String translated) {
+                if (!translationMode || generation != translationSourceGeneration
+                        || translationPanel == null
+                        || !source.equals(translationPanel.getSourceText())) return;
+                translationPanel.setModelStatus("", false, false);
+                translationResult = translated == null ? "" : translated;
+                translationResultSource = source;
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) {
+                    if (translationResult.isEmpty()) {
+                        if (translationComposing) ic.commitText("", 1);
+                        translationComposing = false;
+                    } else {
+                        ic.setComposingText(translationResult, 1);
+                        translationComposing = true;
+                    }
+                }
+                if (translationConfirmPending) finishTranslationConfirmation();
+            }
+
+            @Override public void onFailure(Exception error) {
+                if (!translationMode || generation != translationSourceGeneration) return;
+                translationConfirmPending = false;
+                android.widget.Toast.makeText(SimeService.this,
+                        "翻译失败，请检查网络连接后重试", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void clearTranslationPreview() {
+        if (!translationComposing) return;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.commitText("", 1);
+        translationComposing = false;
+    }
+
+    private void confirmTranslation() {
+        if (translationPanel == null || translationPanel.getSourceText().trim().isEmpty()) {
+            exitTranslationMode(false);
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) {
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+            }
+            return;
+        }
+        if (translationResult.isEmpty()
+                || !translationPanel.getSourceText().equals(translationResultSource)) {
+            translationConfirmPending = true;
+            scheduleLiveTranslation();
+            return;
+        }
+        finishTranslationConfirmation();
+    }
+
+    private void finishTranslationConfirmation() {
+        if (!translationMode) return;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null && !translationResult.isEmpty()) {
+            // commitText replaces the active composing span in place.
+            ic.commitText(translationResult, 1);
+        }
+        translationComposing = false;
+        translationMode = false;
+        if (kernel != null) {
+            kernel.setTranslationMode(false);
+            kernel.clearInputComposition();
+        }
+        translationConfirmPending = false;
+        translationResult = "";
+        translationResultSource = "";
+        translationSourceGeneration++;
+        if (translationManager != null) translationManager.releaseTranslator();
+        if (translationPanel != null) translationPanel.setSourceText("", 0);
+        if (inputView != null) inputView.setTranslationMode(false);
+        setCandidatesViewShown(false);
     }
 
     @Override

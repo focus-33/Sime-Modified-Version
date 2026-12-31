@@ -2,7 +2,9 @@ package com.shiyu.sime.ime;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import com.shiyu.sime.ime.candidates.CandidatesBar;
@@ -25,12 +27,19 @@ import java.util.List;
  * swapped whenever the keyboard mode changes. Observes kernel state and
  * renders it.
  */
-public class InputView extends LinearLayout implements InputKernel.StateObserver {
+public class InputView extends FrameLayout implements InputKernel.StateObserver {
 
+    public interface TranslationListener {
+        void onToggleRequested();
+    }
+
+    private LinearLayout keyboardContainer;
     private CandidatesBar candidatesBar;
+    private TranslationListener translationListener;
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
+    private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -80,25 +89,37 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     }
 
     private void init() {
-        setOrientation(VERTICAL);
         SimeTheme theme = SimeTheme.fromContext(getContext());
         setBackgroundColor(theme.keyboardBackground);
-        // Lift the entire IME up off the screen edge so the bottom row
-        // of keys doesn't sit flush against the gesture bar / nav line
-        // and is easier to tap. Matches reference IMEs which leave a
-        // visible margin below the lowest key.
-        setPadding(0, 0, 0, dp(28));
+
+        // Keep the keyboard's measured layout independent from the translation
+        // overlay. Showing the overlay must not reduce or reposition the keys.
+        keyboardContainer = new LinearLayout(getContext());
+        keyboardContainer.setOrientation(LinearLayout.VERTICAL);
+        // Preserve the historical bottom inset below the lowest key.
+        keyboardContainer.setPadding(0, 0, 0, dp(28));
+        addView(keyboardContainer, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
         candidatesBar = new CandidatesBar(getContext());
         // Tall enough to host the active 2-row layout (preedit on top
         // of the candidates row). Idle / settings modes use the same
         // height with center-vertical icons.
-        LayoutParams cbLp = new LayoutParams(LayoutParams.MATCH_PARENT, dp(52));
-        addView(candidatesBar, cbLp);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(52));
+        keyboardContainer.addView(candidatesBar, cbLp);
     }
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
+    }
+
+    /** Show the language model manager in a floating window attached to the IME view. */
+    private void showLanguageModelManager() {
+        if (modelManagerView != null) return;
+        modelManagerView = new com.shiyu.sime.ime.translation.LanguageModelManagerActivity(
+                getContext(), this, () -> modelManagerView = null);
+        modelManagerView.start();
     }
 
     /** [PD-V18] Connects candidate dragging to the bar, the panel and the kernel. */
@@ -202,6 +223,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 else kernel.switchMode(KeyboardMode.SETTINGS);
             }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
+            @Override public void onTranslationClick() {
+                if (translationListener != null) translationListener.onToggleRequested();
+            }
             @Override public void onHideClick() { onHideRequest.run(); }
             @Override public void onExpandToggle() { toggleExpanded(); }
             @Override public void onSettingsBackClick() { onSettingsBack(); }
@@ -210,12 +234,24 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
         swapKeyboardIfNeeded(initialSnapshot);
     }
 
+    public void setTranslationListener(TranslationListener listener) {
+        translationListener = listener;
+    }
+
+    public void setTranslationMode(boolean active) {
+        if (candidatesBar != null) candidatesBar.setTranslationActive(active);
+    }
+
     public void setOnHideRequest(Runnable r) {
         this.onHideRequest = (r != null) ? r : () -> {};
     }
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
+        if (modelManagerView != null) {
+            modelManagerView.close();
+            return true;
+        }
         if (kernel == null) return false;
         // Back cancels either way of entering the temporary 以词定字 state.
         // Keep the decoded candidate list intact so the original first candidate is restored.
@@ -307,6 +343,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
 
         candidatesBar.setQuickEmojiPickerMode(quickEmojiPicker);
         candidatesBar.render(snap);
+        // Keep the translation shortcut available on every keyboard/picker panel.
+        candidatesBar.setTranslationAvailable(true);
 
         if (expanded) {
             if (expandedView != null) {
@@ -389,7 +427,7 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
 
     private void installExpandedView() {
         if (currentKeyboard != null) {
-            removeView(currentKeyboard);
+            keyboardContainer.removeView(currentKeyboard);
             currentKeyboard = null;
         }
         if (expandedView == null) {
@@ -427,9 +465,9 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                 renderExpandedCandidates(lastSnapshot);
             }
         });
-        LayoutParams lp = new LayoutParams(
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, getKeyboardHeightPx());
-        addView(expandedView, lp);
+        keyboardContainer.addView(expandedView, lp);
     }
 
     /** Toolbar shortcut: open (or leave, if already open) a panel / toggle 简繁. */
@@ -474,15 +512,15 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
     public void releaseTransientViews() {
         if (expanded) return;
         if (expandedView != null) {
-            if (expandedView.getParent() == this) removeView(expandedView);
+            if (expandedView.getParent() == keyboardContainer) keyboardContainer.removeView(expandedView);
             expandedView = null;
         }
         if (candidatesBar != null) candidatesBar.releaseTransientViews();
     }
 
     private void removeExpandedView() {
-        if (expandedView != null && expandedView.getParent() == this) {
-            removeView(expandedView);
+        if (expandedView != null && expandedView.getParent() == keyboardContainer) {
+            keyboardContainer.removeView(expandedView);
         }
     }
 
@@ -547,6 +585,8 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
                     kernel.switchMode(KeyboardMode.CLIPBOARD);
                 } else if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
                     kernel.switchMode(KeyboardMode.TEXT_EDIT);
+                } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
+                    showLanguageModelManager();
                 }
             });
         }
@@ -574,12 +614,12 @@ public class InputView extends LinearLayout implements InputKernel.StateObserver
             });
         }
         if (currentKeyboard != null) {
-            removeView(currentKeyboard);
+            keyboardContainer.removeView(currentKeyboard);
         }
         currentKeyboard = next;
         LayoutParams lp = new LayoutParams(
                 LayoutParams.MATCH_PARENT, getKeyboardHeightPx());
-        addView(currentKeyboard, lp);
+        keyboardContainer.addView(currentKeyboard, lp);
         shownMode = mode;
         shownLayout = layout;
 

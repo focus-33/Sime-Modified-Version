@@ -58,6 +58,7 @@ public class CandidatesBar extends FrameLayout {
         default void onSettingsClick() {}
         /** Toolbar shortcut: "traditional", "clipboard", "textedit", "language". */
         default void onShortcutClick(String key) {}
+        default void onTranslationClick() {}
         default void onHideClick() {}
         default void onExpandToggle() {}
         default void onSettingsBackClick() {}
@@ -102,6 +103,7 @@ public class CandidatesBar extends FrameLayout {
     private final java.util.Map<String, View> shortcuts = new java.util.HashMap<>();
     private TextView languageShortcut;
     private TextView traditionalShortcut;
+    private ImageView translationShortcut;
     /** Share of the bar width, measured from the right edge, where the expand button is centred (0 = at the edge). */
     private float expandAlignFraction = 0f;
     /**
@@ -169,9 +171,9 @@ public class CandidatesBar extends FrameLayout {
         addToIdle(idleLeftButton);
 
         // Shortcuts, in order, right after the settings gear.
-        // 简繁转换 occupies the former 表情 shortcut position.
+        // The translation icon takes the former clipboard slot.
         addTraditionalShortcut();
-        addShortcut("clipboard", com.shiyu.sime.R.drawable.ic_toolbar_clipboard);
+        addTranslationShortcut();
         addShortcut("textedit", com.shiyu.sime.R.drawable.ic_toolbar_textedit);
         addLanguageShortcut();
 
@@ -356,6 +358,30 @@ public class CandidatesBar extends FrameLayout {
     private void addTraditionalShortcut() {
         traditionalShortcut = pairCell("traditional");
         showPair(traditionalShortcut, "简", "繁", !traditionalOn);
+    }
+
+    private void addTranslationShortcut() {
+        translationShortcut = iconImage(com.shiyu.sime.R.drawable.ic_toolbar_translate);
+        // This drawable is intentionally two-tone: keep the white G visible
+        // on its dark tile and the dark translation glyph on the rear sheet.
+        translationShortcut.setColorFilter(null);
+        translationShortcut.setContentDescription("Translate with Google");
+        InputFeedbacks.wireClick(translationShortcut,
+                () -> listener.onTranslationClick());
+        addToIdle(translationShortcut);
+    }
+
+    public void setTranslationActive(boolean active) {
+        if (translationShortcut != null) {
+            // Do not tint this two-tone icon; use opacity for active feedback.
+            translationShortcut.setAlpha(active ? 0.72f : 1.0f);
+        }
+    }
+
+    public void setTranslationAvailable(boolean available) {
+        if (translationShortcut != null) {
+            translationShortcut.setVisibility(available ? VISIBLE : GONE);
+        }
     }
 
     private void addLanguageShortcut() {
