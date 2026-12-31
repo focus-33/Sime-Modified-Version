@@ -252,17 +252,17 @@ public class SimeService extends InputMethodService
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && translationMode) {
-            exitTranslationMode(false);
-            systemBackConsumed = true;
-            return true;
-        }
         if (keyCode == KeyEvent.KEYCODE_BACK
                 && com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive()) {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && inputView != null
                 && inputView.handleSystemBack()) {
+            systemBackConsumed = true;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK && translationMode) {
+            exitTranslationMode(false);
             systemBackConsumed = true;
             return true;
         }
