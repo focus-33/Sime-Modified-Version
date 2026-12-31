@@ -5,9 +5,11 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.common.model.RemoteModelManager;
 import com.google.mlkit.nl.languageid.LanguageIdentification;
 import com.google.mlkit.nl.languageid.LanguageIdentifier;
 import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.TranslateRemoteModel;
 import com.google.mlkit.nl.translate.Translation;
 import com.google.mlkit.nl.translate.Translator;
 import com.google.mlkit.nl.translate.TranslatorOptions;
@@ -26,6 +28,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     public interface Callback {
         void onTranslated(String text);
         void onFailure(Exception error);
+        void onStatus(String message, boolean busy, boolean retryable);
     }
 
     private final Context appContext;
@@ -155,24 +158,91 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         try {
             ensureTranslator(normalizedSource);
             if (modelReady) {
+                postStatus(generation, callback, "正在翻译…", true, false);
                 runTranslation(text, generation, callback);
                 return;
             }
-            DownloadConditions conditions = new DownloadConditions.Builder().build();
-            translator.downloadModelIfNeeded(conditions)
-                    .addOnSuccessListener(unused -> {
-                        if (!isCurrent(generation)) return;
-                        modelReady = true;
-                        runTranslation(text, generation, callback);
-                    })
-                    .addOnFailureListener(error -> mainHandler.post(() -> {
-                        if (isCurrent(generation)) callback.onFailure(error);
-                    }));
+            List<String> requiredLanguages = new ArrayList<>();
+            if (!TranslateLanguage.ENGLISH.equals(normalizedSource)) {
+                requiredLanguages.add(normalizedSource);
+            }
+            if (!TranslateLanguage.ENGLISH.equals(normalizedTarget)
+                    && !requiredLanguages.contains(normalizedTarget)) {
+                requiredLanguages.add(normalizedTarget);
+            }
+            ensureLanguageModels(requiredLanguages, 0, generation, text, callback);
         } catch (RuntimeException error) {
+            postStatus(generation, callback, "模型准备失败，点击重试", false, true);
             mainHandler.post(() -> {
                 if (isCurrent(generation)) callback.onFailure(error);
             });
         }
+    }
+
+    /**
+     * Checks each language pack and downloads only missing models. ML Kit's
+     * Android API exposes task completion but no documented byte percentage,
+     * so the UI reports an indeterminate download state rather than inventing
+     * a numeric progress value.
+     */
+    private void ensureLanguageModels(List<String> languages, int index,
+            long generation, String text, Callback callback) {
+        if (!isCurrent(generation)) return;
+        if (index >= languages.size()) {
+            modelReady = true;
+            postStatus(generation, callback, "模型已就绪，正在翻译…", true, false);
+            runTranslation(text, generation, callback);
+            return;
+        }
+
+        String language = languages.get(index);
+        TranslateRemoteModel model =
+                new TranslateRemoteModel.Builder(language).build();
+        RemoteModelManager modelManager = RemoteModelManager.getInstance();
+        postStatus(generation, callback,
+                "正在检查模型：" + languageName(language), true, false);
+        modelManager.isModelDownloaded(model)
+                .addOnSuccessListener(downloaded -> {
+                    if (!isCurrent(generation)) return;
+                    if (downloaded) {
+                        ensureLanguageModels(languages, index + 1,
+                                generation, text, callback);
+                        return;
+                    }
+                    postStatus(generation, callback,
+                            "正在下载：" + languageName(language), true, false);
+                    DownloadConditions conditions =
+                            new DownloadConditions.Builder().build();
+                    modelManager.download(model, conditions)
+                            .addOnSuccessListener(unused -> {
+                                if (!isCurrent(generation)) return;
+                                ensureLanguageModels(languages, index + 1,
+                                        generation, text, callback);
+                            })
+                            .addOnFailureListener(error -> {
+                                postStatus(generation, callback,
+                                        "模型下载失败，点击重试", false, true);
+                                mainHandler.post(() -> {
+                                    if (isCurrent(generation)) callback.onFailure(error);
+                                });
+                            });
+                })
+                .addOnFailureListener(error -> {
+                    postStatus(generation, callback,
+                            "模型检查失败，点击重试", false, true);
+                    mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onFailure(error);
+                    });
+                });
+    }
+
+    private void postStatus(long generation, Callback callback,
+            String message, boolean busy, boolean retryable) {
+        mainHandler.post(() -> {
+            if (isCurrent(generation)) {
+                callback.onStatus(message, busy, retryable);
+            }
+        });
     }
 
     private void postTranslated(long generation, Callback callback, String text) {
@@ -200,9 +270,12 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
                 .addOnSuccessListener(result -> mainHandler.post(() -> {
                     if (isCurrent(generation)) callback.onTranslated(result);
                 }))
-                .addOnFailureListener(error -> mainHandler.post(() -> {
-                    if (isCurrent(generation)) callback.onFailure(error);
-                }));
+                .addOnFailureListener(error -> {
+                    postStatus(generation, callback, "翻译失败，点击重试", false, true);
+                    mainHandler.post(() -> {
+                        if (isCurrent(generation)) callback.onFailure(error);
+                    });
+                });
     }
 
     private boolean isCurrent(long generation) {
