@@ -2,7 +2,6 @@ package com.shiyu.sime.ime.translation;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.util.DisplayMetrics;
@@ -111,8 +110,7 @@ public final class LanguageModelManagerActivity {
         popupRoot.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         DisplayMetrics display = context.getResources().getDisplayMetrics();
-        int popupHeight = getSafePopupHeight();
-        popup = new PopupWindow(popupRoot, display.widthPixels, popupHeight, true);
+        popup = new PopupWindow(popupRoot, display.widthPixels, display.heightPixels, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
@@ -127,40 +125,9 @@ public final class LanguageModelManagerActivity {
 
     public void start() {
         if (!popup.isShowing() && anchor != null && anchor.isAttachedToWindow()) {
-            popup.setHeight(getSafePopupHeight());
             popup.showAtLocation(anchor, Gravity.TOP | Gravity.START, 0, 0);
             loadModels();
         }
-    }
-
-    private int getNavigationBarInset() {
-        int inset = 0;
-        if (anchor != null && anchor.getRootWindowInsets() != null) {
-            inset = anchor.getRootWindowInsets().getSystemWindowInsetBottom();
-        }
-        int resourceId = context.getResources().getIdentifier(
-                "navigation_bar_height", "dimen", "android");
-        if (resourceId != 0) {
-            inset = Math.max(inset, context.getResources().getDimensionPixelSize(resourceId));
-        }
-        return inset;
-    }
-
-    private int getSafePopupHeight() {
-        DisplayMetrics display = context.getResources().getDisplayMetrics();
-        int screenBottom = display.heightPixels;
-        if (anchor != null) {
-            Rect visibleFrame = new Rect();
-            anchor.getWindowVisibleDisplayFrame(visibleFrame);
-            if (visibleFrame.bottom > 0) {
-                screenBottom = Math.min(screenBottom, visibleFrame.bottom);
-            }
-        }
-        screenBottom = Math.min(screenBottom,
-                display.heightPixels - getNavigationBarInset());
-        // Leave a small gap above the system navigation area. The weighted
-        // ScrollView then uses the remaining height and scrolls the model list.
-        return Math.max(dp(240), screenBottom - dp(16));
     }
 
     public void close() {
