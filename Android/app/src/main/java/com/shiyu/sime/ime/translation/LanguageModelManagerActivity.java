@@ -8,6 +8,7 @@ import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.PopupWindow;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -116,6 +117,9 @@ public final class LanguageModelManagerActivity {
         // The IME window is shorter than the display. Let the floating manager
         // extend beyond the IME bounds to retain the previous full-page size.
         popup.setClippingEnabled(false);
+        // Use an attached dialog window so the popup is laid out as a top-level
+        // window rather than being constrained to the short IME content frame.
+        popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG);
         popup.setOnDismissListener(() -> {
             closed = true;
             if (this.onClose != null) this.onClose.run();
