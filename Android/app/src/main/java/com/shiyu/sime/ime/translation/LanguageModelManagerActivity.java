@@ -240,7 +240,7 @@ public final class LanguageModelManagerActivity {
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         Button cancel = new Button(context);
         cancel.setText("取消");
-        cancel.setOnClickListener(v -> removeView(overlay));
+        cancel.setOnClickListener(v -> popupRoot.removeView(overlay));
         actions.addView(cancel);
         Button confirm = new Button(context);
         confirm.setText("删除");
