@@ -59,6 +59,7 @@ public class SimeService extends InputMethodService
     private boolean inputWindowWasHidden;
     /** Prevent the Back key-up from reaching the framework after we consumed its key-down. */
     private boolean systemBackConsumed;
+    private boolean modelManagerBackConsumed;
 
     @Override
     public void onCreate() {
@@ -256,6 +257,11 @@ public class SimeService extends InputMethodService
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK
+                && com.shiyu.sime.ime.translation.LanguageModelManagerActivity.closeIfOpen()) {
+            modelManagerBackConsumed = true;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK
                 && com.shiyu.sime.ime.candidates.CandidateMenu.dismissActive()) {
             return true;
         }
@@ -274,6 +280,10 @@ public class SimeService extends InputMethodService
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && modelManagerBackConsumed) {
+            modelManagerBackConsumed = false;
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && systemBackConsumed) {
             systemBackConsumed = false;
             return true;
