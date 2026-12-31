@@ -37,6 +37,7 @@ public final class LanguageModelManagerActivity {
     private final Runnable onClose;
     private final PopupWindow popup;
     private final View anchor;
+    private final FrameLayout popupRoot;
     private LinearLayout modelList;
     private TextView status;
     private Button refreshButton;
@@ -104,8 +105,11 @@ public final class LanguageModelManagerActivity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        popupRoot = new FrameLayout(context);
+        popupRoot.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         DisplayMetrics display = context.getResources().getDisplayMetrics();
-        popup = new PopupWindow(root, display.widthPixels, display.heightPixels, true);
+        popup = new PopupWindow(popupRoot, display.widthPixels, display.heightPixels, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
@@ -242,7 +246,7 @@ public final class LanguageModelManagerActivity {
         confirm.setText("删除");
         confirm.setTextColor(0xFFB3261E);
         confirm.setOnClickListener(v -> {
-            removeView(overlay);
+            popupRoot.removeView(overlay);
             deleteModel(model);
         });
         actions.addView(confirm);
@@ -256,7 +260,7 @@ public final class LanguageModelManagerActivity {
         panelLp.leftMargin = dp(24);
         panelLp.rightMargin = dp(24);
         overlay.addView(panel, panelLp);
-        addView(overlay, new FrameLayout.LayoutParams(
+        popupRoot.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
