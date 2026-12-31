@@ -19,6 +19,7 @@ import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
+import com.shiyu.sime.ime.translation.FuzzyPinyinSettingsActivity;
 
 import java.util.List;
 
@@ -40,6 +41,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
     private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
+    private FuzzyPinyinSettingsActivity fuzzyPinyinSettingsView;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -112,6 +114,14 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
+    }
+
+    /** Show the fuzzy-pinyin settings in the same full-screen floating window style. */
+    private void showFuzzyPinyinSettings() {
+        if (fuzzyPinyinSettingsView != null) return;
+        fuzzyPinyinSettingsView = new FuzzyPinyinSettingsActivity(
+                getContext(), this, () -> fuzzyPinyinSettingsView = null);
+        fuzzyPinyinSettingsView.start();
     }
 
     /** Show the language model manager in a floating window attached to the IME view. */
@@ -248,6 +258,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
+        if (fuzzyPinyinSettingsView != null) {
+            fuzzyPinyinSettingsView.close();
+            return true;
+        }
         if (modelManagerView != null) {
             modelManagerView.close();
             return true;
@@ -585,6 +599,8 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                     kernel.switchMode(KeyboardMode.TEXT_EDIT);
                 } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
                     showLanguageModelManager();
+                } else if (SettingsKeyboardView.PANEL_FUZZY_PINYIN_SETTINGS.equals(panelKey)) {
+                    showFuzzyPinyinSettings();
                 }
             });
         }
