@@ -32,6 +32,7 @@ public final class LanguageModelManagerActivity {
     private static final int TEXT = 0xFF202124;
     private static final int SECONDARY = 0xFF6B7280;
 
+    private final Context context;
     private final Runnable onClose;
     private final PopupWindow popup;
     private final View anchor;
@@ -42,6 +43,7 @@ public final class LanguageModelManagerActivity {
     private boolean closed;
 
     public LanguageModelManagerActivity(Context context, View anchor, Runnable onClose) {
+        this.context = context;
         this.onClose = onClose;
         this.anchor = anchor;
 
@@ -120,9 +122,10 @@ public final class LanguageModelManagerActivity {
     }
 
     public void close() {
-        if (closed || !popup.isShowing()) return;
-        if (popup.isShowing()) popup.dismiss();
-        else {
+        if (closed) return;
+        if (popup.isShowing()) {
+            popup.dismiss();
+        } else {
             closed = true;
             if (onClose != null) onClose.run();
         }
@@ -159,26 +162,26 @@ public final class LanguageModelManagerActivity {
                     status.setText("读取失败");
                     modelList.removeAllViews();
                     addMessage("无法读取语言模型列表，请稍后刷新重试。");
-                    Toast.makeText(getContext(), "读取语言模型失败", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "读取语言模型失败", Toast.LENGTH_SHORT).show();
                 });
     }
 
     private void addModelRow(TranslateRemoteModel model) {
         String language = model.getLanguage();
-        LinearLayout row = new LinearLayout(getContext());
+        LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(12), 0, dp(12));
 
-        LinearLayout labels = new LinearLayout(getContext());
+        LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView name = new TextView(getContext());
+        TextView name = new TextView(context);
         name.setText(displayLanguage(language));
         name.setTextColor(TEXT);
         name.setTextSize(16);
         labels.addView(name);
 
-        TextView code = new TextView(getContext());
+        TextView code = new TextView(context);
         code.setText(language);
         code.setTextColor(SECONDARY);
         code.setTextSize(12);
@@ -189,7 +192,7 @@ public final class LanguageModelManagerActivity {
         row.addView(labels, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button delete = new Button(getContext());
+        Button delete = new Button(context);
         delete.setText("删除");
         delete.setTextColor(0xFFB3261E);
         delete.setOnClickListener(v -> showDeleteConfirmation(model));
@@ -197,26 +200,26 @@ public final class LanguageModelManagerActivity {
 
         modelList.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        View divider = new View(getContext());
+        View divider = new View(context);
         divider.setBackgroundColor(0xFFE5E7EB);
         modelList.addView(divider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
 
     private void showDeleteConfirmation(TranslateRemoteModel model) {
-        final FrameLayout overlay = new FrameLayout(getContext());
+        final FrameLayout overlay = new FrameLayout(context);
         overlay.setBackgroundColor(0x66000000);
-        LinearLayout panel = new LinearLayout(getContext());
+        LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(18), dp(20), dp(12));
         panel.setBackgroundColor(Color.WHITE);
-        TextView title = new TextView(getContext());
+        TextView title = new TextView(context);
         title.setText("删除语言模型");
         title.setTextColor(TEXT);
         title.setTextSize(18);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         panel.addView(title);
-        TextView message = new TextView(getContext());
+        TextView message = new TextView(context);
         message.setText("确定删除“" + displayLanguage(model.getLanguage())
                 + "”模型吗？删除后，再次使用该语言翻译时会重新下载。");
         message.setTextColor(TEXT);
@@ -225,13 +228,13 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         messageLp.topMargin = dp(12);
         panel.addView(message, messageLp);
-        LinearLayout actions = new LinearLayout(getContext());
+        LinearLayout actions = new LinearLayout(context);
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        Button cancel = new Button(getContext());
+        Button cancel = new Button(context);
         cancel.setText("取消");
         cancel.setOnClickListener(v -> removeView(overlay));
         actions.addView(cancel);
-        Button confirm = new Button(getContext());
+        Button confirm = new Button(context);
         confirm.setText("删除");
         confirm.setTextColor(0xFFB3261E);
         confirm.setOnClickListener(v -> {
@@ -263,7 +266,7 @@ public final class LanguageModelManagerActivity {
                     if (closed) return;
                     loading = false;
                     refreshButton.setEnabled(true);
-                    Toast.makeText(getContext(), "模型已删除", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "模型已删除", Toast.LENGTH_SHORT).show();
                     loadModels();
                 })
                 .addOnFailureListener(error -> {
@@ -271,7 +274,7 @@ public final class LanguageModelManagerActivity {
                     loading = false;
                     refreshButton.setEnabled(true);
                     status.setText("删除失败");
-                    Toast.makeText(getContext(), "删除模型失败，请稍后重试", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "删除模型失败，请稍后重试", Toast.LENGTH_SHORT).show();
                 });
     }
 
@@ -283,7 +286,7 @@ public final class LanguageModelManagerActivity {
     }
 
     private void addMessage(String message) {
-        TextView empty = new TextView(getContext());
+        TextView empty = new TextView(context);
         empty.setText(message);
         empty.setTextColor(SECONDARY);
         empty.setTextSize(14);
@@ -294,6 +297,6 @@ public final class LanguageModelManagerActivity {
     }
 
     private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 }
