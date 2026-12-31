@@ -154,7 +154,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         modelStatusRow.setOrientation(HORIZONTAL);
         modelStatusRow.setGravity(Gravity.CENTER_VERTICAL);
         modelStatusRow.setPadding(dp(18), 0, dp(18), 0);
-        modelStatusRow.setVisibility(INVISIBLE);
+        modelStatusRow.setVisibility(GONE);
         addView(modelStatusRow, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(28)));
 
@@ -228,7 +228,7 @@ public final class LiveTranslationPanel extends LinearLayout {
 
     public void setModelStatus(String message, boolean busy, boolean retryable) {
         String value = message == null ? "" : message;
-        modelStatusRow.setVisibility(value.isEmpty() ? INVISIBLE : VISIBLE);
+        modelStatusRow.setVisibility(value.isEmpty() ? GONE : VISIBLE);
         modelStatusView.setText(value);
         modelProgressView.setVisibility(busy ? VISIBLE : GONE);
         modelStatusRow.setTag(retryable);
