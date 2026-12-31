@@ -15,6 +15,7 @@ import com.google.mlkit.nl.translate.Translator;
 import com.google.mlkit.nl.translate.TranslatorOptions;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -49,21 +50,29 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         appContext = context.getApplicationContext();
     }
 
-    /** ML Kit's complete supported-language set, with separate Chinese UI variants. */
+    /** ML Kit's supported languages, with Sime's preferred languages listed first. */
     public static List<String> getSupportedLanguages() {
         List<String> languages = new ArrayList<>(TranslateLanguage.getAllLanguages());
         languages.remove(TranslateLanguage.CHINESE);
         languages.add("zh-CN");
-        languages.add("zh-TW");
-        Collections.sort(languages, (a, b) ->
-                languageName(a).compareToIgnoreCase(languageName(b)));
+
+        List<String> preferredOrder = Arrays.asList(
+                "zh-CN", "en", "ja", "ko", "fr", "de", "it", "ru",
+                "pt", "es", "da", "el", "tr", "uk", "ar", "fa", "vi");
+        Collections.sort(languages, (a, b) -> {
+            int aOrder = preferredOrder.indexOf(a);
+            int bOrder = preferredOrder.indexOf(b);
+            if (aOrder >= 0 && bOrder >= 0) return Integer.compare(aOrder, bOrder);
+            if (aOrder >= 0) return -1;
+            if (bOrder >= 0) return 1;
+            return languageName(a).compareToIgnoreCase(languageName(b));
+        });
         return Collections.unmodifiableList(languages);
     }
 
     public static String languageName(String languageTag) {
-        if (AUTO_DETECT.equals(languageTag)) return "自动检测";
-        if ("zh-CN".equals(languageTag)) return "中文（简体）";
-        if ("zh-TW".equals(languageTag)) return "中文（繁体）";
+        if (AUTO_DETECT.equals(languageTag)) return "检测语言";
+        if ("zh-CN".equals(languageTag)) return "中文(简体中文)";
         Locale locale = Locale.forLanguageTag(languageTag);
         String name = locale.getDisplayName(Locale.getDefault());
         return name == null || name.trim().isEmpty() ? languageTag : name;
