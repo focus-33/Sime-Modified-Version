@@ -47,6 +47,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private String targetLanguage = "en";
     private Listener listener;
     private boolean updatingText;
+    private ListPopupWindow activeLanguagePopup;
 
     public LiveTranslationPanel(Context context) {
         super(context);
@@ -293,8 +294,20 @@ public final class LiveTranslationPanel extends LinearLayout {
         if (listener != null) listener.onLanguagesChanged(sourceLanguage, targetLanguage);
     }
 
+    /** Consume Back while a language picker is open, before IME mode handling. */
+    public boolean handleSystemBack() {
+        ListPopupWindow popup = activeLanguagePopup;
+        if (popup == null || !popup.isShowing()) return false;
+        popup.dismiss();
+        activeLanguagePopup = null;
+        return true;
+    }
+
     private void showLanguagePicker(boolean source) {
         if (languages.isEmpty()) return;
+        if (activeLanguagePopup != null && activeLanguagePopup.isShowing()) {
+            activeLanguagePopup.dismiss();
+        }
 
         List<String> choices = new ArrayList<>();
         if (source) choices.add(OnDeviceTranslationManager.AUTO_DETECT);
@@ -317,6 +330,10 @@ public final class LiveTranslationPanel extends LinearLayout {
         popup.setAdapter(new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_list_item_single_choice, labels));
         popup.setModal(true);
+        activeLanguagePopup = popup;
+        popup.setOnDismissListener(() -> {
+            if (activeLanguagePopup == popup) activeLanguagePopup = null;
+        });
         popup.setWidth(Math.max(anchor.getWidth(), dp(220)));
         popup.setHeight(LayoutParams.WRAP_CONTENT);
         popup.setOnItemClickListener((parent, view, which, id) -> {
