@@ -15,7 +15,7 @@ public enum KeyboardMode {
     EMOJI,
     /** Inline settings panel (opened via the ⚙ gear on the candidates bar). */
     SETTINGS,
-    /** Recent clipboard history picker (opened from the settings panel). */
+    /** Single-item clipboard picker (opened from the toolbar shortcut). */
     CLIPBOARD,
     /** Text editing panel: cursor keys, select, cut/copy/paste (Gboard-style). */
     TEXT_EDIT
