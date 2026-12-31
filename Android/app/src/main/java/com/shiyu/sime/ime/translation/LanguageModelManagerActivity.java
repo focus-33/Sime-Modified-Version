@@ -3,9 +3,11 @@ package com.shiyu.sime.ime.translation;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.PopupWindow;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -23,53 +25,37 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Language model manager rendered inside the existing IME view.
- * It deliberately creates no Activity, Dialog, PopupWindow or other window.
+ * Language model manager shown as a focusable floating window attached to the IME view.
  */
-public final class LanguageModelManagerActivity extends FrameLayout {
+public final class LanguageModelManagerActivity {
 
     private static final int TEXT = 0xFF202124;
     private static final int SECONDARY = 0xFF6B7280;
 
     private final Runnable onClose;
+    private final PopupWindow popup;
+    private final View anchor;
     private LinearLayout modelList;
     private TextView status;
     private Button refreshButton;
     private boolean loading;
     private boolean closed;
 
-    public LanguageModelManagerActivity(Context context, Runnable onClose) {
-        super(context);
+    public LanguageModelManagerActivity(Context context, View anchor, Runnable onClose) {
         this.onClose = onClose;
-        setBackgroundColor(Color.WHITE);
-        setClickable(true);
-        setFocusable(true);
+        this.anchor = anchor;
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
         root.setPadding(dp(20), dp(24), dp(20), dp(16));
-        addView(root, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout heading = new LinearLayout(context);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setOrientation(LinearLayout.HORIZONTAL);
-        root.addView(heading, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         TextView title = new TextView(context);
         title.setText("语言模型管理");
         title.setTextColor(TEXT);
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        heading.addView(title, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button back = new Button(context);
-        back.setText("返回");
-        back.setOnClickListener(v -> close());
-        heading.addView(back);
+        root.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView description = new TextView(context);
         description.setText("管理 Sime 已下载的离线翻译语言模型。删除后，再次使用该语言翻译时会按需重新下载。");
@@ -114,20 +100,36 @@ public final class LanguageModelManagerActivity extends FrameLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        popup = new PopupWindow(root, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        popup.setOutsideTouchable(false);
+        popup.setTouchable(true);
+        popup.setOnDismissListener(() -> {
+            closed = true;
+            if (this.onClose != null) this.onClose.run();
+        });
     }
 
     public void start() {
-        loadModels();
+        if (!popup.isShowing() && anchor != null && anchor.isAttachedToWindow()) {
+            popup.showAsDropDown(anchor, 0, -anchor.getHeight(), Gravity.TOP | Gravity.START);
+            loadModels();
+        }
     }
 
     public void close() {
-        if (closed) return;
-        closed = true;
-        if (onClose != null) onClose.run();
+        if (closed || !popup.isShowing()) return;
+        if (popup.isShowing()) popup.dismiss();
+        else {
+            closed = true;
+            if (onClose != null) onClose.run();
+        }
     }
 
     private void loadModels() {
-        if (loading || closed) return;
+        if (loading || closed || !popup.isShowing()) return;
         loading = true;
         refreshButton.setEnabled(false);
         status.setText("正在读取已下载模型…");
