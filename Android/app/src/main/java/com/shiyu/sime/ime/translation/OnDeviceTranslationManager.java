@@ -112,10 +112,6 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
     }
 
     private void identifySourceAndTranslate(String text, long generation, Callback callback) {
-        if (text.codePointCount(0, text.length()) < 2) {
-            postTranslated(generation, callback, "");
-            return;
-        }
         try {
             if (languageIdentifier == null) {
                 languageIdentifier = LanguageIdentification.getClient();
