@@ -38,7 +38,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     private final SelectionEditText sourceTextView;
 
     private List<String> languages = new ArrayList<>();
-    private String sourceLanguage = "zh-CN";
+    private String sourceLanguage = OnDeviceTranslationManager.AUTO_DETECT;
     private String targetLanguage = "en";
     private Listener listener;
     private boolean updatingText;
@@ -180,7 +180,8 @@ public final class LiveTranslationPanel extends LinearLayout {
 
     public void setLanguages(String source, String target) {
         if (TextUtils.isEmpty(source) || TextUtils.isEmpty(target)
-                || source.equals(target)) return;
+                || (!OnDeviceTranslationManager.AUTO_DETECT.equals(source)
+                && source.equals(target))) return;
         sourceLanguage = source;
         targetLanguage = target;
         refreshLanguageLabels();
@@ -241,6 +242,7 @@ public final class LiveTranslationPanel extends LinearLayout {
     }
 
     private void swapLanguages() {
+        if (OnDeviceTranslationManager.AUTO_DETECT.equals(sourceLanguage)) return;
         String oldSource = sourceLanguage;
         sourceLanguage = targetLanguage;
         targetLanguage = oldSource;
@@ -251,12 +253,15 @@ public final class LiveTranslationPanel extends LinearLayout {
     private void showLanguagePicker(boolean source) {
         if (languages.isEmpty()) return;
 
-        String[] labels = new String[languages.size()];
+        List<String> choices = new ArrayList<>();
+        if (source) choices.add(OnDeviceTranslationManager.AUTO_DETECT);
+        choices.addAll(languages);
+        String[] labels = new String[choices.size()];
         int selected = -1;
         String current = source ? sourceLanguage : targetLanguage;
-        for (int i = 0; i < languages.size(); i++) {
-            labels[i] = OnDeviceTranslationManager.languageName(languages.get(i));
-            if (languages.get(i).equals(current)) selected = i;
+        for (int i = 0; i < choices.size(); i++) {
+            labels[i] = OnDeviceTranslationManager.languageName(choices.get(i));
+            if (choices.get(i).equals(current)) selected = i;
         }
 
         // Anchor the picker to the language cell. An AlertDialog created from
@@ -272,7 +277,7 @@ public final class LiveTranslationPanel extends LinearLayout {
         popup.setWidth(Math.max(anchor.getWidth(), dp(220)));
         popup.setHeight(LayoutParams.WRAP_CONTENT);
         popup.setOnItemClickListener((parent, view, which, id) -> {
-            String picked = languages.get(which);
+            String picked = choices.get(which);
             popup.dismiss();
             if (picked.equals(source ? targetLanguage : sourceLanguage)) return;
 
