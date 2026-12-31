@@ -63,7 +63,9 @@ public final class LanguageModelManagerActivity {
         title.setTextColor(TEXT);
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setPadding(0, dp(4), 0, dp(8));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setMinimumHeight(dp(56));
+        title.setClickable(true);
         title.setOnTouchListener((view, event) -> handleTitleDrag(event));
         root.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -118,8 +120,11 @@ public final class LanguageModelManagerActivity {
         DisplayMetrics display = context.getResources().getDisplayMetrics();
         int navigationInset = getNavigationBarInset();
         int dragSpace = dp(64);
-        int popupHeight = Math.max(dp(240), display.heightPixels - navigationInset - dragSpace);
-        maxPopupY = Math.max(0, display.heightPixels - navigationInset - popupHeight);
+        // Keep the popup shorter than the display so it has a safe bottom gap,
+        // while leaving equal room to drag it upward or downward.
+        int popupHeight = Math.max(dp(240),
+                display.heightPixels - navigationInset - dragSpace * 2);
+        maxPopupY = dragSpace * 2;
         popup = new PopupWindow(popupRoot, display.widthPixels, popupHeight, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         popup.setOutsideTouchable(false);
@@ -135,7 +140,7 @@ public final class LanguageModelManagerActivity {
 
     public void start() {
         if (!popup.isShowing() && anchor != null && anchor.isAttachedToWindow()) {
-            popupY = 0;
+            popupY = dp(64);
             popup.showAtLocation(anchor, Gravity.TOP | Gravity.START, 0, popupY);
             loadModels();
         }
