@@ -37,12 +37,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ime.translation.LanguageModelManagerActivity"
-            android:label="语言模型管理"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
-            android:exported="false" />
-
     </application>
 
 </manifest>
