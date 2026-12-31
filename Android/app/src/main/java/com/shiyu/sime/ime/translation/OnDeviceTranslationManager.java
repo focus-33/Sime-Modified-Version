@@ -175,7 +175,7 @@ public final class OnDeviceTranslationManager implements AutoCloseable {
         // variants to that code when translating to a non-Chinese language.
         String mlKitSource = isChineseVariant(sourceLanguage)
                 ? TranslateLanguage.CHINESE : sourceLanguage;
-        String mlKitTarget = "zh-CN".equals(targetLanguage)
+        String mlKitTarget = isChineseVariant(targetLanguage)
                 ? TranslateLanguage.CHINESE : targetLanguage;
         TranslatorOptions options = new TranslatorOptions.Builder()
                 .setSourceLanguage(mlKitSource)
