@@ -110,8 +110,6 @@ public class SettingsKeyboardView extends KeyboardView {
         renderPage("设置", settings);
     }
 
-
-
     private void renderPage(String pageTitle, List<SettingItem> items) {
         removeAllViews();
         setOrientation(VERTICAL);
