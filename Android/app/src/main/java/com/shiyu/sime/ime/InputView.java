@@ -43,9 +43,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
-    private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
-    private FuzzyPinyinSettingsActivity fuzzyPinyinSettingsView;
-    private PopupWindow settingsPagePopup;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -118,105 +115,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
-    }
-
-    /** Show the settings page in the same full-screen floating window style. */
-    private void showSettingsPage() {
-        if (settingsPagePopup != null || !isAttachedToWindow()) return;
-
-        SettingsKeyboardView settings = new SettingsKeyboardView(getContext());
-        configureSettingsKeyboard(settings);
-
-        DisplayMetrics display = getResources().getDisplayMetrics();
-        settings.setTranslationX(display.widthPixels);
-        PopupWindow popup = new PopupWindow(
-                settings, display.widthPixels, display.heightPixels, true);
-        popup.setBackgroundDrawable(new ColorDrawable(
-                SimeTheme.fromContext(getContext()).keyboardBackground));
-        popup.setOutsideTouchable(false);
-        popup.setTouchable(true);
-        popup.setClippingEnabled(false);
-        popup.setOnDismissListener(() -> {
-            if (settingsPagePopup == popup) settingsPagePopup = null;
-            candidatesBar.setSettingsMode(false);
-            if (getContext() instanceof com.shiyu.sime.SimeService) {
-                ((com.shiyu.sime.SimeService) getContext())
-                        .setSettingsWindowExpanded(false);
-            }
-            setVisibility(View.VISIBLE);
-        });
-
-        settingsPagePopup = popup;
-        candidatesBar.setSettingsMode(true);
-        Runnable showSettingsPopup = () -> {
-            if (settingsPagePopup != popup || !isAttachedToWindow()) return;
-            popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
-            settings.postOnAnimation(() -> {
-                if (settingsPagePopup == popup && popup.isShowing()) {
-                    settings.animate().translationX(0f).setDuration(300L)
-                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                            .start();
-                }
-            });
-        };
-        if (getContext() instanceof com.shiyu.sime.SimeService) {
-            // Hide the keyboard panel before changing the IME window to full-screen.
-            setVisibility(View.INVISIBLE);
-            ((com.shiyu.sime.SimeService) getContext())
-                    .setSettingsWindowExpanded(true, showSettingsPopup);
-        } else {
-            showSettingsPopup.run();
-        }
-    }
-
-    private void closeSettingsPage() {
-        PopupWindow popup = settingsPagePopup;
-        if (popup != null && popup.isShowing()) {
-            popup.dismiss();
-        } else {
-            settingsPagePopup = null;
-            candidatesBar.setSettingsMode(false);
-            if (getContext() instanceof com.shiyu.sime.SimeService) {
-                ((com.shiyu.sime.SimeService) getContext())
-                        .setSettingsWindowExpanded(false);
-            }
-            setVisibility(View.VISIBLE);
-        }
-    }
-
-    private void configureSettingsKeyboard(SettingsKeyboardView settings) {
-        settings.setOnLayoutChangedListener(picked -> kernel.setChineseLayout(picked));
-        settings.setOnExitListener(this::closeSettingsPage);
-        settings.setOnTraditionalChangedListener(enabled -> {
-            kernel.setTraditionalEnabled(enabled);
-            candidatesBar.setTraditionalActive(enabled);
-        });
-        settings.setOnOpenPanelListener(panelKey -> {
-            if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
-                closeSettingsPage();
-                kernel.switchMode(KeyboardMode.TEXT_EDIT);
-            } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
-                showLanguageModelManager();
-            } else if (SettingsKeyboardView.PANEL_FUZZY_PINYIN_SETTINGS.equals(panelKey)) {
-                showFuzzyPinyinSettings();
-            }
-        });
-    }
-
-    /** Show the fuzzy-pinyin settings in the same full-screen floating window style. */
-    private void showFuzzyPinyinSettings() {
-        if (fuzzyPinyinSettingsView != null) return;
-        fuzzyPinyinSettingsView = new FuzzyPinyinSettingsActivity(
-                getContext(), this, () -> fuzzyPinyinSettingsView = null);
-        fuzzyPinyinSettingsView.start();
-    }
-
-    /** Show the language model manager in a floating window attached to the IME view. */
-    private void showLanguageModelManager() {
-        if (modelManagerView != null) return;
-        modelManagerView = new com.shiyu.sime.ime.translation.LanguageModelManagerActivity(
-                getContext(), this, () -> modelManagerView = null);
-        modelManagerView.start();
     }
 
     /** [PD-V18] Connects candidate dragging to the bar, the panel and the kernel. */
@@ -316,7 +214,9 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             }
             @Override public void onEnglishLiteralCommit() { kernel.onEnglishLiteralCommit(); }
             @Override public void onSettingsClick() {
-                showSettingsPage();
+                if (getContext() instanceof com.shiyu.sime.SimeService) {
+                    ((com.shiyu.sime.SimeService) getContext()).openSettingsPage();
+                }
             }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
             @Override public void onTranslationClick() {
@@ -344,18 +244,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
-        if (fuzzyPinyinSettingsView != null) {
-            fuzzyPinyinSettingsView.close();
-            return true;
-        }
-        if (modelManagerView != null) {
-            modelManagerView.close();
-            return true;
-        }
-        if (settingsPagePopup != null) {
-            closeSettingsPage();
-            return true;
-        }
         if (kernel == null) return false;
         // Back cancels either way of entering the temporary 以词定字 state.
         // Keep the decoded candidate list intact so the original first candidate is restored.
@@ -372,16 +260,8 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (currentKeyboard instanceof PickerPanelView) {
             return ((PickerPanelView) currentKeyboard).handleSystemBack();
         }
-        if (!(currentKeyboard instanceof SettingsKeyboardView)
-                && !isTemporaryBackPanel(currentKeyboard)) {
-            return false;
-        }
-        if (currentKeyboard instanceof SettingsKeyboardView) {
-            // Floating settings pages are handled above; Back here exits settings.
-            onSettingsBack();
-        } else {
-            kernel.onKey(SimeKey.toBack());
-        }
+        if (!isTemporaryBackPanel(currentKeyboard)) return false;
+        kernel.onKey(SimeKey.toBack());
         return true;
     }
 
@@ -406,14 +286,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
      * while settings mode is active. The settings page exits to the previous keyboard.
      */
     private void onSettingsBack() {
-        if (settingsPagePopup != null) {
-            closeSettingsPage();
-        } else if (currentKeyboard instanceof SettingsKeyboardView) {
-            ((SettingsKeyboardView) currentKeyboard).goBack();
-        } else if (isTemporaryBackPanel(currentKeyboard)) {
-            // Sub-panel back: return to whatever the user came from
-            // (typically CHINESE) by routing through TO_BACK like the
-            // settings exit does.
+        if (isTemporaryBackPanel(currentKeyboard)) {
             kernel.onKey(SimeKey.toBack());
         }
     }
