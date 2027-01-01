@@ -1437,10 +1437,11 @@ public class InputKernel {
             fireCommitText("'");
             return;
         }
-        // In stroke mode the original 1-key separator confirms the best
-        // current stroke candidate instead of appending a pinyin delimiter.
+        // In stroke mode the 1-key is a wildcard for any basic stroke.
         if (strokeInputMode) {
-            if (!candidates.isEmpty()) onHanziCandidatePickInternal(0);
+            state.buffer = state.buffer + '1';
+            state.cursor = state.buffer.length();
+            redecodeAndPublishCoalesced();
             return;
         }
         // Mirror Linux sime.cc L493: only respond when buffer is non-empty.
