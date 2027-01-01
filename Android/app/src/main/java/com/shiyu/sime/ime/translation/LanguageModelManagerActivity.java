@@ -176,7 +176,7 @@ public final class LanguageModelManagerActivity {
         Button delete = new Button(context);
         delete.setText("删除");
         delete.setTextColor(0xFFB3261E);
-        delete.setOnClickListener(v -> showDeleteConfirmation(model));
+        delete.setOnClickListener(v -> showDeleteConfirmation(model, v));
         row.addView(delete);
 
         modelList.addView(row, new LinearLayout.LayoutParams(
@@ -187,7 +187,7 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
 
-    private void showDeleteConfirmation(TranslateRemoteModel model) {
+    private void showDeleteConfirmation(TranslateRemoteModel model, View clickedView) {
         final FrameLayout overlay = new FrameLayout(context);
         overlay.setBackgroundColor(0x66000000);
         LinearLayout panel = new LinearLayout(context);
@@ -227,11 +227,30 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(12);
         panel.addView(actions, actionsLp);
+        int horizontalMargin = dp(24);
+        int availableWidth = Math.max(1, popupRoot.getWidth() - horizontalMargin * 2);
+        panel.measure(
+                View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+
+        int[] rootLocation = new int[2];
+        int[] clickedLocation = new int[2];
+        popupRoot.getLocationOnScreen(rootLocation);
+        clickedView.getLocationOnScreen(clickedLocation);
+        int clickedCenterY = clickedLocation[1] - rootLocation[1]
+                + clickedView.getHeight() / 2;
+        int top = clickedCenterY - panel.getMeasuredHeight() / 2;
+        int verticalMargin = dp(16);
+        int maxTop = Math.max(verticalMargin,
+                popupRoot.getHeight() - panel.getMeasuredHeight() - verticalMargin);
+        top = Math.max(verticalMargin, Math.min(top, maxTop));
+
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER);
-        panelLp.leftMargin = dp(24);
-        panelLp.rightMargin = dp(24);
+                Gravity.TOP | Gravity.START);
+        panelLp.leftMargin = horizontalMargin;
+        panelLp.rightMargin = horizontalMargin;
+        panelLp.topMargin = top;
         overlay.addView(panel, panelLp);
         popupRoot.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
