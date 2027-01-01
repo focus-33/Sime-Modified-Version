@@ -529,6 +529,49 @@ static std::string Utf8FromJString(JNIEnv* env, jstring str) {
 
 extern "C" {
 
+JNIEXPORT jintArray JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeTokenIdsForTexts(
+    JNIEnv* env, jclass /*clazz*/, jobjectArray texts) {
+    if (!texts || !g_sime || !g_sime->Ready()) return nullptr;
+    const jsize n = env->GetArrayLength(texts);
+    std::vector<std::string> values;
+    values.reserve(static_cast<std::size_t>(n));
+    for (jsize i = 0; i < n; ++i) {
+        jstring item = static_cast<jstring>(env->GetObjectArrayElement(texts, i));
+        values.push_back(Utf8FromJString(env, item));
+        if (item) env->DeleteLocalRef(item);
+    }
+    const auto ids = g_sime->TokenIdsForTexts(values);
+    jintArray out = env->NewIntArray(n);
+    if (!out || ids.size() != static_cast<std::size_t>(n)) return out;
+    std::vector<jint> result(ids.begin(), ids.end());
+    env->SetIntArrayRegion(out, 0, n, result.data());
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeScoreStrokeCandidates(
+    JNIEnv* env, jclass /*clazz*/, jintArray candidateIds, jintArray contextIds) {
+    if (!g_sime || !g_sime->Ready() || !candidateIds) {
+        g_results.clear();
+        return 0;
+    }
+    const jsize candidateCount = env->GetArrayLength(candidateIds);
+    const jsize contextCount = contextIds ? env->GetArrayLength(contextIds) : 0;
+    std::vector<jint> candidateValues(static_cast<std::size_t>(candidateCount));
+    std::vector<jint> contextValues(static_cast<std::size_t>(contextCount));
+    if (candidateCount > 0) {
+        env->GetIntArrayRegion(candidateIds, 0, candidateCount, candidateValues.data());
+    }
+    if (contextCount > 0) {
+        env->GetIntArrayRegion(contextIds, 0, contextCount, contextValues.data());
+    }
+    std::vector<sime::TokenID> candidates(candidateValues.begin(), candidateValues.end());
+    std::vector<sime::TokenID> context(contextValues.begin(), contextValues.end());
+    g_results = g_sime->ScoreStrokeCandidates(candidates, context);
+    return static_cast<jint>(g_results.size());
+}
+
 JNIEXPORT void JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeSetBlockedTexts(
     JNIEnv* env, jclass /*clazz*/, jobjectArray texts) {
