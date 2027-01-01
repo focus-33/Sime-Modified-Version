@@ -57,6 +57,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     private KeyboardMode shownMode = null;
     private ChineseLayout shownLayout = null;
+    private Boolean shownStrokeInputMode = null;
     private InputKernel.Snapshot lastSnapshot = null;
     /** When true, the keyboard slot is occupied by {@link #expandedView}. */
     private boolean expanded = false;
@@ -279,6 +280,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
         shownMode = null;
         shownLayout = null;
+        shownStrokeInputMode = null;
     }
 
     /**
@@ -365,6 +367,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             // Force keyboard rebuild on the next swapKeyboardIfNeeded.
             shownMode = null;
             shownLayout = null;
+            shownStrokeInputMode = null;
             if (lastSnapshot != null) {
                 candidatesBar.render(lastSnapshot);
                 swapKeyboardIfNeeded(lastSnapshot);
@@ -511,10 +514,12 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (kernel == null) return;
         KeyboardMode mode = snap.mode;
         ChineseLayout layout = snap.chineseLayout;
-        if (mode == shownMode && layout == shownLayout && currentKeyboard != null) {
+        if (mode == shownMode && layout == shownLayout && currentKeyboard != null
+                && shownStrokeInputMode != null
+                && shownStrokeInputMode == snap.strokeInputMode) {
             return;
         }
-        KeyboardView next = buildKeyboard(mode, layout);
+        KeyboardView next = buildKeyboard(mode, layout, snap.strokeInputMode);
         if (next == null) return;
         next.setOnKeyListener(kernel::onKey);
         // On the nine-key the expand (more) button sits over the centre of the
@@ -580,6 +585,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         keyboardContainer.addView(currentKeyboard, lp);
         shownMode = mode;
         shownLayout = layout;
+        shownStrokeInputMode = snap.strokeInputMode;
 
         // All utility panels place Back in the rightmost (normally Hide) slot,
         // leaving the settings gear available on the left.
@@ -593,12 +599,13 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                 new com.shiyu.sime.ime.prefs.SimePrefs(getContext()).getTraditionalEnabled());
     }
 
-    private KeyboardView buildKeyboard(KeyboardMode mode, ChineseLayout layout) {
+    private KeyboardView buildKeyboard(KeyboardMode mode, ChineseLayout layout,
+                                        boolean strokeInputMode) {
         Context ctx = getContext();
         switch (mode) {
             case CHINESE:
                 return (layout == ChineseLayout.T9)
-                        ? new T9KeyboardView(ctx)
+                        ? new T9KeyboardView(ctx, strokeInputMode)
                         : new QwertyKeyboardView(ctx);
             case ENGLISH:  return new QwertyKeyboardView(ctx);
             case NUMBER:   return new NumberKeyboardView(ctx);

@@ -28,7 +28,9 @@ public enum KeyType {
     TO_SYMBOL,
     /** Mode-switch: return to the last CHINESE / ENGLISH keyboard. */
     TO_BACK,
-    /** Toggle between CHINESE and ENGLISH mode. */
+    /** Toggle between pinyin and stroke input while staying in Chinese T9. */
+    TOGGLE_STROKE_INPUT,
+    /** Toggle between CHINESE and ENGLISH mode (QWERTY only). */
     TOGGLE_LANG,
     /** A punctuation shortcut (T9 left strip in idle state, etc.). */
     PUNCTUATION,

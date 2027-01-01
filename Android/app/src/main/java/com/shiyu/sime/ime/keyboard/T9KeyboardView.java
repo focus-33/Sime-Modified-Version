@@ -94,6 +94,7 @@ public class T9KeyboardView extends KeyboardView {
     private Runnable onQuickPickerDismiss = () -> {};
 
     private boolean active = false;
+    private final boolean strokeMode;
     private List<InputKernel.PinyinAlt> pinyinAlts = java.util.Collections.emptyList();
     private String firstDigitLetters = "";
     private boolean shiftLocked;
@@ -115,8 +116,11 @@ public class T9KeyboardView extends KeyboardView {
 
     private OnLeftStripListener leftListener;
 
-    public T9KeyboardView(Context context) {
+    public T9KeyboardView(Context context) { this(context, false); }
+
+    public T9KeyboardView(Context context, boolean strokeMode) {
         super(context);
+        this.strokeMode = strokeMode;
         // Override the base class's VERTICAL orientation — this view's
         // top-level layout is three columns side by side.
         setOrientation(HORIZONTAL);
@@ -187,7 +191,7 @@ public class T9KeyboardView extends KeyboardView {
 
         mainGrid = new KeyboardContainer(getContext(), theme);
         mainGrid.setOnKeyEmitListener(this::emit);
-        mainGrid.setLayout(T9Layout.buildMainGrid());
+        mainGrid.setLayout(T9Layout.buildMainGrid(strokeMode));
         centerBlock.addView(mainGrid, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 3f));
 
@@ -208,7 +212,7 @@ public class T9KeyboardView extends KeyboardView {
         installBackspaceHandler();
 
         installDualStateHandlers();
-        installDirectLetterGestures();
+        if (!strokeMode) installDirectLetterGestures();
         refreshDualStateKeys();
         populateLeftStrip();
     }

@@ -89,13 +89,14 @@ public class InputKernel {
         public final boolean inPunctuationPicker;
         /** Candidate temporarily selected by the 250ms T9 以词定字 gesture; -1 when inactive. */
         public final int wordToCharCandidateIndex;
+        public final boolean strokeInputMode;
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
                  List<PinyinAlt> pinyinAlts, String topUnits,
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer) {
             this(state, candidates, pinyinAlts, topUnits, mode,
-                    chineseLayout, englishBuffer, false, -1);
+                    chineseLayout, englishBuffer, false, -1, false);
         }
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
@@ -103,7 +104,7 @@ public class InputKernel {
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker) {
             this(state, candidates, pinyinAlts, topUnits, mode, chineseLayout,
-                    englishBuffer, inPunctuationPicker, -1);
+                    englishBuffer, inPunctuationPicker, -1, false);
         }
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
@@ -111,6 +112,15 @@ public class InputKernel {
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker,
                  int wordToCharCandidateIndex) {
+            this(state, candidates, pinyinAlts, topUnits, mode, chineseLayout,
+                    englishBuffer, inPunctuationPicker, wordToCharCandidateIndex, false);
+        }
+
+        public Snapshot(InputState state, List<DecodeResult> candidates,
+                 List<PinyinAlt> pinyinAlts, String topUnits,
+                 KeyboardMode mode, ChineseLayout chineseLayout,
+                 String englishBuffer, boolean inPunctuationPicker,
+                 int wordToCharCandidateIndex, boolean strokeInputMode) {
             this.state = state;
             this.candidates = candidates;
             this.pinyinAlts = pinyinAlts;
@@ -120,6 +130,7 @@ public class InputKernel {
             this.englishBuffer = englishBuffer;
             this.inPunctuationPicker = inPunctuationPicker;
             this.wordToCharCandidateIndex = wordToCharCandidateIndex;
+            this.strokeInputMode = strokeInputMode;
         }
     }
 
@@ -183,6 +194,8 @@ public class InputKernel {
         return mode == KeyboardMode.CHINESE;
     }
     private ChineseLayout chineseLayout = ChineseLayout.T9;
+    /** Active only for the nine-key Chinese keyboard; toggled by long-pressing Space. */
+    private boolean strokeInputMode = false;
     private boolean traditionalEnabled = false;
     private com.shiyu.sime.ime.data.TraditionalConverter tradConverter;
     /** Set true while the user is in a password / OTP / "no personalized
@@ -1198,6 +1211,10 @@ public class InputKernel {
             }
             return;
         }
+        // Stroke decoding is connected in the next implementation step.
+        // Never send stroke digits through the pinyin/T9 decoder.
+        if (mode == KeyboardMode.CHINESE && strokeInputMode
+                && key.type == KeyType.DIGIT) return;
         if (inWordToCharMode) {
             // Space confirms the complete phrase selected by the preceding
             // long press, using the normal candidate-pick/learning path.
@@ -1264,6 +1281,7 @@ public class InputKernel {
                 returnToT9ChineseAfterSymbol = false;
                 switchModeInternal(previousMode);
                 break;
+            case TOGGLE_STROKE_INPUT: handleToggleStrokeInput(); break;
             case TOGGLE_LANG:     handleToggleLang(); break;
             case EDIT:            fireEditAction(key.text); break;
         }
@@ -1894,6 +1912,40 @@ public class InputKernel {
             clearDecodeCache();
             if (isChineseLike()) redecodeAndPublish();
         });
+    }
+
+    private void handleToggleStrokeInput() {
+        if (mode != KeyboardMode.CHINESE || chineseLayout != ChineseLayout.T9) return;
+
+        // Finish pending pinyin input before changing the meaning of keys 2–9.
+        if (!strokeInputMode && !state.buffer.isEmpty()) {
+            String committed = state.committedText();
+            String tail;
+            if (!candidates.isEmpty()) {
+                tail = tradTextOf(candidates.get(0));
+            } else if (topUnits != null && !topUnits.isEmpty()) {
+                tail = mergeUnitsWithRawSeparators(state.remaining(), topUnits);
+            } else {
+                tail = state.remaining();
+            }
+            flushPendingContextChoices();
+            fireCommitText(committed + tail);
+            resetInput();
+        } else if (strokeInputMode && !state.buffer.isEmpty()) {
+            resetInput();
+        }
+
+        strokeInputMode = !strokeInputMode;
+        clearDecodeCache();
+        if (strokeInputMode) {
+            candidates = Collections.emptyList();
+            engineCandidates = Collections.emptyList();
+            pinyinAlts = Collections.emptyList();
+            topUnits = "";
+            publish();
+        } else {
+            redecodeAndPublish();
+        }
     }
 
     private void handleToggleLang() {
@@ -3488,7 +3540,8 @@ public class InputKernel {
                 chineseLayout,
                 englishBuffer.toString(),
                 inPunctuationPicker,
-                wordToCharCandidateIndex);
+                wordToCharCandidateIndex,
+                strokeInputMode);
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
         });

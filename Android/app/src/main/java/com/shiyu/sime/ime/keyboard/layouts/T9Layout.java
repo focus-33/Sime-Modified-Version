@@ -59,7 +59,9 @@ public final class T9Layout {
      * Center 3×3 digit grid. The first row's leftmost cell is the
      * dual-state {@code @# / 分词} key.
      */
-    public static KeyboardLayout buildMainGrid() {
+    public static KeyboardLayout buildMainGrid() { return buildMainGrid(false); }
+
+    public static KeyboardLayout buildMainGrid(boolean strokeMode) {
         KeyboardLayout.Builder b = KeyboardLayout.builder()
                 .horizontalPadding(0)
                 .verticalPadding(0)
@@ -68,18 +70,18 @@ public final class T9Layout {
         b.row(KeyRow.builder(1f)
                 .key(KeyDef.normal("@#", null).id(ID_TOP_LEFT).labelSize(Typography.BODY)
                         .hint("1"))
-                .key(t9digit("2", "ABC"))
-                .key(t9digit("3", "DEF")));
+                .key(t9digit("2", "ABC", strokeMode))
+                .key(t9digit("3", "DEF", strokeMode)));
 
         b.row(KeyRow.builder(1f)
-                .key(t9digit("4", "GHI"))
-                .key(t9digit("5", "JKL"))
-                .key(t9digit("6", "MNO")));
+                .key(t9digit("4", "GHI", strokeMode))
+                .key(t9digit("5", "JKL", strokeMode))
+                .key(t9digit("6", "MNO", strokeMode)));
 
         b.row(KeyRow.builder(1f)
-                .key(t9digit("7", "PQRS"))
-                .key(t9digit("8", "TUV"))
-                .key(t9digit("9", "WXYZ")));
+                .key(t9digit("7", "PQRS", strokeMode))
+                .key(t9digit("8", "TUV", strokeMode))
+                .key(t9digit("9", "WXYZ", strokeMode)));
 
         return b.build();
     }
@@ -104,7 +106,7 @@ public final class T9Layout {
                                 .longPress(SimeKey.punctuation("。")))
                         .key(KeyDef.normal  ("空格", SimeKey.space())
                                 .width(1.5f).labelSize(Typography.SMALL)
-                                .longPress(SimeKey.toggleLang()))
+                                .longPress(SimeKey.toggleStrokeInput()))
                         .key(KeyDef.function("123",  SimeKey.toNumber())
                                 .width(0.75f).labelSize(Typography.SMALL)))
                 .build();
@@ -133,12 +135,15 @@ public final class T9Layout {
                 .build();
     }
 
-    private static KeyDef.Builder t9digit(String digit, String letters) {
+    private static KeyDef.Builder t9digit(String digit, String letters, boolean strokeMode) {
         char c = digit.charAt(0);
-        return KeyDef.normal(letters, SimeKey.digit(c))
+        String[] strokeNames = {"", "", "点", "横", "撇", "竖", "捺", "折", "提", "钩"};
+        KeyDef.Builder key = KeyDef.normal(
+                strokeMode ? strokeNames[c - '0'] : letters, SimeKey.digit(c))
                 .id("t9.digit." + digit)
                 .labelSize(Typography.CALLOUT)
-                .hint(digit)
-                .longPress(SimeKey.directLetter(' '));
+                .hint(digit);
+        if (!strokeMode) key.longPress(SimeKey.directLetter(' '));
+        return key;
     }
 }
