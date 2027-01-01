@@ -1156,7 +1156,7 @@ public class InputKernel {
 
     /** Whether the candidate at the current strip can be reordered. */
     public boolean canTuneCandidates() {
-        return tuning != null && mode == KeyboardMode.CHINESE
+        return !strokeInputMode && tuning != null && mode == KeyboardMode.CHINESE
                 && !inPunctuationPicker
                 && !state.buffer.isEmpty();
     }
@@ -1211,10 +1211,6 @@ public class InputKernel {
             }
             return;
         }
-        // Stroke decoding is connected in the next implementation step.
-        // Never send stroke digits through the pinyin/T9 decoder.
-        if (mode == KeyboardMode.CHINESE && strokeInputMode
-                && key.type == KeyType.DIGIT) return;
         if (inWordToCharMode) {
             // Space confirms the complete phrase selected by the preceding
             // long press, using the normal candidate-pick/learning path.
@@ -1402,6 +1398,13 @@ public class InputKernel {
             fireCommitText(String.valueOf(c));
             return;
         }
+        if (strokeInputMode) {
+            if (c < '2' || c > '9') return;
+            state.buffer = state.buffer + c;
+            state.cursor = state.buffer.length();
+            decodeStrokeAndPublish();
+            return;
+        }
         // Typing beyond a trailing group separator implicitly confirms the
         // first candidate for that completed group, exactly like a manual tap.
         // Resolve a skipped separator decode first (rapid key bursts can defer it).
@@ -1475,6 +1478,11 @@ public class InputKernel {
             }
             return;
         }
+        if (strokeInputMode) {
+            if (state.buffer.isEmpty()) fireCommitText(" ");
+            else if (!candidates.isEmpty()) onHanziCandidatePickInternal(0);
+            return;
+        }
         if (state.buffer.isEmpty()) {
             fireCommitText(" ");
             return;
@@ -1487,6 +1495,18 @@ public class InputKernel {
     private void handleEnter() {
         if (translationMode) {
             fireSendEnter();
+            return;
+        }
+        if (strokeInputMode) {
+            if (!candidates.isEmpty()) {
+                onHanziCandidatePickInternal(0);
+            } else {
+                resetInput();
+                candidates = Collections.emptyList();
+                fireSetComposingText("");
+                fireSendEnter();
+                publish();
+            }
             return;
         }
         if (mode == KeyboardMode.ENGLISH) {
@@ -1564,6 +1584,16 @@ public class InputKernel {
                 }
             } else {
                 fireDeleteBefore(1);
+            }
+            return;
+        }
+        if (strokeInputMode) {
+            if (state.buffer.isEmpty()) {
+                fireDeleteBefore(1);
+            } else {
+                state.buffer = state.buffer.substring(0, state.buffer.length() - 1);
+                state.cursor = state.buffer.length();
+                decodeStrokeAndPublish();
             }
             return;
         }
@@ -1785,6 +1815,20 @@ public class InputKernel {
 
     private void onHanziCandidatePickInternal(int index) {
         if (index < 0 || index >= candidates.size()) return;
+        if (strokeInputMode) {
+            DecodeResult strokeCandidate = candidates.get(index);
+            int[] context = currentLearningContext();
+            if (!privateField) queueNativeLearning(context, strokeCandidate.tokenIds);
+            state.pushContext(strokeCandidate.tokenIds);
+            pushContextualContext(strokeCandidate.tokenIds);
+            String text = tradTextOf(strokeCandidate);
+            fireCommitText(text);
+            resetInput();
+            candidates = Collections.emptyList();
+            fireSetComposingText("");
+            publish();
+            return;
+        }
         DecodeResult c = candidates.get(index);
         // A candidate tap is provisional until the entire composition is committed.
         // Remember the action boundary so backspace can discard every learning write
@@ -1979,7 +2023,32 @@ public class InputKernel {
     // ===== Decoding =====
 
     private void redecodeAndPublish() {
+        if (strokeInputMode) {
+            decodeStrokeAndPublish();
+            return;
+        }
         decode();
+        publish();
+    }
+
+    /** Query the independent stroke index without entering pinyin/T9 decoding. */
+    private void decodeStrokeAndPublish() {
+        if (!strokeInputMode || state.buffer.isEmpty()) {
+            candidates = Collections.emptyList();
+            engineCandidates = Collections.emptyList();
+            topUnits = "";
+            pinyinAlts = Collections.emptyList();
+            publish();
+            return;
+        }
+        state.cursor = state.buffer.length();
+        DecodeResult[] decoded = decoder.decodeStrokeCandidates(
+                state.buffer, currentLearningContext());
+        candidates = decoded == null
+                ? new ArrayList<>() : new ArrayList<>(Arrays.asList(decoded));
+        engineCandidates = new ArrayList<>(candidates);
+        topUnits = "";
+        pinyinAlts = Collections.emptyList();
         publish();
     }
 
