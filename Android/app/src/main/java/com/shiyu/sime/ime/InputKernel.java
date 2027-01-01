@@ -1437,6 +1437,12 @@ public class InputKernel {
             fireCommitText("'");
             return;
         }
+        // In stroke mode the original 1-key separator confirms the best
+        // current stroke candidate instead of appending a pinyin delimiter.
+        if (strokeInputMode) {
+            if (!candidates.isEmpty()) onHanziCandidatePickInternal(0);
+            return;
+        }
         // Mirror Linux sime.cc L493: only respond when buffer is non-empty.
         if (state.buffer.isEmpty()) return;
         // Collapse consecutive separators — two '\'' in a row would just
@@ -1667,7 +1673,13 @@ public class InputKernel {
         if (mode == KeyboardMode.ENGLISH && englishBuffer.length() > 0) {
             commitEnglishBuffer();
         }
-        if (isChineseLike() && !state.buffer.isEmpty()
+        if (strokeInputMode && !state.buffer.isEmpty()) {
+            if (!candidates.isEmpty()) onHanziCandidatePickInternal(0);
+            else {
+                resetInput();
+                candidates = Collections.emptyList();
+            }
+        } else if (isChineseLike() && !state.buffer.isEmpty()
                 && !candidates.isEmpty()) {
             // Commit first candidate before the punctuation so the
             // in-flight composition isn't lost.
