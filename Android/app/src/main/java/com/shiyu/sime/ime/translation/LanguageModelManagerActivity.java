@@ -227,10 +227,11 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(12);
         panel.addView(actions, actionsLp);
-        int horizontalMargin = dp(24);
-        int availableWidth = Math.max(1, popupRoot.getWidth() - horizontalMargin * 2);
+        int panelWidth = Math.max(1, (int) (popupRoot.getWidth() * 0.78f));
+        int left = (popupRoot.getWidth() - panelWidth) / 2 - dp(24);
+        left = Math.max(dp(16), Math.min(left, popupRoot.getWidth() - panelWidth - dp(16)));
         panel.measure(
-                View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(panelWidth, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
 
         int[] rootLocation = new int[2];
@@ -246,10 +247,9 @@ public final class LanguageModelManagerActivity {
         top = Math.max(verticalMargin, Math.min(top, maxTop));
 
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        panelLp.leftMargin = horizontalMargin;
-        panelLp.rightMargin = horizontalMargin;
+        panelLp.leftMargin = left;
         panelLp.topMargin = top;
         overlay.addView(panel, panelLp);
         popupRoot.addView(overlay, new FrameLayout.LayoutParams(
