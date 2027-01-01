@@ -50,6 +50,8 @@ public class SimeService extends InputMethodService
 
     /** Launch the settings page as a real Activity so Android can animate the host window too. */
     public void openSettingsPage() {
+        // Must run before startActivity, while the host editor is still connected.
+        suspendTranslationForSettings();
         Intent intent = new Intent(this, SettingsPageActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ActivityOptions options = ActivityOptions.makeCustomAnimation(
@@ -68,12 +70,64 @@ public class SimeService extends InputMethodService
 
     /** Restore the keyboard as soon as the host editor regains focus during the return transition. */
     public void restoreImeAfterSettings() {
+        settingsPageOpen = false;
         idleHandler.postDelayed(() -> {
             if (getCurrentInputConnection() != null) {
                 requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
             }
         }, 0L);
     }
+
+    /** Remember the live-translation session, then close it cleanly. */
+    private void suspendTranslationForSettings() {
+        settingsPageOpen = true;
+        EditorInfo editor = getCurrentInputEditorInfo();
+        if (!translationMode || translationPanel == null || editor == null) return;
+        suspendedEditor = editor;
+        suspendedSource = translationPanel.getSourceText();
+        suspendedCursor = translationPanel.getSelectionEnd();
+        // Also removes the preview from the host, so resuming cannot duplicate it.
+        exitTranslationMode(false);
+    }
+
+    /** Called when the settings page is no longer on screen (e.g. Home was pressed). */
+    public void onSettingsPageStopped() {
+        settingsPageOpen = false;
+    }
+
+    /** Post so the framework has finished showing the IME window first. */
+    private void scheduleTranslationResume() {
+        idleHandler.removeCallbacks(resumeTranslation);
+        if (suspendedEditor != null) idleHandler.post(resumeTranslation);
+    }
+
+    private void resumeTranslationIfPossible() {
+        if (suspendedEditor == null || settingsPageOpen || !isInputViewShown()) return;
+        EditorInfo editor = getCurrentInputEditorInfo();
+        if (editor == null || getCurrentInputConnection() == null) return;
+        boolean sameEditor = editor.fieldId == suspendedEditor.fieldId
+                && editor.inputType == suspendedEditor.inputType
+                && java.util.Objects.equals(editor.packageName, suspendedEditor.packageName);
+        if (!sameEditor) {
+            // A different text field: drop the old session. Windows without an
+            // editor (TYPE_NULL) are only passing through, so keep waiting.
+            if (editor.inputType != InputType.TYPE_NULL) suspendedEditor = null;
+            return;
+        }
+        enterTranslationMode();
+        if (!translationMode) return;
+        suspendedEditor = null;
+        translationPanel.setSourceText(suspendedSource, suspendedCursor);
+        suspendedSource = "";
+        scheduleLiveTranslation();
+    }
+
+    /** Non-null while a translation session waits for the settings page to close. */
+    private EditorInfo suspendedEditor;
+    private String suspendedSource = "";
+    private int suspendedCursor;
+    private boolean settingsPageOpen;
+    private final Runnable resumeTranslation = this::resumeTranslationIfPossible;
 
     private SimeEngine engine;
     private InputKernel kernel;
@@ -151,6 +205,7 @@ public class SimeService extends InputMethodService
                 engine.logMemory("first-activation");
             }
         }
+        scheduleTranslationResume();
     }
 
     private boolean firstInputViewLogged;
@@ -257,6 +312,7 @@ public class SimeService extends InputMethodService
         super.onWindowShown();
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
+        scheduleTranslationResume();
         if (!inputWindowWasHidden) return;
         inputWindowWasHidden = false;
         if (preservePanelOnNextShow) {
@@ -286,6 +342,7 @@ public class SimeService extends InputMethodService
         if (activeService == this) activeService = null;
         idleHandler.removeCallbacks(idleRelease);
         idleHandler.removeCallbacks(allocatorPurgeAfterViewRelease);
+        idleHandler.removeCallbacks(resumeTranslation);
         if (clipboardWatcher != null) clipboardWatcher.stop();
         if (translationManager != null) translationManager.close();
         if (kernel != null) kernel.detach();

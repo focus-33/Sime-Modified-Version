@@ -69,6 +69,13 @@ public final class SettingsPageActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        SimeService service = SimeService.getActiveService();
+        if (service != null) service.onSettingsPageStopped();
+    }
+
+    @Override
     public void onBackPressed() {
         if (fuzzySettings != null) {
             fuzzySettings.close();
