@@ -150,6 +150,9 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         candidatesBar.setSettingsMode(true);
         Runnable showSettingsPopup = () -> {
             if (settingsPagePopup != popup || !isAttachedToWindow()) return;
+            // Set the starting offset after the IME has expanded and immediately
+            // before attaching the popup, so its first visible frame is off-screen.
+            settings.setTranslationX(display.widthPixels);
             popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
             settings.postOnAnimation(() -> {
                 if (settingsPagePopup == popup && popup.isShowing()) {
