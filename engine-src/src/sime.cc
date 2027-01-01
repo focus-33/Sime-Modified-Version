@@ -373,6 +373,37 @@ std::string Sime::TokenText(TokenID id) const {
     return TextFromU32(u32);
 }
 
+std::vector<TokenID> Sime::TokenIdsForTexts(
+    const std::vector<std::string>& texts) const {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    std::vector<TokenID> result(texts.size(), NotToken);
+    if (!ready_ || texts.empty()) return result;
+
+    std::unordered_map<std::string, std::size_t> wanted;
+    wanted.reserve(texts.size());
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        if (!texts[i].empty()) wanted.emplace(texts[i], i);
+    }
+    std::vector<bool> has_sentence_initial(result.size(), false);
+    constexpr std::string_view kWordStart = "\xE2\x96\x81";
+
+    for (TokenID id = 1; id < dict_.TokenCount(); ++id) {
+        std::string text = TokenText(id);
+        const bool sentence_initial =
+            text.compare(0, kWordStart.size(), kWordStart) == 0;
+        if (sentence_initial) text.erase(0, kWordStart.size());
+        auto found = wanted.find(text);
+        if (found == wanted.end()) continue;
+        const std::size_t index = found->second;
+        if (result[index] == NotToken
+                || (sentence_initial && !has_sentence_initial[index])) {
+            result[index] = id;
+            has_sentence_initial[index] = sentence_initial;
+        }
+    }
+    return result;
+}
+
 std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
     const std::vector<TokenID>& candidates,
     const std::vector<TokenID>& context) const {
@@ -400,6 +431,10 @@ std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
         if (id == NotToken || !seen.insert(id).second) continue;
 
         std::string text = TokenText(id);
+        constexpr std::string_view kWordStart = "\xE2\x96\x81";
+        if (text.compare(0, kWordStart.size(), kWordStart) == 0) {
+            text.erase(0, kWordStart.size());
+        }
         if (text.empty() || blocked_texts_.contains(text)) continue;
 
         Scorer::Pos next{};
