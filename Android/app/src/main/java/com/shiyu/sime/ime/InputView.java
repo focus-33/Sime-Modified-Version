@@ -128,6 +128,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         configureSettingsKeyboard(settings);
 
         DisplayMetrics display = getResources().getDisplayMetrics();
+        settings.setTranslationX(display.widthPixels);
         PopupWindow popup = new PopupWindow(
                 settings, display.widthPixels, display.heightPixels, true);
         popup.setBackgroundDrawable(new ColorDrawable(
@@ -138,11 +139,31 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         popup.setOnDismissListener(() -> {
             if (settingsPagePopup == popup) settingsPagePopup = null;
             candidatesBar.setSettingsMode(false);
+            if (getContext() instanceof com.shiyu.sime.SimeService) {
+                ((com.shiyu.sime.SimeService) getContext())
+                        .setSettingsWindowExpanded(false);
+            }
         });
 
         settingsPagePopup = popup;
         candidatesBar.setSettingsMode(true);
-        popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
+        Runnable showSettingsPopup = () -> {
+            if (settingsPagePopup != popup || !isAttachedToWindow()) return;
+            popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
+            settings.postOnAnimation(() -> {
+                if (settingsPagePopup == popup && popup.isShowing()) {
+                    settings.animate().translationX(0f).setDuration(260L)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                }
+            });
+        };
+        if (getContext() instanceof com.shiyu.sime.SimeService) {
+            ((com.shiyu.sime.SimeService) getContext())
+                    .setSettingsWindowExpanded(true, showSettingsPopup);
+        } else {
+            showSettingsPopup.run();
+        }
     }
 
     private void closeSettingsPage() {
