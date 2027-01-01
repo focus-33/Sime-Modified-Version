@@ -73,27 +73,17 @@ public final class StrokeIndex {
         return new StrokeIndex(entries);
     }
 
-    /** Return all token IDs whose full stroke sequence begins with prefix. */
+    /** Return token IDs whose stroke sequence matches the entered prefix.
+     * The digit '1' matches any one of the eight basic stroke classes.
+     */
     public int[] findTokenIds(String prefix) {
-        if (prefix == null || prefix.isEmpty() || entries.length == 0) {
-            return new int[0];
-        }
-        int low = 0;
-        int high = entries.length;
-        while (low < high) {
-            int mid = low + (high - low) / 2;
-            if (entries[mid].code.compareTo(prefix) < 0) low = mid + 1;
-            else high = mid;
-        }
+        if (!isValidQuery(prefix) || entries.length == 0) return new int[0];
 
         List<Integer> result = new ArrayList<>();
-        int previous = -1;
-        for (int i = low; i < entries.length; i++) {
-            Entry entry = entries[i];
-            if (!entry.code.startsWith(prefix)) break;
-            if (entry.tokenId != previous) {
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        for (Entry entry : entries) {
+            if (matchesPrefix(entry.code, prefix) && seen.add(entry.tokenId)) {
                 result.add(entry.tokenId);
-                previous = entry.tokenId;
             }
         }
         int[] ids = new int[result.size()];
@@ -101,20 +91,32 @@ public final class StrokeIndex {
         return ids;
     }
 
-    /** True when this token's complete stroke sequence equals the entered code. */
+    /** True when this token's complete stroke sequence matches the entered code. */
     public boolean isExactMatch(String code, int tokenId) {
-        if (code == null || code.isEmpty() || tokenId <= 0) return false;
-        int low = 0;
-        int high = entries.length;
-        while (low < high) {
-            int mid = low + (high - low) / 2;
-            if (entries[mid].code.compareTo(code) < 0) low = mid + 1;
-            else high = mid;
-        }
-        for (int i = low; i < entries.length && entries[i].code.equals(code); i++) {
-            if (entries[i].tokenId == tokenId) return true;
+        if (!isValidQuery(code) || tokenId <= 0) return false;
+        for (Entry entry : entries) {
+            if (entry.tokenId == tokenId && entry.code.length() == code.length()
+                    && matchesPrefix(entry.code, code)) return true;
         }
         return false;
+    }
+
+    private static boolean matchesPrefix(String fullCode, String query) {
+        if (fullCode.length() < query.length()) return false;
+        for (int i = 0; i < query.length(); i++) {
+            char expected = query.charAt(i);
+            if (expected != '1' && expected != fullCode.charAt(i)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isValidQuery(String code) {
+        if (code == null || code.isEmpty()) return false;
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c < '1' || c > '9') return false;
+        }
+        return true;
     }
 
     private static boolean isValidCode(String code) {
