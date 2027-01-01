@@ -307,6 +307,23 @@ Java_com_shiyu_sime_SimeEngine_nativeGetTokens(
     return static_cast<jint>(g_results.size());
 }
 
+JNIEXPORT jint JNICALL
+Java_com_shiyu_sime_SimeEngine_nativeNextTokens(
+    JNIEnv* env, jclass /*clazz*/, jintArray contextIds, jint limit) {
+    if (!g_sime || !g_sime->Ready() || !contextIds || limit <= 0) {
+        g_results.clear();
+        return 0;
+    }
+    const jsize contextCount = env->GetArrayLength(contextIds);
+    std::vector<jint> contextValues(static_cast<std::size_t>(contextCount));
+    if (contextCount > 0) {
+        env->GetIntArrayRegion(contextIds, 0, contextCount, contextValues.data());
+    }
+    std::vector<sime::TokenID> context(contextValues.begin(), contextValues.end());
+    g_results = g_sime->NextTokens(context, static_cast<std::size_t>(limit));
+    return static_cast<jint>(g_results.size());
+}
+
 JNIEXPORT jobjectArray JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeT9PinyinSyllables(
     JNIEnv* env, jclass /*clazz*/,
