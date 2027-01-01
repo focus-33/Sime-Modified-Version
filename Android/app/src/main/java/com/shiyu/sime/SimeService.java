@@ -1,6 +1,8 @@
 package com.shiyu.sime;
 
 import android.inputmethodservice.InputMethodService;
+import android.app.ActivityOptions;
+import android.content.Intent;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -41,6 +43,37 @@ public class SimeService extends InputMethodService
 
     private static final String TAG = "SimeIME";
     private static SimeService activeService;
+
+    public static SimeService getActiveService() {
+        return activeService;
+    }
+
+    /** Launch the settings page as a real Activity so Android can animate the host window too. */
+    public void openSettingsPage() {
+        Intent intent = new Intent(this, SettingsPageActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ActivityOptions options = ActivityOptions.makeCustomAnimation(
+                this, R.anim.settings_push_enter, R.anim.settings_push_exit);
+        startActivity(intent, options.toBundle());
+    }
+
+    public void applySettingsLayout(com.shiyu.sime.ime.ChineseLayout layout) {
+        if (kernel != null && layout != null) kernel.setChineseLayout(layout);
+    }
+
+    public void applySettingsTraditional(boolean enabled) {
+        if (kernel != null) kernel.setTraditionalEnabled(enabled);
+        if (inputView != null) inputView.setTraditionalActive(enabled);
+    }
+
+    /** Restore the keyboard after the settings Activity has returned to the host editor. */
+    public void restoreImeAfterSettings() {
+        idleHandler.postDelayed(() -> {
+            if (getCurrentInputConnection() != null) {
+                requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
+            }
+        }, 350L);
+    }
 
     private SimeEngine engine;
     private InputKernel kernel;
