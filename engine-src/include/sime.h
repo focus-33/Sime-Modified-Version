@@ -76,6 +76,8 @@ public:
     // UTF-8 text for a single token id, sourced from the dict's
     // mmap'd token table. Empty for NotToken or out-of-range ids.
     std::string TokenText(TokenID id) const;
+    // Resolve plain display characters to their best sentence-initial token IDs.
+    std::vector<TokenID> TokenIdsForTexts(const std::vector<std::string>& texts) const;
     // Score preselected stroke-mode tokens against the confirmed LM context.
     // This bypasses pinyin/T9 lookup and leaves their decode paths unchanged.
     std::vector<DecodeResult> ScoreStrokeCandidates(
