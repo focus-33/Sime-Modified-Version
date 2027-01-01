@@ -32,6 +32,11 @@ public interface Decoder {
         return new DecodeResult[0];
     }
 
+    /** Contextual next-token predictions used by stroke-mode associations. */
+    default DecodeResult[] nextTokens(int[] contextIds, int limit) {
+        return new DecodeResult[0];
+    }
+
     /** Cached full-input lattice candidates for a confirmed pinyin run; null on cache miss. */
     default DecodeResult[] decodeManualRunFromCache(String joinedRun) { return null; }
 
