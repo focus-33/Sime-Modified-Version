@@ -15,6 +15,7 @@ import com.shiyu.sime.ime.keyboard.NumberKeyboardView;
 import com.shiyu.sime.ime.keyboard.PickerPanelView;
 import com.shiyu.sime.ime.keyboard.SimeKey;
 import com.shiyu.sime.ime.keyboard.QwertyKeyboardView;
+import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
