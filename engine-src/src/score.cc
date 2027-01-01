@@ -323,6 +323,98 @@ float_t Scorer::ScoreMove(Pos s, TokenID w, Pos& r) const {
     return cost + NodePro(0, 0);
 }
 
+std::vector<std::pair<TokenID, float_t>> Scorer::NextTokens(
+    Pos& context, std::size_t num) const {
+    std::vector<std::pair<TokenID, float_t>> result;
+    if (num_ < 2) return result;
+
+    Pos ctx = context;
+    while (true) {
+        if (ctx.level == 0) return result;
+        if (ctx.level >= static_cast<std::uint32_t>(num_)) {
+            Back(ctx);
+            if (ctx.level >= static_cast<std::uint32_t>(num_)) return result;
+            continue;
+        }
+
+        const auto& level = node_levels_[ctx.level];
+        const std::size_t nodeIndex = ctx.index;
+        if (nodeIndex + 1 >= level.size) return result;
+        const auto begin = level.down[nodeIndex];
+        const auto end = level.down[nodeIndex + 1];
+        if (begin < end) break;
+
+        Pos backed = ctx;
+        Back(backed);
+        if (backed.level == ctx.level && backed.index == ctx.index) return result;
+        ctx = backed;
+    }
+
+    const float zeroProbability = NodePro(0, 0);
+    auto collect = [&](std::uint32_t levelIndex, std::uint32_t nodeIndex,
+                       std::vector<std::pair<TokenID, float_t>>& out) {
+        if (levelIndex >= static_cast<std::uint32_t>(num_)) return;
+        const auto& level = node_levels_[levelIndex];
+        if (nodeIndex + 1 >= level.size) return;
+        const auto begin = level.down[nodeIndex];
+        const auto end = level.down[nodeIndex + 1];
+        if (levelIndex == static_cast<std::uint32_t>(num_ - 1)) {
+            for (auto i = begin; i < end && i < leave_size_; ++i) {
+                const float probability = LeafPro(i);
+                if (probability >= zeroProbability) continue;
+                out.emplace_back(leaf_tokens_[i], probability);
+            }
+        } else {
+            const auto& children = node_levels_[levelIndex + 1];
+            for (auto i = begin; i < end && i < children.size; ++i) {
+                const float probability = NodePro(static_cast<int>(levelIndex + 1), i);
+                if (probability >= zeroProbability) continue;
+                out.emplace_back(children.tokens[i], probability);
+            }
+        }
+    };
+
+    collect(ctx.level, ctx.index, result);
+    std::sort(result.begin(), result.end(),
+              [](const auto& lhs, const auto& rhs) { return lhs.second < rhs.second; });
+
+    if (result.size() < num && ctx.level > 1) {
+        std::unordered_set<TokenID> seen;
+        for (const auto& item : result) seen.insert(item.first);
+        Pos backed = ctx;
+        while (result.size() < num && backed.level > 1) {
+            const auto& level = node_levels_[backed.level];
+            const TokenID token = level.tokens[backed.index];
+            if (backed.level == 2) {
+                const auto index = FindNode(1, token);
+                if (index == SIZE_MAX) break;
+                backed.level = 1;
+                backed.index = static_cast<std::uint32_t>(index);
+            } else {
+                backed.level -= 1;
+                const auto index = FindNode(static_cast<int>(backed.level), token);
+                if (index == SIZE_MAX) break;
+                backed.index = static_cast<std::uint32_t>(index);
+            }
+
+            std::vector<std::pair<TokenID, float_t>> backoff;
+            collect(backed.level, backed.index, backoff);
+            std::sort(backoff.begin(), backoff.end(),
+                      [](const auto& lhs, const auto& rhs) {
+                          return lhs.second < rhs.second;
+                      });
+            for (const auto& item : backoff) {
+                if (result.size() >= num) break;
+                if (seen.insert(item.first).second) result.push_back(item);
+            }
+        }
+    }
+
+    context = ctx;
+    if (result.size() > num) result.resize(num);
+    return result;
+}
+
 float_t Scorer::UnknownPenalty() const {
     if (node_levels_.empty() || node_levels_[0].size == 0) {
         constexpr float_t DefaultUnknownPenalty = -20.0;
