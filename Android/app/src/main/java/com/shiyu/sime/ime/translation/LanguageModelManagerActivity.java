@@ -39,8 +39,6 @@ public final class LanguageModelManagerActivity {
     private final View anchor;
     private final FrameLayout popupRoot;
     private LinearLayout modelList;
-    private TextView status;
-    private Button refreshButton;
     private boolean loading;
     private boolean closed;
 
@@ -71,30 +69,11 @@ public final class LanguageModelManagerActivity {
         descLp.topMargin = dp(8);
         root.addView(description, descLp);
 
-        LinearLayout toolbar = new LinearLayout(context);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams toolbarLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        toolbarLp.topMargin = dp(20);
-        root.addView(toolbar, toolbarLp);
-
-        status = new TextView(context);
-        status.setTextColor(SECONDARY);
-        status.setTextSize(13);
-        toolbar.addView(status, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        refreshButton = new Button(context);
-        refreshButton.setText("刷新");
-        refreshButton.setOnClickListener(v -> loadModels());
-        toolbar.addView(refreshButton);
-
         View divider = new View(context);
         divider.setBackgroundColor(0xFFE5E7EB);
         LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        dividerLp.topMargin = dp(12);
+        dividerLp.topMargin = dp(20);
         root.addView(divider, dividerLp);
 
         ScrollView scroll = new ScrollView(context);
@@ -143,8 +122,6 @@ public final class LanguageModelManagerActivity {
     private void loadModels() {
         if (loading || closed || !popup.isShowing()) return;
         loading = true;
-        refreshButton.setEnabled(false);
-        status.setText("正在读取已下载模型…");
         modelList.removeAllViews();
 
         RemoteModelManager.getInstance()
@@ -152,11 +129,16 @@ public final class LanguageModelManagerActivity {
                 .addOnSuccessListener(models -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
-                    List<TranslateRemoteModel> sorted = new ArrayList<>(models);
+                    List<TranslateRemoteModel> sorted = new ArrayList<>();
+                    for (TranslateRemoteModel model : models) {
+                        String languageCode = Locale.forLanguageTag(model.getLanguage()).getLanguage();
+                        if (!"zh".equalsIgnoreCase(languageCode)
+                                && !"en".equalsIgnoreCase(languageCode)) {
+                            sorted.add(model);
+                        }
+                    }
                     Collections.sort(sorted, Comparator.comparing(
                             model -> displayLanguage(model.getLanguage())));
-                    status.setText("已下载 " + sorted.size() + " 个语言模型");
                     modelList.removeAllViews();
                     if (sorted.isEmpty()) {
                         addMessage("当前没有已下载的翻译语言模型。");
@@ -167,8 +149,6 @@ public final class LanguageModelManagerActivity {
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
-                    status.setText("读取失败");
                     modelList.removeAllViews();
                     addMessage("无法读取语言模型列表，请稍后刷新重试。");
                     Toast.makeText(context, "读取语言模型失败", Toast.LENGTH_SHORT).show();
@@ -268,21 +248,16 @@ public final class LanguageModelManagerActivity {
     private void deleteModel(TranslateRemoteModel model) {
         if (loading || closed) return;
         loading = true;
-        refreshButton.setEnabled(false);
-        status.setText("正在删除：" + displayLanguage(model.getLanguage()));
         RemoteModelManager.getInstance().deleteDownloadedModel(model)
                 .addOnSuccessListener(unused -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
                     Toast.makeText(context, "模型已删除", Toast.LENGTH_SHORT).show();
                     loadModels();
                 })
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
-                    status.setText("删除失败");
                     Toast.makeText(context, "删除模型失败，请稍后重试", Toast.LENGTH_SHORT).show();
                 });
     }
