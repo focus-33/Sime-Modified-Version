@@ -137,7 +137,7 @@ public final class T9Layout {
 
     private static KeyDef.Builder t9digit(String digit, String letters, boolean strokeMode) {
         char c = digit.charAt(0);
-        String[] strokeNames = {"", "", "点", "横", "撇", "竖", "捺", "折", "提", "钩"};
+        String[] strokeNames = {"", "", "点", "横", "撇", "竖", "捺", "折", "？", "钩"};
         KeyDef.Builder key = KeyDef.normal(
                 strokeMode ? strokeNames[c - '0'] : letters, SimeKey.digit(c))
                 .id("t9.digit." + digit)
