@@ -562,7 +562,7 @@ public class CandidatesBar extends FrameLayout {
             for (int i = 0; i < state.buffer.length(); i++) {
                 char code = state.buffer.charAt(i);
                 if (code == '1') {
-                    sb.append('？');
+                    sb.append(' ').append('？');
                 } else {
                     int key = code - '2';
                     if (key >= 0 && key < STROKE_NAMES.length()) {
