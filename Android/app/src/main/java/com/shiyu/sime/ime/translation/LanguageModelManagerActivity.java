@@ -39,6 +39,8 @@ public final class LanguageModelManagerActivity {
     private final View anchor;
     private final FrameLayout popupRoot;
     private LinearLayout modelList;
+    private TextView status;
+    private Button refreshButton;
     private boolean loading;
     private boolean closed;
 
@@ -56,7 +58,6 @@ public final class LanguageModelManagerActivity {
         title.setTextColor(TEXT);
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -69,11 +70,30 @@ public final class LanguageModelManagerActivity {
         descLp.topMargin = dp(8);
         root.addView(description, descLp);
 
+        LinearLayout toolbar = new LinearLayout(context);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams toolbarLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        toolbarLp.topMargin = dp(20);
+        root.addView(toolbar, toolbarLp);
+
+        status = new TextView(context);
+        status.setTextColor(SECONDARY);
+        status.setTextSize(13);
+        toolbar.addView(status, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        refreshButton = new Button(context);
+        refreshButton.setText("刷新");
+        refreshButton.setOnClickListener(v -> loadModels());
+        toolbar.addView(refreshButton);
+
         View divider = new View(context);
         divider.setBackgroundColor(0xFFE5E7EB);
         LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        dividerLp.topMargin = dp(20);
+        dividerLp.topMargin = dp(12);
         root.addView(divider, dividerLp);
 
         ScrollView scroll = new ScrollView(context);
@@ -90,11 +110,12 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         DisplayMetrics display = context.getResources().getDisplayMetrics();
         popup = new PopupWindow(popupRoot, display.widthPixels, display.heightPixels, true);
-        popup.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setAnimationStyle(android.R.style.Animation_Dialog);
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
-        // The popup is sized to the visible screen area so the list never extends
-        // behind the system navigation controls.
+        // The IME window is shorter than the display. Let the floating manager
+        // extend beyond the IME bounds to retain the previous full-page size.
         popup.setClippingEnabled(false);
         popup.setOnDismissListener(() -> {
             closed = true;
@@ -122,6 +143,8 @@ public final class LanguageModelManagerActivity {
     private void loadModels() {
         if (loading || closed || !popup.isShowing()) return;
         loading = true;
+        refreshButton.setEnabled(false);
+        status.setText("正在读取已下载模型…");
         modelList.removeAllViews();
 
         RemoteModelManager.getInstance()
@@ -129,6 +152,7 @@ public final class LanguageModelManagerActivity {
                 .addOnSuccessListener(models -> {
                     if (closed) return;
                     loading = false;
+                    refreshButton.setEnabled(true);
                     List<TranslateRemoteModel> sorted = new ArrayList<>();
                     for (TranslateRemoteModel model : models) {
                         String languageCode = Locale.forLanguageTag(model.getLanguage()).getLanguage();
@@ -139,6 +163,7 @@ public final class LanguageModelManagerActivity {
                     }
                     Collections.sort(sorted, Comparator.comparing(
                             model -> displayLanguage(model.getLanguage())));
+                    status.setText("已下载 " + sorted.size() + " 个语言模型");
                     modelList.removeAllViews();
                     if (sorted.isEmpty()) {
                         addMessage("当前没有已下载的翻译语言模型。");
@@ -149,6 +174,8 @@ public final class LanguageModelManagerActivity {
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
+                    refreshButton.setEnabled(true);
+                    status.setText("读取失败");
                     modelList.removeAllViews();
                     addMessage("无法读取语言模型列表，请稍后刷新重试。");
                     Toast.makeText(context, "读取语言模型失败", Toast.LENGTH_SHORT).show();
@@ -176,7 +203,7 @@ public final class LanguageModelManagerActivity {
         Button delete = new Button(context);
         delete.setText("删除");
         delete.setTextColor(0xFFB3261E);
-        delete.setOnClickListener(v -> showDeleteConfirmation(model, v));
+        delete.setOnClickListener(v -> showDeleteConfirmation(model));
         row.addView(delete);
 
         modelList.addView(row, new LinearLayout.LayoutParams(
@@ -187,7 +214,7 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
 
-    private void showDeleteConfirmation(TranslateRemoteModel model, View clickedView) {
+    private void showDeleteConfirmation(TranslateRemoteModel model) {
         final FrameLayout overlay = new FrameLayout(context);
         overlay.setBackgroundColor(0x66000000);
         LinearLayout panel = new LinearLayout(context);
@@ -227,30 +254,11 @@ public final class LanguageModelManagerActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(12);
         panel.addView(actions, actionsLp);
-        int panelWidth = Math.max(1, (int) (popupRoot.getWidth() * 0.78f));
-        int left = (popupRoot.getWidth() - panelWidth) / 2 - dp(24);
-        left = Math.max(dp(16), Math.min(left, popupRoot.getWidth() - panelWidth - dp(16)));
-        panel.measure(
-                View.MeasureSpec.makeMeasureSpec(panelWidth, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-
-        int[] rootLocation = new int[2];
-        int[] clickedLocation = new int[2];
-        popupRoot.getLocationOnScreen(rootLocation);
-        clickedView.getLocationOnScreen(clickedLocation);
-        int clickedCenterY = clickedLocation[1] - rootLocation[1]
-                + clickedView.getHeight() / 2;
-        int top = clickedCenterY - panel.getMeasuredHeight() / 2;
-        int verticalMargin = dp(16);
-        int maxTop = Math.max(verticalMargin,
-                popupRoot.getHeight() - panel.getMeasuredHeight() - verticalMargin);
-        top = Math.max(verticalMargin, Math.min(top, maxTop));
-
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
-                panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START);
-        panelLp.leftMargin = left;
-        panelLp.topMargin = top;
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        panelLp.leftMargin = dp(24);
+        panelLp.rightMargin = dp(24);
         overlay.addView(panel, panelLp);
         popupRoot.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -259,16 +267,21 @@ public final class LanguageModelManagerActivity {
     private void deleteModel(TranslateRemoteModel model) {
         if (loading || closed) return;
         loading = true;
+        refreshButton.setEnabled(false);
+        status.setText("正在删除：" + displayLanguage(model.getLanguage()));
         RemoteModelManager.getInstance().deleteDownloadedModel(model)
                 .addOnSuccessListener(unused -> {
                     if (closed) return;
                     loading = false;
+                    refreshButton.setEnabled(true);
                     Toast.makeText(context, "模型已删除", Toast.LENGTH_SHORT).show();
                     loadModels();
                 })
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
+                    refreshButton.setEnabled(true);
+                    status.setText("删除失败");
                     Toast.makeText(context, "删除模型失败，请稍后重试", Toast.LENGTH_SHORT).show();
                 });
     }
