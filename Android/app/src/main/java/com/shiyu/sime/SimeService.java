@@ -66,13 +66,13 @@ public class SimeService extends InputMethodService
         if (inputView != null) inputView.setTraditionalActive(enabled);
     }
 
-    /** Restore the keyboard after the settings Activity has returned to the host editor. */
+    /** Restore the keyboard as soon as the host editor regains focus during the return transition. */
     public void restoreImeAfterSettings() {
         idleHandler.postDelayed(() -> {
             if (getCurrentInputConnection() != null) {
                 requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
             }
-        }, 350L);
+        }, 50L);
     }
 
     private SimeEngine engine;
