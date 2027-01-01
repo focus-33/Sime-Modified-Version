@@ -3,6 +3,7 @@ package com.shiyu.sime;
 import android.content.Context;
 
 import com.shiyu.sime.ime.engine.DecodeResult;
+import com.shiyu.sime.ime.engine.StrokeIndex;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -29,7 +30,7 @@ public class SimeEngine {
      * a marker file with the version it was extracted from; mismatches
      * trigger a re-extract on the next {@link #start(Context)}.
      */
-    private static final int ASSET_VERSION = 12;
+    private static final int ASSET_VERSION = 13;
     private static final String ASSET_VERSION_MARKER = ".deployed_version";
 
     private static boolean sLoaded = false;
@@ -50,6 +51,7 @@ public class SimeEngine {
     private static native int nativeContextSize();
     private static native int[] nativeTokenCharCounts(int[] ids);
     private static native String[] nativeTokenTexts(int[] ids);
+    private static native int[] nativeTokenIdsForTexts(String[] texts);
     private static native void nativeResetCaches();
     private static native void nativeReleaseMemory();
     private static native void nativePurgeAllocator();
@@ -62,6 +64,7 @@ public class SimeEngine {
     private static native int nativeDecodeManualRunFromCache(String joinedRun);
     private static native int nativeGetTokens(String prefix, int limit, boolean enOnly);
     private static native String[] nativeT9PinyinSyllables(String digits, int limit);
+    private static native int nativeScoreStrokeCandidates(int[] candidateIds, int[] contextIds);
 
     // One JNI crossing transfers the complete result batch.
     private static native DecodeResult[] nativeReadResults();
@@ -85,6 +88,7 @@ public class SimeEngine {
 
     /** Set true once init has loaded the native resources successfully. */
     private volatile boolean ready = false;
+    private volatile StrokeIndex strokeIndex;
     private volatile String[] blockedTextSnapshot = new String[0];
 
     /**
@@ -267,6 +271,18 @@ public class SimeEngine {
         return results;
     }
 
+    /** Score candidates found by the independent eight-key stroke index. */
+    public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
+        if (!ready || strokeIndex == null || code == null || code.isEmpty()) {
+            return new DecodeResult[0];
+        }
+        int[] candidateIds = strokeIndex.findTokenIds(code);
+        if (candidateIds.length == 0) return new DecodeResult[0];
+        int count = nativeScoreStrokeCandidates(candidateIds,
+                contextIds != null ? contextIds : new int[0]);
+        return readResults(count);
+    }
+
     /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
         if (!ready || joinedRun == null || joinedRun.isEmpty()) return null;
@@ -379,6 +395,7 @@ public class SimeEngine {
             if (!nativeLoadResources(triePath, modelPath)) {
                 return;
             }
+            strokeIndex = loadStrokeIndex(appCtx);
             nativeSetFuzzyPinyinEnabled(fuzzyPinyinEnabled);
             nativeSetFuzzyPinyinCategoryMask(fuzzyPinyinCategoryMask);
             // Load any persisted user-sentence history; vocab-signature
@@ -409,6 +426,7 @@ public class SimeEngine {
             new File(dataDir, "sime.dict").delete();
             new File(dataDir, "sime.cnt").delete();
             new File(dataDir, "sime.ft.dict.txt").delete();
+            new File(dataDir, "stroke.index.tsv").delete();
             new File(dataDir, "gru.embedding.i8").delete();
             new File(dataDir, "gru.pinyin.ncnn.param").delete();
             new File(dataDir, "gru.pinyin.ncnn.bin").delete();
@@ -418,6 +436,7 @@ public class SimeEngine {
         boolean trieOk    = extractAsset(ctx, "sime.dict", dataDir);
         boolean cntOk     = extractAsset(ctx, "sime.cnt",  dataDir);
         boolean ftOk      = extractAsset(ctx, "sime.ft.dict.txt", dataDir);
+        boolean strokeIndexOk = extractAsset(ctx, "stroke.index.tsv", dataDir);
         boolean gruEmbeddingOk = extractAsset(ctx, "gru.embedding.i8", dataDir);
         boolean gruPinyinParamOk = extractAsset(ctx, "gru.pinyin.ncnn.param", dataDir);
         boolean gruPinyinModelOk = extractAsset(ctx, "gru.pinyin.ncnn.bin", dataDir);
@@ -425,9 +444,17 @@ public class SimeEngine {
         boolean gruT9ModelOk = extractAsset(ctx, "gru.t9.ncnn.bin", dataDir);
         boolean gruOk = gruEmbeddingOk && gruPinyinParamOk && gruPinyinModelOk
                 && gruT9ParamOk && gruT9ModelOk;
-        if (trieOk && cntOk && ftOk && gruOk
+        if (trieOk && cntOk && ftOk && strokeIndexOk && gruOk
                 && deployed != ASSET_VERSION) {
             writeMarkerVersion(marker, ASSET_VERSION);
+        }
+    }
+
+    private StrokeIndex loadStrokeIndex(Context context) {
+        try (InputStream input = context.getAssets().open("stroke.index.tsv")) {
+            return StrokeIndex.load(input, SimeEngine::nativeTokenIdsForTexts);
+        } catch (IOException e) {
+            return null;
         }
     }
 
