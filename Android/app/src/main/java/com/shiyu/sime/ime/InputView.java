@@ -548,9 +548,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (next instanceof QwertyKeyboardView) {
             ((QwertyKeyboardView) next).setMode(mode);
         }
-        if (next instanceof SettingsKeyboardView) {
-            configureSettingsKeyboard((SettingsKeyboardView) next);
-        }
         if (next instanceof PickerPanelView) {
             PickerPanelView pp = (PickerPanelView) next;
             pp.setListener(new PickerPanelView.Listener() {
