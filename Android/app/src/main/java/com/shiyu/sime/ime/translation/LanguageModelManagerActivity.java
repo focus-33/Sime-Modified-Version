@@ -170,14 +170,6 @@ public final class LanguageModelManagerActivity {
         name.setTextSize(16);
         labels.addView(name);
 
-        TextView code = new TextView(context);
-        code.setText(language);
-        code.setTextColor(SECONDARY);
-        code.setTextSize(12);
-        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        codeLp.topMargin = dp(3);
-        labels.addView(code, codeLp);
         row.addView(labels, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
