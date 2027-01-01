@@ -280,7 +280,16 @@ public class SimeEngine {
         if (candidateIds.length == 0) return new DecodeResult[0];
         int count = nativeScoreStrokeCandidates(candidateIds,
                 contextIds != null ? contextIds : new int[0]);
-        return readResults(count);
+        DecodeResult[] results = readResults(count);
+        java.util.Arrays.sort(results, (left, right) -> {
+            boolean leftExact = left.tokenIds.length > 0
+                    && strokeIndex.isExactMatch(code, left.tokenIds[0]);
+            boolean rightExact = right.tokenIds.length > 0
+                    && strokeIndex.isExactMatch(code, right.tokenIds[0]);
+            if (leftExact != rightExact) return leftExact ? -1 : 1;
+            return Float.compare(right.score, left.score);
+        });
+        return results;
     }
 
     /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
