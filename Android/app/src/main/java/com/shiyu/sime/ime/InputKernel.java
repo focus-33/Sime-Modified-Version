@@ -1919,12 +1919,40 @@ public class InputKernel {
         }
     }
 
+    /** True when a prediction consists only of punctuation (ignoring whitespace). */
+    private static boolean isPunctuationOnly(String text) {
+        if (text == null || text.isEmpty()) return false;
+        boolean foundPunctuation = false;
+        for (int offset = 0; offset < text.length();) {
+            int codePoint = text.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isWhitespace(codePoint)) continue;
+            int type = Character.getType(codePoint);
+            boolean punctuation = type == Character.CONNECTOR_PUNCTUATION
+                    || type == Character.DASH_PUNCTUATION
+                    || type == Character.START_PUNCTUATION
+                    || type == Character.END_PUNCTUATION
+                    || type == Character.INITIAL_QUOTE_PUNCTUATION
+                    || type == Character.FINAL_QUOTE_PUNCTUATION
+                    || type == Character.OTHER_PUNCTUATION;
+            if (!punctuation) return false;
+            foundPunctuation = true;
+        }
+        return foundPunctuation;
+    }
+
     /** Display the official native LM's next-token predictions after a stroke selection. */
     private void showStrokePredictions() {
         int[] context = currentLearningContext();
         DecodeResult[] predicted = decoder.nextTokens(context, 18);
-        candidates = predicted == null
-                ? new ArrayList<>() : new ArrayList<>(Arrays.asList(predicted));
+        candidates = new ArrayList<>();
+        if (predicted != null) {
+            for (DecodeResult candidate : predicted) {
+                if (candidate != null && !isPunctuationOnly(candidate.text)) {
+                    candidates.add(candidate);
+                }
+            }
+        }
         engineCandidates = new ArrayList<>(candidates);
         pinyinAlts = Collections.emptyList();
         topUnits = "";
