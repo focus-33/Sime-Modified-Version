@@ -153,7 +153,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
             settings.postOnAnimation(() -> {
                 if (settingsPagePopup == popup && popup.isShowing()) {
-                    settings.animate().translationX(0f).setDuration(260L)
+                    settings.animate().translationX(0f).setDuration(300L)
                             .setInterpolator(new android.view.animation.DecelerateInterpolator())
                             .start();
                 }
