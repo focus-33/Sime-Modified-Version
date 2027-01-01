@@ -122,7 +122,7 @@ public class SimeService extends InputMethodService
 
     private boolean firstInputViewLogged;
     private boolean settingsWindowExpanded;
-    private static final long SETTINGS_WINDOW_EXPAND_DELAY_MS = 200L;
+    private static final long SETTINGS_WINDOW_EXPAND_DELAY_MS = 50L;
     private Runnable pendingSettingsExpansion;
     /** How long the keyboard must stay hidden before memory is released. */
     private static final long IDLE_RELEASE_DELAY_MS = 8000L;
