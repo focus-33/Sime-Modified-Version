@@ -72,7 +72,7 @@ public class SimeService extends InputMethodService
             if (getCurrentInputConnection() != null) {
                 requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
             }
-        }, 50L);
+        }, 0L);
     }
 
     private SimeEngine engine;
