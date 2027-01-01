@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Compact prefix index for the eight-key stroke input layout. */
+/** Compact prefix index for the seven-class stroke input layout. */
 public final class StrokeIndex {
     public interface TokenIdLookup {
         int[] lookup(String[] texts);
@@ -141,7 +141,7 @@ public final class StrokeIndex {
         if (code == null || code.isEmpty()) return false;
         for (int i = 0; i < code.length(); i++) {
             char c = code.charAt(i);
-            if (c < '1' || c > '9') return false;
+            if (c < '2' || c > '9') return false;
         }
         return true;
     }
@@ -150,7 +150,7 @@ public final class StrokeIndex {
         if (code.isEmpty()) return false;
         for (int i = 0; i < code.length(); i++) {
             char c = code.charAt(i);
-            if (c < '2' || c > '9') return false;
+            if (c < '2' || c > '9' || c == '8') return false;
         }
         return true;
     }
