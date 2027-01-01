@@ -63,6 +63,7 @@ public class SimeEngine {
     private static native int nativeDecodeNumSentence(String prefixLetters, String digits, int extra);
     private static native int nativeDecodeManualRunFromCache(String joinedRun);
     private static native int nativeGetTokens(String prefix, int limit, boolean enOnly);
+    private static native int nativeNextTokens(int[] contextIds, int limit);
     private static native String[] nativeT9PinyinSyllables(String digits, int limit);
     private static native int nativeScoreStrokeCandidates(int[] candidateIds, int[] contextIds);
 
@@ -311,6 +312,14 @@ public class SimeEngine {
         int count = nativeGetTokens(prefix, limit, enOnly);
         DecodeResult[] results = readResults(count);
         return results;
+    }
+
+    /** Return context-conditioned next-token predictions from the native LM. */
+    public DecodeResult[] nextTokens(int[] contextIds, int limit) {
+        if (!ready || contextIds == null || contextIds.length == 0 || limit <= 0)
+            return new DecodeResult[0];
+        int count = nativeNextTokens(contextIds, limit);
+        return readResults(count);
     }
 
     /**
