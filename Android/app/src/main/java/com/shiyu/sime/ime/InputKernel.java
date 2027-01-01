@@ -196,6 +196,8 @@ public class InputKernel {
     private ChineseLayout chineseLayout = ChineseLayout.T9;
     /** Active only for the nine-key Chinese keyboard; toggled by long-pressing Space. */
     private boolean strokeInputMode = false;
+    /** True while the candidate strip shows native next-token predictions after a stroke pick. */
+    private boolean strokePredictionMode = false;
     private boolean traditionalEnabled = false;
     private com.shiyu.sime.ime.data.TraditionalConverter tradConverter;
     /** Set true while the user is in a password / OTP / "no personalized
@@ -1036,7 +1038,9 @@ public class InputKernel {
     public void onCandidatePick(int index) {
         engineRunner.post(() -> {
             flushStaleDecode();
-            if (mode == KeyboardMode.ENGLISH) {
+            if (strokePredictionMode) {
+                onStrokePredictionPickInternal(index);
+            } else if (mode == KeyboardMode.ENGLISH) {
                 onEnglishCompletionPickInternal(index);
             } else {
                 onHanziCandidatePickInternal(index);
@@ -1399,6 +1403,7 @@ public class InputKernel {
             return;
         }
         if (strokeInputMode) {
+            dismissStrokePredictions();
             if (c < '2' || c > '9') return;
             state.buffer = state.buffer + c;
             state.cursor = state.buffer.length();
@@ -1439,6 +1444,7 @@ public class InputKernel {
         }
         // In stroke mode the 1-key is a wildcard for any basic stroke.
         if (strokeInputMode) {
+            dismissStrokePredictions();
             state.buffer = state.buffer + '1';
             state.cursor = state.buffer.length();
             redecodeAndPublishCoalesced();
@@ -1486,7 +1492,8 @@ public class InputKernel {
             return;
         }
         if (strokeInputMode) {
-            if (state.buffer.isEmpty()) fireCommitText(" ");
+            if (strokePredictionMode) onStrokePredictionPickInternal(0);
+            else if (state.buffer.isEmpty()) fireCommitText(" ");
             else if (!candidates.isEmpty()) onHanziCandidatePickInternal(0);
             return;
         }
@@ -1579,6 +1586,12 @@ public class InputKernel {
     // ===== Backspace =====
 
     private void handleBackspace() {
+        if (strokePredictionMode) {
+            dismissStrokePredictions();
+            fireDeleteBefore(1);
+            publish();
+            return;
+        }
         if (mode == KeyboardMode.ENGLISH) {
             if (englishBuffer.length() > 0) {
                 englishBuffer.deleteCharAt(englishBuffer.length() - 1);
@@ -1839,7 +1852,7 @@ public class InputKernel {
             resetInput();
             candidates = Collections.emptyList();
             fireSetComposingText("");
-            publish();
+            showStrokePredictions();
             return;
         }
         DecodeResult c = candidates.get(index);
@@ -1903,6 +1916,41 @@ public class InputKernel {
         } else {
             redecodeAndPublish();
         }
+    }
+
+    /** Display the official native LM's next-token predictions after a stroke selection. */
+    private void showStrokePredictions() {
+        int[] context = currentLearningContext();
+        DecodeResult[] predicted = decoder.nextTokens(context, 18);
+        candidates = predicted == null
+                ? new ArrayList<>() : new ArrayList<>(Arrays.asList(predicted));
+        engineCandidates = new ArrayList<>(candidates);
+        pinyinAlts = Collections.emptyList();
+        topUnits = "";
+        strokePredictionMode = !candidates.isEmpty();
+        publish();
+    }
+
+    /** Commit one association and continue predicting from its token context. */
+    private void onStrokePredictionPickInternal(int index) {
+        if (!strokePredictionMode || index < 0 || index >= candidates.size()) return;
+        DecodeResult candidate = candidates.get(index);
+        int[] context = currentLearningContext();
+        if (!privateField) queueNativeLearning(context, candidate.tokenIds);
+        state.pushContext(candidate.tokenIds);
+        pushContextualContext(candidate.tokenIds);
+        fireCommitText(tradTextOf(candidate));
+        showStrokePredictions();
+    }
+
+    /** Leave association mode without changing the committed LM context. */
+    private void dismissStrokePredictions() {
+        if (!strokePredictionMode) return;
+        strokePredictionMode = false;
+        candidates = Collections.emptyList();
+        engineCandidates = Collections.emptyList();
+        pinyinAlts = Collections.emptyList();
+        topUnits = "";
     }
 
     /**
@@ -1973,6 +2021,7 @@ public class InputKernel {
 
     private void handleToggleStrokeInput() {
         if (mode != KeyboardMode.CHINESE || chineseLayout != ChineseLayout.T9) return;
+        dismissStrokePredictions();
 
         // Finish pending pinyin input before changing the meaning of keys 2–9.
         if (!strokeInputMode && !state.buffer.isEmpty()) {
@@ -2065,6 +2114,16 @@ public class InputKernel {
             return;
         }
         state.cursor = state.buffer.length();
+        // A lone wildcard matches every stroke-index entry; wait for one more
+        // key so the broadest possible scan is never performed on the first tap.
+        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '1') {
+            candidates = Collections.emptyList();
+            engineCandidates = Collections.emptyList();
+            topUnits = "";
+            pinyinAlts = Collections.emptyList();
+            publish();
+            return;
+        }
         DecodeResult[] decoded = decoder.decodeStrokeCandidates(
                 state.buffer, currentLearningContext());
         candidates = decoded == null
@@ -3531,6 +3590,7 @@ public class InputKernel {
      * Reset the current composition but keep language-model context.
      */
     private void resetInput() {
+        strokePredictionMode = false;
         t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
@@ -3598,6 +3658,7 @@ public class InputKernel {
     }
 
     private void resetAll() {
+        strokePredictionMode = false;
         t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
