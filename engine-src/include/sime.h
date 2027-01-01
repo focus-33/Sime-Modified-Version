@@ -83,6 +83,11 @@ public:
     std::vector<DecodeResult> ScoreStrokeCandidates(
         const std::vector<TokenID>& candidates,
         const std::vector<TokenID>& context = {}) const;
+    // Context-conditioned next-token predictions for the IME association strip.
+    std::vector<DecodeResult> NextTokens(
+        const std::vector<TokenID>& context,
+        std::size_t num = 10,
+        bool en = false) const;
 
     // Decode
     std::vector<DecodeResult> DecodeStr(std::string_view input,
