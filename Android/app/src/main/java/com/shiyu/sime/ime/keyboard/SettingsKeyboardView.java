@@ -14,6 +14,7 @@ import android.widget.TextView;
 import com.shiyu.sime.SimeEngine;
 import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.engine.FuzzyPinyinEngine;
+import com.shiyu.sime.ime.engine.FuzzyPinyinRules;
 import com.shiyu.sime.ime.prefs.SimePrefs;
 
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ public class SettingsKeyboardView extends KeyboardView {
         void onOpenPanel(String panelKey);
     }
 
+    public static final String PANEL_CLIPBOARD = "clipboard";
     public static final String PANEL_TEXT_EDIT = "textedit";
     public static final String PANEL_LANGUAGE_MODELS = "language_models";
     public static final String PANEL_FUZZY_PINYIN_SETTINGS = "fuzzy_pinyin_settings";
@@ -57,10 +59,18 @@ public class SettingsKeyboardView extends KeyboardView {
         final String label;
         final Runnable action;
         final boolean switchSetting;
+        final int fuzzyCategory;
+
         SettingItem(String label, Runnable action, boolean switchSetting) {
+            this(label, action, switchSetting, -1);
+        }
+
+        SettingItem(String label, Runnable action, boolean switchSetting,
+                    int fuzzyCategory) {
             this.label = label;
             this.action = action;
             this.switchSetting = switchSetting;
+            this.fuzzyCategory = fuzzyCategory;
         }
     }
 
@@ -93,15 +103,15 @@ public class SettingsKeyboardView extends KeyboardView {
     private void build() {
         setPadding(0, 0, 0, 0);
         settings.add(new SettingItem("全键模式", null, true));
+        settings.add(new SettingItem("剪切板", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
-        settings.add(new SettingItem("模糊拼音设置",
-                () -> openPanel(PANEL_FUZZY_PINYIN_SETTINGS), false));
+        settings.add(new SettingItem("模糊拼音设置", () -> openPanel(PANEL_FUZZY_PINYIN_SETTINGS), false));
         settings.add(new SettingItem("语言模型管理", () -> openPanel(PANEL_LANGUAGE_MODELS), false));
         renderTop();
     }
 
-    /** Back exits the settings page; floating subpages handle Back separately. */
+    /** Back exits the settings root; fuzzy-pinyin settings use a separate full-screen page. */
     public void goBack() {
         if (exitListener != null) exitListener.onExitSettings();
     }
@@ -202,6 +212,10 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private boolean isSwitchChecked(SettingItem node) {
+        if (node.fuzzyCategory >= 0) {
+            return (prefs.getFuzzyPinyinCategoryMask()
+                    & (1 << node.fuzzyCategory)) != 0;
+        }
         if ("全键模式".equals(node.label)) {
             return prefs.getChineseLayout() == ChineseLayout.QWERTY;
         }
@@ -210,7 +224,10 @@ public class SettingsKeyboardView extends KeyboardView {
     }
 
     private void onSwitchSettingChanged(SettingItem node, boolean enabled) {
-        if ("全键模式".equals(node.label)) {
+        if (node.fuzzyCategory >= 0) {
+            prefs.setFuzzyPinyinCategoryEnabled(node.fuzzyCategory, enabled);
+            applyFuzzyPinyinCategoryMask();
+        } else if ("全键模式".equals(node.label)) {
             pickLayout(enabled ? ChineseLayout.QWERTY : ChineseLayout.T9);
         } else if ("繁体中文".equals(node.label)) {
             onTraditionalSwitchChanged(enabled);
