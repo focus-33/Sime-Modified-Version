@@ -478,6 +478,49 @@ std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
     return results;
 }
 
+std::vector<DecodeResult> Sime::NextTokens(
+    const std::vector<TokenID>& context,
+    std::size_t num,
+    bool en) const {
+    std::lock_guard<std::mutex> lock(decode_mutex_);
+    std::vector<DecodeResult> results;
+    if (!ready_ || num == 0) return results;
+    MaybeTrimCaches();
+
+    const auto tail = static_cast<std::size_t>(std::max(scorer_.Num() - 1, 1));
+    const std::size_t start = context.size() > tail ? context.size() - tail : 0;
+    Scorer::Pos pos{};
+    for (std::size_t i = start; i < context.size(); ++i) {
+        if (context[i] == NotToken) continue;
+        Scorer::Pos next{};
+        scorer_.ScoreMove(pos, context[i], next);
+        pos = next;
+    }
+
+    const std::size_t pool = en ? num * 16 : num * 4;
+    auto next_tokens = scorer_.NextTokens(pos, pool);
+    auto is_english = [](const char32_t* chars) {
+        char32_t c = chars[0];
+        return c == 0x2581 || c == U'\'' ||
+                (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z');
+    };
+
+    std::unordered_set<std::string> seen;
+    for (const auto& [tid, probability] : next_tokens) {
+        if (results.size() >= num) break;
+        if (tid < StartToken) continue;
+        const char32_t* chars = dict_.TokenAt(tid);
+        if (!chars || chars[0] == 0 || (en && !is_english(chars))) continue;
+
+        std::u32string text32;
+        for (std::size_t i = 0; chars[i] != 0; ++i) text32.push_back(chars[i]);
+        std::string text = TextFromU32(text32);
+        if (!seen.insert(text).second) continue;
+        results.push_back({std::move(text), {}, {tid}, -probability, 0});
+    }
+    return results;
+}
+
 void Sime::ComputeEdgePenalties(std::vector<Node>& net,
                                 std::string_view input) {
     // English penalty: only "long input + full coverage" English gets
