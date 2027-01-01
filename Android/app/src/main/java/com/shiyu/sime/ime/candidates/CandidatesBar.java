@@ -560,9 +560,14 @@ public class CandidatesBar extends FrameLayout {
         // Stroke mode: the buffer holds key codes; show the stroke names.
         if (snap.strokeInputMode) {
             for (int i = 0; i < state.buffer.length(); i++) {
-                int key = state.buffer.charAt(i) - '2';
-                if (key >= 0 && key < STROKE_NAMES.length()) {
-                    sb.append(STROKE_NAMES.charAt(key));
+                char code = state.buffer.charAt(i);
+                if (code == '1') {
+                    sb.append('？');
+                } else {
+                    int key = code - '2';
+                    if (key >= 0 && key < STROKE_NAMES.length()) {
+                        sb.append(STROKE_NAMES.charAt(key));
+                    }
                 }
             }
             return sb.toString();
