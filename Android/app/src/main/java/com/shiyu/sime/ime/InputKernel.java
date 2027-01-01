@@ -1442,12 +1442,12 @@ public class InputKernel {
             fireCommitText("'");
             return;
         }
-        // In stroke mode the 1-key is a wildcard for any basic stroke.
+        // In stroke mode the 1-key confirms the best candidate for this character.
+        // The next stroke sequence then starts a new character.
         if (strokeInputMode) {
-            dismissStrokePredictions();
-            state.buffer = state.buffer + '1';
-            state.cursor = state.buffer.length();
-            redecodeAndPublishCoalesced();
+            if (!state.buffer.isEmpty() && !candidates.isEmpty()) {
+                onHanziCandidatePickInternal(0);
+            }
             return;
         }
         // Mirror Linux sime.cc L493: only respond when buffer is non-empty.
@@ -2146,7 +2146,7 @@ public class InputKernel {
         state.cursor = state.buffer.length();
         // A lone wildcard matches every stroke-index entry; wait for one more
         // key so the broadest possible scan is never performed on the first tap.
-        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '1') {
+        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '8') {
             candidates = Collections.emptyList();
             engineCandidates = Collections.emptyList();
             topUnits = "";
