@@ -29,9 +29,15 @@ public final class StrokeIndex {
     }
 
     private final Entry[] entries;
+    private final Map<Integer, List<Entry>> entriesByTokenId;
 
     private StrokeIndex(List<Entry> entries) {
         this.entries = entries.toArray(new Entry[0]);
+        this.entriesByTokenId = new java.util.HashMap<>();
+        for (Entry entry : this.entries) {
+            this.entriesByTokenId.computeIfAbsent(
+                    entry.tokenId, ignored -> new ArrayList<>()).add(entry);
+        }
     }
 
     public static StrokeIndex load(InputStream input, TokenIdLookup lookup)
@@ -81,9 +87,17 @@ public final class StrokeIndex {
 
         List<Integer> result = new ArrayList<>();
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
-        for (Entry entry : entries) {
-            if (matchesPrefix(entry.code, prefix) && seen.add(entry.tokenId)) {
-                result.add(entry.tokenId);
+        if (prefix.indexOf('1') < 0) {
+            int low = lowerBound(prefix);
+            for (int i = low; i < entries.length && entries[i].code.startsWith(prefix); i++) {
+                Entry entry = entries[i];
+                if (seen.add(entry.tokenId)) result.add(entry.tokenId);
+            }
+        } else {
+            for (Entry entry : entries) {
+                if (matchesPrefix(entry.code, prefix) && seen.add(entry.tokenId)) {
+                    result.add(entry.tokenId);
+                }
             }
         }
         int[] ids = new int[result.size()];
@@ -94,11 +108,24 @@ public final class StrokeIndex {
     /** True when this token's complete stroke sequence matches the entered code. */
     public boolean isExactMatch(String code, int tokenId) {
         if (!isValidQuery(code) || tokenId <= 0) return false;
-        for (Entry entry : entries) {
-            if (entry.tokenId == tokenId && entry.code.length() == code.length()
+        List<Entry> tokenEntries = entriesByTokenId.get(tokenId);
+        if (tokenEntries == null) return false;
+        for (Entry entry : tokenEntries) {
+            if (entry.code.length() == code.length()
                     && matchesPrefix(entry.code, code)) return true;
         }
         return false;
+    }
+
+    private int lowerBound(String prefix) {
+        int low = 0;
+        int high = entries.length;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (entries[mid].code.compareTo(prefix) < 0) low = mid + 1;
+            else high = mid;
+        }
+        return low;
     }
 
     private static boolean matchesPrefix(String fullCode, String query) {
