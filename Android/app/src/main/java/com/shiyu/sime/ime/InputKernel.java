@@ -1684,6 +1684,7 @@ public class InputKernel {
 
     private void handlePunctuation(String text) {
         if (text == null || text.isEmpty()) return;
+        dismissStrokePredictions();
         if (mode == KeyboardMode.ENGLISH && englishBuffer.length() > 0) {
             commitEnglishBuffer();
         }
@@ -1982,6 +1983,7 @@ public class InputKernel {
 
     private void switchModeInternal(KeyboardMode next) {
         if (next == mode) return;
+        dismissStrokePredictions();
         // Only remember "real" input modes as previousMode, so TO_BACK from
         // NUMBER/SYMBOL/EMOJI/SETTINGS/CLIPBOARD returns to CHINESE or ENGLISH.
         if (mode != KeyboardMode.NUMBER
