@@ -27,6 +27,11 @@ public interface Decoder {
      */
     DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit);
 
+    /** Independent stroke-code lookup scored by the native language model. */
+    default DecodeResult[] decodeStrokeCandidates(String code, int[] contextIds) {
+        return new DecodeResult[0];
+    }
+
     /** Cached full-input lattice candidates for a confirmed pinyin run; null on cache miss. */
     default DecodeResult[] decodeManualRunFromCache(String joinedRun) { return null; }
 
