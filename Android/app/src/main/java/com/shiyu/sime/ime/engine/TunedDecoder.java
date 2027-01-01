@@ -72,6 +72,11 @@ public final class TunedDecoder implements Decoder {
                         merge(orig, extras)))))));
     }
 
+    @Override
+    public DecodeResult[] decodeStrokeCandidates(String code, int[] contextIds) {
+        return base.decodeStrokeCandidates(code, contextIds);
+    }
+
     // ===== Nine-key =====
 
     @Override

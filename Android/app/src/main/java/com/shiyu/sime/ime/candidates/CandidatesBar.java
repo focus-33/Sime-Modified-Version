@@ -541,6 +541,9 @@ public class CandidatesBar extends FrameLayout {
         activeView.setVisibility(VISIBLE);
     }
 
+    /** Names of the strokes on keys 2–9, matching the T9 key labels. */
+    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
+
     /**
      * Build the preedit display: committed hanzi (from selections) +
      * space + annotated remaining buffer. The "confirmed" prefix —
@@ -553,6 +556,16 @@ public class CandidatesBar extends FrameLayout {
         String committed = state.committedText();
         if (!committed.isEmpty()) {
             sb.append(committed).append(' ');
+        }
+        // Stroke mode: the buffer holds key codes; show the stroke names.
+        if (snap.strokeInputMode) {
+            for (int i = 0; i < state.buffer.length(); i++) {
+                int key = state.buffer.charAt(i) - '2';
+                if (key >= 0 && key < STROKE_NAMES.length()) {
+                    sb.append(STROKE_NAMES.charAt(key));
+                }
+            }
+            return sb.toString();
         }
         int annotStart = sb.length();
         String units = snap.topUnits != null ? snap.topUnits : "";
