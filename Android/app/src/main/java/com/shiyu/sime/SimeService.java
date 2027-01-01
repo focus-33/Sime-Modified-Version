@@ -1,6 +1,8 @@
 package com.shiyu.sime;
 
 import android.inputmethodservice.InputMethodService;
+import android.app.ActivityOptions;
+import android.content.Intent;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -41,6 +43,37 @@ public class SimeService extends InputMethodService
 
     private static final String TAG = "SimeIME";
     private static SimeService activeService;
+
+    public static SimeService getActiveService() {
+        return activeService;
+    }
+
+    /** Launch the settings page as a real Activity so Android can animate the host window too. */
+    public void openSettingsPage() {
+        Intent intent = new Intent(this, SettingsPageActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ActivityOptions options = ActivityOptions.makeCustomAnimation(
+                this, R.anim.settings_push_enter, R.anim.settings_push_exit);
+        startActivity(intent, options.toBundle());
+    }
+
+    public void applySettingsLayout(com.shiyu.sime.ime.ChineseLayout layout) {
+        if (kernel != null && layout != null) kernel.setChineseLayout(layout);
+    }
+
+    public void applySettingsTraditional(boolean enabled) {
+        if (kernel != null) kernel.setTraditionalEnabled(enabled);
+        if (inputView != null) inputView.setTraditionalActive(enabled);
+    }
+
+    /** Restore the keyboard as soon as the host editor regains focus during the return transition. */
+    public void restoreImeAfterSettings() {
+        idleHandler.postDelayed(() -> {
+            if (getCurrentInputConnection() != null) {
+                requestShowSelf(android.view.inputmethod.InputMethod.SHOW_EXPLICIT);
+            }
+        }, 0L);
+    }
 
     private SimeEngine engine;
     private InputKernel kernel;
@@ -121,6 +154,9 @@ public class SimeService extends InputMethodService
     }
 
     private boolean firstInputViewLogged;
+    private boolean settingsWindowExpanded;
+    private static final long SETTINGS_WINDOW_EXPAND_DELAY_MS = 50L;
+    private Runnable pendingSettingsExpansion;
     /** How long the keyboard must stay hidden before memory is released. */
     private static final long IDLE_RELEASE_DELAY_MS = 8000L;
     private final android.os.Handler idleHandler =
@@ -140,7 +176,73 @@ public class SimeService extends InputMethodService
         idleHandler.postDelayed(allocatorPurgeAfterViewRelease, 1500L);
     };
 
-        @Override
+        /** Expand the IME window before showing the full-screen settings popup. */
+    public void setSettingsWindowExpanded(boolean expanded) {
+        setSettingsWindowExpanded(expanded, null);
+    }
+
+    /**
+     * Wait for the IME decor to finish expanding before showing the settings popup.
+     * This keeps the popup display-sized without racing the IME window layout.
+     */
+    public void setSettingsWindowExpanded(boolean expanded, Runnable afterExpanded) {
+        settingsWindowExpanded = expanded;
+        if (pendingSettingsExpansion != null) {
+            idleHandler.removeCallbacks(pendingSettingsExpansion);
+            pendingSettingsExpansion = null;
+        }
+        if (!expanded) {
+            applyImeWindowHeight(false);
+            return;
+        }
+
+        pendingSettingsExpansion = () -> {
+            pendingSettingsExpansion = null;
+            if (!settingsWindowExpanded) return;
+
+            android.view.Window window = getWindow().getWindow();
+            if (window == null) {
+                if (afterExpanded != null) afterExpanded.run();
+                return;
+            }
+
+            android.view.View decor = window.getDecorView();
+            final int oldHeight = decor.getHeight();
+            final boolean[] completed = {false};
+            final android.view.View.OnLayoutChangeListener[] listener = new
+                    android.view.View.OnLayoutChangeListener[1];
+            Runnable complete = () -> {
+                if (completed[0]) return;
+                completed[0] = true;
+                decor.removeOnLayoutChangeListener(listener[0]);
+                if (afterExpanded != null) afterExpanded.run();
+            };
+            listener[0] = (view, left, top, right, bottom,
+                           oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (bottom - top != oldHeight) {
+                    decor.postOnAnimation(complete);
+                }
+            };
+            decor.addOnLayoutChangeListener(listener[0]);
+
+            applyImeWindowHeight(true);
+            if (decor.getHeight() != oldHeight) {
+                decor.postOnAnimation(complete);
+            }
+            decor.postDelayed(() -> decor.postOnAnimation(complete), 300L);
+        };
+        idleHandler.postDelayed(pendingSettingsExpansion, SETTINGS_WINDOW_EXPAND_DELAY_MS);
+    }
+
+    private void applyImeWindowHeight(boolean expanded) {
+        android.view.Window window = getWindow().getWindow();
+        if (window == null) return;
+        window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                expanded ? android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        : android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
     public void onWindowHidden() {
         if (translationMode) exitTranslationMode(false);
         super.onWindowHidden();

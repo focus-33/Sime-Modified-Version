@@ -42,8 +42,10 @@ public class SettingsKeyboardView extends KeyboardView {
         void onOpenPanel(String panelKey);
     }
 
+    public static final String PANEL_CLIPBOARD = "clipboard";
     public static final String PANEL_TEXT_EDIT = "textedit";
     public static final String PANEL_LANGUAGE_MODELS = "language_models";
+    public static final String PANEL_FUZZY_PINYIN_SETTINGS = "fuzzy_pinyin_settings";
 
     private OnLayoutChangedListener layoutListener;
     private OnExitListener exitListener;
@@ -52,7 +54,6 @@ public class SettingsKeyboardView extends KeyboardView {
 
     private final SimePrefs prefs;
     private final List<SettingItem> settings = new ArrayList<>();
-    private boolean fuzzySettingsPage;
 
     private static final class SettingItem {
         final String label;
@@ -104,37 +105,18 @@ public class SettingsKeyboardView extends KeyboardView {
         settings.add(new SettingItem("全键模式", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
-        settings.add(new SettingItem("模糊拼音设置", this::renderFuzzyPinyinSettings, false));
+        settings.add(new SettingItem("模糊拼音设置", () -> openPanel(PANEL_FUZZY_PINYIN_SETTINGS), false));
         settings.add(new SettingItem("语言模型管理", () -> openPanel(PANEL_LANGUAGE_MODELS), false));
         renderTop();
     }
 
-    /** Back returns from the fuzzy-pinyin subpage, otherwise exits settings. */
+    /** Back exits the settings root; fuzzy-pinyin settings use a separate full-screen page. */
     public void goBack() {
-        if (fuzzySettingsPage) {
-            renderTop();
-        } else if (exitListener != null) {
-            exitListener.onExitSettings();
-        }
+        if (exitListener != null) exitListener.onExitSettings();
     }
 
     private void renderTop() {
-        fuzzySettingsPage = false;
         renderPage("设置", settings);
-    }
-
-    private void renderFuzzyPinyinSettings() {
-        fuzzySettingsPage = true;
-        List<SettingItem> categories = new ArrayList<>();
-        categories.add(new SettingItem("eng=en", null, true,
-                FuzzyPinyinRules.CATEGORY_EN_ENG));
-        categories.add(new SettingItem("ying=yin", null, true,
-                FuzzyPinyinRules.CATEGORY_IN_ING));
-        categories.add(new SettingItem("ong=iong", null, true,
-                FuzzyPinyinRules.CATEGORY_ONG_IONG));
-        categories.add(new SettingItem("ong=un", null, true,
-                FuzzyPinyinRules.CATEGORY_ONG_UN));
-        renderPage("模糊拼音设置", categories);
     }
 
     private void renderPage(String pageTitle, List<SettingItem> items) {

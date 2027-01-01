@@ -39,7 +39,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
     private KeyboardView currentKeyboard;
     private ExpandedCandidatesView expandedView;
     private InputKernel kernel;
-    private com.shiyu.sime.ime.translation.LanguageModelManagerActivity modelManagerView;
 
     /** Selects the compact common-emoji panel for the next EMOJI mode build. */
     private boolean emojiCommonOnlyForNextBuild = false;
@@ -112,14 +111,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     public CandidatesBar getCandidatesBar() {
         return candidatesBar;
-    }
-
-    /** Show the language model manager in a floating window attached to the IME view. */
-    private void showLanguageModelManager() {
-        if (modelManagerView != null) return;
-        modelManagerView = new com.shiyu.sime.ime.translation.LanguageModelManagerActivity(
-                getContext(), this, () -> modelManagerView = null);
-        modelManagerView.start();
     }
 
     /** [PD-V18] Connects candidate dragging to the bar, the panel and the kernel. */
@@ -219,8 +210,9 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
             }
             @Override public void onEnglishLiteralCommit() { kernel.onEnglishLiteralCommit(); }
             @Override public void onSettingsClick() {
-                if (shownMode == KeyboardMode.SETTINGS) kernel.onKey(SimeKey.toBack());
-                else kernel.switchMode(KeyboardMode.SETTINGS);
+                if (getContext() instanceof com.shiyu.sime.SimeService) {
+                    ((com.shiyu.sime.SimeService) getContext()).openSettingsPage();
+                }
             }
             @Override public void onShortcutClick(String key) { handleShortcut(key); }
             @Override public void onTranslationClick() {
@@ -242,16 +234,16 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (candidatesBar != null) candidatesBar.setTranslationActive(active);
     }
 
+    public void setTraditionalActive(boolean active) {
+        if (candidatesBar != null) candidatesBar.setTraditionalActive(active);
+    }
+
     public void setOnHideRequest(Runnable r) {
         this.onHideRequest = (r != null) ? r : () -> {};
     }
 
     /** Consume the hardware/system Back key while a temporary keyboard panel is open. */
     public boolean handleSystemBack() {
-        if (modelManagerView != null) {
-            modelManagerView.close();
-            return true;
-        }
         if (kernel == null) return false;
         // Back cancels either way of entering the temporary 以词定字 state.
         // Keep the decoded candidate list intact so the original first candidate is restored.
@@ -268,17 +260,8 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (currentKeyboard instanceof PickerPanelView) {
             return ((PickerPanelView) currentKeyboard).handleSystemBack();
         }
-        if (!(currentKeyboard instanceof SettingsKeyboardView)
-                && !isTemporaryBackPanel(currentKeyboard)) {
-            return false;
-        }
-        if (currentKeyboard instanceof SettingsKeyboardView) {
-            // Preserve the settings navigation stack: Back pops one settings layer,
-            // and exits to the previous keyboard only when already at the root.
-            onSettingsBack();
-        } else {
-            kernel.onKey(SimeKey.toBack());
-        }
+        if (!isTemporaryBackPanel(currentKeyboard)) return false;
+        kernel.onKey(SimeKey.toBack());
         return true;
     }
 
@@ -300,17 +283,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
 
     /**
      * Called when the user taps the ← icon on the candidates bar
-     * (which only appears in settings mode). Pops one settings layer;
-     * the SettingsKeyboardView decides whether to exit when the stack
-     * is at the root.
+     * while settings mode is active. The settings page exits to the previous keyboard.
      */
     private void onSettingsBack() {
-        if (currentKeyboard instanceof SettingsKeyboardView) {
-            ((SettingsKeyboardView) currentKeyboard).goBack();
-        } else if (isTemporaryBackPanel(currentKeyboard)) {
-            // Sub-panel back: return to whatever the user came from
-            // (typically CHINESE) by routing through TO_BACK like the
-            // settings exit does.
+        if (isTemporaryBackPanel(currentKeyboard)) {
             kernel.onKey(SimeKey.toBack());
         }
     }
@@ -571,22 +547,6 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         }
         if (next instanceof QwertyKeyboardView) {
             ((QwertyKeyboardView) next).setMode(mode);
-        }
-        if (next instanceof SettingsKeyboardView) {
-            SettingsKeyboardView sk = (SettingsKeyboardView) next;
-            sk.setOnLayoutChangedListener(picked -> kernel.setChineseLayout(picked));
-            sk.setOnExitListener(() -> kernel.onKey(SimeKey.toBack()));
-            sk.setOnTraditionalChangedListener(enabled -> {
-                kernel.setTraditionalEnabled(enabled);
-                candidatesBar.setTraditionalActive(enabled);
-            });
-            sk.setOnOpenPanelListener(panelKey -> {
-                if (SettingsKeyboardView.PANEL_TEXT_EDIT.equals(panelKey)) {
-                    kernel.switchMode(KeyboardMode.TEXT_EDIT);
-                } else if (SettingsKeyboardView.PANEL_LANGUAGE_MODELS.equals(panelKey)) {
-                    showLanguageModelManager();
-                }
-            });
         }
         if (next instanceof PickerPanelView) {
             PickerPanelView pp = (PickerPanelView) next;

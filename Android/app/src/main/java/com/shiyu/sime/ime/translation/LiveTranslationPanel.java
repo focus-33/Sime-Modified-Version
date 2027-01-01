@@ -281,8 +281,13 @@ public final class LiveTranslationPanel extends LinearLayout {
     }
 
     private void refreshLanguageLabels() {
-        sourceLanguageView.setText(OnDeviceTranslationManager.languageName(sourceLanguage));
+        sourceLanguageView.setText(sourceLanguageName(sourceLanguage));
         targetLanguageView.setText(OnDeviceTranslationManager.languageName(targetLanguage) + "  ▾");
+    }
+
+    private String sourceLanguageName(String language) {
+        if ("zh-CN".equals(language)) return "中文";
+        return OnDeviceTranslationManager.languageName(language);
     }
 
     private void swapLanguages() {
@@ -322,7 +327,9 @@ public final class LiveTranslationPanel extends LinearLayout {
         String current = source ? sourceLanguage : targetLanguage;
         for (int i = 0; i < choices.size(); i++) {
             String choice = choices.get(i);
-            labels.add(OnDeviceTranslationManager.languageName(choice));
+            labels.add(source
+                    ? sourceLanguageName(choice)
+                    : OnDeviceTranslationManager.languageName(choice));
             if (choice.equals(current)) selected = i;
         }
 
