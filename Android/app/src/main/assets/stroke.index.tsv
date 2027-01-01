@@ -1,3 +1,5 @@
+# Source: https://github.com/taishan1994/stroke2vec/blob/main/data/char_with_num_and_strokeid.json
+# stroke ID 0..31 to keypad: 2,3,5,4,6,8,7,7,9,9,8,7,7,9,9,9,7,9,7,8,7,9,7,9,4,7,9,2,7,9,9,9
 2	丶
 22	巜
 222	巛
