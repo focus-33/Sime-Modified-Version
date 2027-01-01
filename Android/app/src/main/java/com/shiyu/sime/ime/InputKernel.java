@@ -2008,6 +2008,16 @@ public class InputKernel {
         KeyboardMode target = (mode == KeyboardMode.ENGLISH)
                 ? KeyboardMode.CHINESE
                 : KeyboardMode.ENGLISH;
+        if (strokeInputMode && isChineseLike() && !state.buffer.isEmpty()) {
+            if (!candidates.isEmpty()) {
+                onHanziCandidatePickInternal(0);
+            } else {
+                resetInput();
+                candidates = Collections.emptyList();
+                fireSetComposingText("");
+                publish();
+            }
+        }
         // Flush any in-flight composition when leaving CHINESE.
         if (isChineseLike() && !state.buffer.isEmpty()) {
             String committed = state.committedText();
