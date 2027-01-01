@@ -103,7 +103,6 @@ public class SettingsKeyboardView extends KeyboardView {
     private void build() {
         setPadding(0, 0, 0, 0);
         settings.add(new SettingItem("全键模式", null, true));
-        settings.add(new SettingItem("剪切板", null, true));
         settings.add(new SettingItem("繁体中文", null, true));
         settings.add(new SettingItem("模糊拼音", null, true));
         settings.add(new SettingItem("模糊拼音设置", () -> openPanel(PANEL_FUZZY_PINYIN_SETTINGS), false));
