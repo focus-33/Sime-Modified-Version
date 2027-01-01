@@ -36,6 +36,8 @@ public:
     void Reset();
 
     float_t ScoreMove(Pos s, TokenID w, Pos& r) const;
+    std::vector<std::pair<TokenID, float_t>> NextTokens(
+        Pos& context, std::size_t num) const;
     void Back(Pos& pos) const;
     float_t UnknownPenalty() const;
 
