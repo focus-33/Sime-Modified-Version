@@ -238,6 +238,10 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         if (candidatesBar != null) candidatesBar.setTranslationActive(active);
     }
 
+    public void setTraditionalActive(boolean active) {
+        if (candidatesBar != null) candidatesBar.setTraditionalActive(active);
+    }
+
     public void setOnHideRequest(Runnable r) {
         this.onHideRequest = (r != null) ? r : () -> {};
     }
