@@ -379,20 +379,46 @@ std::vector<TokenID> Sime::TokenIdsForTexts(
     std::vector<TokenID> result(texts.size(), NotToken);
     if (!ready_ || texts.empty()) return result;
 
-    std::unordered_map<std::string, std::size_t> wanted;
+    std::unordered_map<char32_t, std::size_t> wanted;
     wanted.reserve(texts.size());
     for (std::size_t i = 0; i < texts.size(); ++i) {
-        if (!texts[i].empty()) wanted.emplace(texts[i], i);
+        const std::string& text = texts[i];
+        if (text.empty()) continue;
+        const auto* bytes = reinterpret_cast<const unsigned char*>(text.data());
+        char32_t cp = 0;
+        std::size_t length = 0;
+        if (bytes[0] < 0x80) {
+            cp = bytes[0];
+            length = 1;
+        } else if ((bytes[0] & 0xE0) == 0xC0) {
+            cp = bytes[0] & 0x1F;
+            length = 2;
+        } else if ((bytes[0] & 0xF0) == 0xE0) {
+            cp = bytes[0] & 0x0F;
+            length = 3;
+        } else if ((bytes[0] & 0xF8) == 0xF0) {
+            cp = bytes[0] & 0x07;
+            length = 4;
+        } else {
+            continue;
+        }
+        if (text.size() != length) continue;
+        bool valid = true;
+        for (std::size_t j = 1; j < length; ++j) {
+            if ((bytes[j] & 0xC0) != 0x80) { valid = false; break; }
+            cp = (cp << 6) | (bytes[j] & 0x3F);
+        }
+        if (valid) wanted.emplace(cp, i);
     }
-    std::vector<bool> has_sentence_initial(result.size(), false);
-    constexpr std::string_view kWordStart = "\xE2\x96\x81";
 
+    std::vector<bool> has_sentence_initial(result.size(), false);
     for (TokenID id = 1; id < dict_.TokenCount(); ++id) {
-        std::string text = TokenText(id);
-        const bool sentence_initial =
-            text.compare(0, kWordStart.size(), kWordStart) == 0;
-        if (sentence_initial) text.erase(0, kWordStart.size());
-        auto found = wanted.find(text);
+        const char32_t* token = dict_.TokenAt(id);
+        if (!token) continue;
+        const bool sentence_initial = *token == U'▁';
+        if (sentence_initial) ++token;
+        if (*token == 0 || token[1] != 0) continue;
+        auto found = wanted.find(*token);
         if (found == wanted.end()) continue;
         const std::size_t index = found->second;
         if (result[index] == NotToken
