@@ -128,11 +128,11 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         configureSettingsKeyboard(settings);
 
         DisplayMetrics display = getResources().getDisplayMetrics();
+        settings.setTranslationX(display.widthPixels);
         PopupWindow popup = new PopupWindow(
                 settings, display.widthPixels, display.heightPixels, true);
         popup.setBackgroundDrawable(new ColorDrawable(
                 SimeTheme.fromContext(getContext()).keyboardBackground));
-        popup.setAnimationStyle(android.R.style.Animation_Dialog);
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
         popup.setClippingEnabled(false);
@@ -143,6 +143,7 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
                 ((com.shiyu.sime.SimeService) getContext())
                         .setSettingsWindowExpanded(false);
             }
+            setVisibility(View.VISIBLE);
         });
 
         settingsPagePopup = popup;
@@ -150,8 +151,17 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         Runnable showSettingsPopup = () -> {
             if (settingsPagePopup != popup || !isAttachedToWindow()) return;
             popup.showAtLocation(this, Gravity.TOP | Gravity.START, 0, 0);
+            settings.postOnAnimation(() -> {
+                if (settingsPagePopup == popup && popup.isShowing()) {
+                    settings.animate().translationX(0f).setDuration(300L)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                }
+            });
         };
         if (getContext() instanceof com.shiyu.sime.SimeService) {
+            // Hide the keyboard panel before changing the IME window to full-screen.
+            setVisibility(View.INVISIBLE);
             ((com.shiyu.sime.SimeService) getContext())
                     .setSettingsWindowExpanded(true, showSettingsPopup);
         } else {
@@ -166,6 +176,11 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         } else {
             settingsPagePopup = null;
             candidatesBar.setSettingsMode(false);
+            if (getContext() instanceof com.shiyu.sime.SimeService) {
+                ((com.shiyu.sime.SimeService) getContext())
+                        .setSettingsWindowExpanded(false);
+            }
+            setVisibility(View.VISIBLE);
         }
     }
 
