@@ -246,6 +246,10 @@ public final class FuzzyPinyinDecoder implements Decoder {
         return results == null ? new DecodeResult[0] : results;
     }
 
+    @Override public DecodeResult[] nextTokens(int[] contextIds, int limit) {
+        return safe(base.nextTokens(contextIds, limit));
+    }
+
     @Override public DecodeResult[] getTokens(String prefix, int limit, boolean enOnly) {
         return safe(base.getTokens(prefix, limit, enOnly));
     }
