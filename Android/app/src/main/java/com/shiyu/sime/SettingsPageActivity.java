@@ -5,7 +5,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 
-import com.shiyu.sime.ime.ChineseLayout;
 import com.shiyu.sime.ime.keyboard.FuzzyPinyinSettingsActivity;
 import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
