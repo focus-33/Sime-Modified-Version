@@ -237,6 +237,11 @@ public final class TunedDecoder implements Decoder {
     // ===== English prefix completion: only hide blocked words =====
 
     @Override
+    public DecodeResult[] nextTokens(int[] contextIds, int limit) {
+        return dropBlocked(base.nextTokens(contextIds, limit));
+    }
+
+    @Override
     public DecodeResult[] getTokens(String prefix, int limit, boolean enOnly) {
         return dropBlocked(base.getTokens(prefix, limit, enOnly));
     }
