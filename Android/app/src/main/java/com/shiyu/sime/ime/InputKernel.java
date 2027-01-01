@@ -1402,7 +1402,7 @@ public class InputKernel {
             if (c < '2' || c > '9') return;
             state.buffer = state.buffer + c;
             state.cursor = state.buffer.length();
-            decodeStrokeAndPublish();
+            redecodeAndPublishCoalesced();
             return;
         }
         // Typing beyond a trailing group separator implicitly confirms the
@@ -1599,7 +1599,7 @@ public class InputKernel {
             } else {
                 state.buffer = state.buffer.substring(0, state.buffer.length() - 1);
                 state.cursor = state.buffer.length();
-                decodeStrokeAndPublish();
+                redecodeAndPublishCoalesced();
             }
             return;
         }
