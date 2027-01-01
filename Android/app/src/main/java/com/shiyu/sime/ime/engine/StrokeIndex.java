@@ -101,6 +101,22 @@ public final class StrokeIndex {
         return ids;
     }
 
+    /** True when this token's complete stroke sequence equals the entered code. */
+    public boolean isExactMatch(String code, int tokenId) {
+        if (code == null || code.isEmpty() || tokenId <= 0) return false;
+        int low = 0;
+        int high = entries.length;
+        while (low < high) {
+            int mid = low + (high - low) / 2;
+            if (entries[mid].code.compareTo(code) < 0) low = mid + 1;
+            else high = mid;
+        }
+        for (int i = low; i < entries.length && entries[i].code.equals(code); i++) {
+            if (entries[i].tokenId == tokenId) return true;
+        }
+        return false;
+    }
+
     private static boolean isValidCode(String code) {
         if (code.isEmpty()) return false;
         for (int i = 0; i < code.length(); i++) {
