@@ -22,7 +22,7 @@ import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
-import com.shiyu.sime.ime.translation.FuzzyPinyinSettingsActivity;
+import com.shiyu.sime.ime.keyboard.FuzzyPinyinSettingsActivity;
 
 import java.util.List;
 
