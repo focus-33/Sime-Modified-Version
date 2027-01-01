@@ -42,7 +42,7 @@
             android:name=".SettingsPageActivity"
             android:label="@string/app_name"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
-            android:taskAffinity="com.shiyu.sime.settings-page"
+            android:taskAffinity="com.shiyu.sime.settings_page"
             android:excludeFromRecents="true"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" />
