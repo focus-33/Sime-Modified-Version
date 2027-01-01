@@ -37,6 +37,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen settings page launched above the currently focused host app. -->
+        <activity
+            android:name=".SettingsPageActivity"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+            android:taskAffinity="com.shiyu.sime.settings-page"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" />
     </application>
 
 </manifest>
