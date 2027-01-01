@@ -1,14 +1,11 @@
 package com.shiyu.sime.ime;
 
 import android.content.Context;
-import android.graphics.drawable.ColorDrawable;
 import android.util.AttributeSet;
-import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupWindow;
 
 import com.shiyu.sime.ime.candidates.CandidatesBar;
 import com.shiyu.sime.ime.candidates.ExpandedCandidatesView;
@@ -18,11 +15,9 @@ import com.shiyu.sime.ime.keyboard.NumberKeyboardView;
 import com.shiyu.sime.ime.keyboard.PickerPanelView;
 import com.shiyu.sime.ime.keyboard.SimeKey;
 import com.shiyu.sime.ime.keyboard.QwertyKeyboardView;
-import com.shiyu.sime.ime.keyboard.SettingsKeyboardView;
 import com.shiyu.sime.ime.keyboard.SymbolKeyboardView;
 import com.shiyu.sime.ime.keyboard.T9KeyboardView;
 import com.shiyu.sime.ime.theme.SimeTheme;
-import com.shiyu.sime.ime.keyboard.FuzzyPinyinSettingsActivity;
 
 import java.util.List;
 
