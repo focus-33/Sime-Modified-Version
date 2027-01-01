@@ -80,14 +80,14 @@ public final class StrokeIndex {
     }
 
     /** Return token IDs whose stroke sequence matches the entered prefix.
-     * The digit '1' matches any one of the eight basic stroke classes.
+     * The digit '8' is a wildcard matching any one of the seven stroke classes.
      */
     public int[] findTokenIds(String prefix) {
         if (!isValidQuery(prefix) || entries.length == 0) return new int[0];
 
         List<Integer> result = new ArrayList<>();
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
-        if (prefix.indexOf('1') < 0) {
+        if (prefix.indexOf('8') < 0) {
             int low = lowerBound(prefix);
             for (int i = low; i < entries.length && entries[i].code.startsWith(prefix); i++) {
                 Entry entry = entries[i];
@@ -132,7 +132,7 @@ public final class StrokeIndex {
         if (fullCode.length() < query.length()) return false;
         for (int i = 0; i < query.length(); i++) {
             char expected = query.charAt(i);
-            if (expected != '1' && expected != fullCode.charAt(i)) return false;
+            if (expected != '8' && expected != fullCode.charAt(i)) return false;
         }
         return true;
     }
