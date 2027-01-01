@@ -149,9 +149,8 @@ public final class LanguageModelManagerActivity {
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
                     modelList.removeAllViews();
-                    addMessage("无法读取语言模型列表，请稍后刷新重试。");
+                    addMessage("无法读取语言模型列表，请稍后重试。");
                     Toast.makeText(context, "读取语言模型失败", Toast.LENGTH_SHORT).show();
                 });
     }
@@ -241,19 +240,16 @@ public final class LanguageModelManagerActivity {
     private void deleteModel(TranslateRemoteModel model) {
         if (loading || closed) return;
         loading = true;
-        refreshButton.setEnabled(false);
         RemoteModelManager.getInstance().deleteDownloadedModel(model)
                 .addOnSuccessListener(unused -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
                     Toast.makeText(context, "模型已删除", Toast.LENGTH_SHORT).show();
                     loadModels();
                 })
                 .addOnFailureListener(error -> {
                     if (closed) return;
                     loading = false;
-                    refreshButton.setEnabled(true);
                     Toast.makeText(context, "删除模型失败，请稍后重试", Toast.LENGTH_SHORT).show();
                 });
     }
