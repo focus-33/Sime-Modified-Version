@@ -1,6 +1,6 @@
 # Source: https://github.com/taishan1994/stroke2vec/blob/main/data/char_with_num_and_strokeid.json
 # Format: source stroke IDs encoded as two-digit hexadecimal values, followed by one character.
-# Key map by source stroke ID: 0=26,1=3,2=5,3=245,4=26,5=28,6=37,7=47,8=39,9=7,10=7,11=7,12=7,13=79,14=79,15=79,16=7,17=79,18=7,19=89,20=7,21=589,22=7,23=79,24=7,25=7,26=79,27=2,28=47,29=69,30=5,31=69.
+# Key map by source stroke ID: 0=26,1=3,2=5,3=245,4=26,5=28,6=37,7=47,8=39,9=7,10=7,11=7,12=7,13=79,14=79,15=79,16=7,17=79,18=7,19=589,20=7,21=589,22=7,23=79,24=7,25=7,26=79,27=2,28=47,29=69,30=5,31=69.
 # Wildcard 1 may consume one non-basic stroke (source ID 5..31) or be skipped; IDs 0..4 are not wildcard-eligible.
 # Exact two-key queries 12 and 17 do not skip the wildcard.
 00	丶
