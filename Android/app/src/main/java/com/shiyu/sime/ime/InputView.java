@@ -385,7 +385,8 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         boolean stateActive = state != null && !state.isEmpty();
         if (currentKeyboard instanceof T9KeyboardView) {
             T9KeyboardView t9 = (T9KeyboardView) currentKeyboard;
-            t9.setActive(stateActive, snap.pinyinAlts, firstDigitLetters(state));
+            t9.setActive(stateActive, snap.pinyinAlts, firstDigitLetters(state),
+                    snap.strokeKeyOptions);
             t9.setQuickPickerVisible(snap.inPunctuationPicker);
         }
         if (currentKeyboard instanceof QwertyKeyboardView) {

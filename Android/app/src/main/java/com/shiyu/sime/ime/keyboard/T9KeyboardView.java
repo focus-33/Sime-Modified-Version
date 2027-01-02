@@ -80,7 +80,7 @@ public class T9KeyboardView extends KeyboardView {
     };
 
     /** Max items in the left strip (pinyin alts + fallback letters). */
-    private static final int MAX_LEFT_ITEMS = 12;
+    private static final int MAX_LEFT_ITEMS = 32;
     private static final int LEFT_ITEM_HEIGHT_DP = 42;
 
     private LinearLayout leftStrip;
@@ -97,6 +97,7 @@ public class T9KeyboardView extends KeyboardView {
     private final boolean strokeMode;
     private List<InputKernel.PinyinAlt> pinyinAlts = java.util.Collections.emptyList();
     private String firstDigitLetters = "";
+    private String strokeKeyOptions = "";
     private boolean shiftLocked;
     private KeyView activeLetterKey;
     private String activeLetters = "";
@@ -133,11 +134,13 @@ public class T9KeyboardView extends KeyboardView {
 
     public void setActive(boolean active,
                            List<InputKernel.PinyinAlt> alts,
-                           String firstDigitLetters) {
+                           String firstDigitLetters,
+                           String strokeKeyOptions) {
         this.active = active;
         this.pinyinAlts = alts != null ? alts
                 : java.util.Collections.<InputKernel.PinyinAlt>emptyList();
         this.firstDigitLetters = firstDigitLetters != null ? firstDigitLetters : "";
+        this.strokeKeyOptions = strokeKeyOptions != null ? strokeKeyOptions : "";
         refreshDualStateKeys();
         populateLeftStrip();
     }
@@ -553,6 +556,19 @@ private void installDualStateHandlers() {
             for (int i = 0; i < IDLE_PUNC.length; i++) {
                 final String p = IDLE_PUNC[i];
                 setLeftItem(added++, p, () -> emit(SimeKey.punctuation(p)));
+            }
+            return;
+        }
+
+        // Stroke mode: show every stroke mapped to the most recently typed key.
+        // The ordered list is supplied from InputState.buffer via the kernel snapshot.
+        if (strokeMode) {
+            if (!strokeKeyOptions.isEmpty()) {
+                String[] strokes = strokeKeyOptions.split("、");
+                for (String stroke : strokes) {
+                    if (added >= MAX_LEFT_ITEMS) break;
+                    if (!stroke.isEmpty()) setLeftItem(added++, stroke, null);
+                }
             }
             return;
         }
