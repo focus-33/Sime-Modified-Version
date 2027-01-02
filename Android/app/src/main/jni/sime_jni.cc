@@ -568,24 +568,18 @@ Java_com_shiyu_sime_SimeEngine_nativeTokenIdsForTexts(
 
 JNIEXPORT jint JNICALL
 Java_com_shiyu_sime_SimeEngine_nativeScoreStrokeCandidates(
-    JNIEnv* env, jclass /*clazz*/, jintArray candidateIds, jintArray contextIds) {
+    JNIEnv* env, jclass /*clazz*/, jintArray candidateIds) {
     if (!g_sime || !g_sime->Ready() || !candidateIds) {
         g_results.clear();
         return 0;
     }
     const jsize candidateCount = env->GetArrayLength(candidateIds);
-    const jsize contextCount = contextIds ? env->GetArrayLength(contextIds) : 0;
     std::vector<jint> candidateValues(static_cast<std::size_t>(candidateCount));
-    std::vector<jint> contextValues(static_cast<std::size_t>(contextCount));
     if (candidateCount > 0) {
         env->GetIntArrayRegion(candidateIds, 0, candidateCount, candidateValues.data());
     }
-    if (contextCount > 0) {
-        env->GetIntArrayRegion(contextIds, 0, contextCount, contextValues.data());
-    }
     std::vector<sime::TokenID> candidates(candidateValues.begin(), candidateValues.end());
-    std::vector<sime::TokenID> context(contextValues.begin(), contextValues.end());
-    g_results = g_sime->ScoreStrokeCandidates(candidates, context);
+    g_results = g_sime->ScoreStrokeCandidates(candidates);
     return static_cast<jint>(g_results.size());
 }
 

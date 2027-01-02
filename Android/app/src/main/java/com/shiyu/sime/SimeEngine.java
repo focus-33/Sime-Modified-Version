@@ -65,7 +65,7 @@ public class SimeEngine {
     private static native int nativeGetTokens(String prefix, int limit, boolean enOnly);
     private static native int nativeNextTokens(int[] contextIds, int limit);
     private static native String[] nativeT9PinyinSyllables(String digits, int limit);
-    private static native int nativeScoreStrokeCandidates(int[] candidateIds, int[] contextIds);
+    private static native int nativeScoreStrokeCandidates(int[] candidateIds);
 
     // One JNI crossing transfers the complete result batch.
     private static native DecodeResult[] nativeReadResults();
@@ -285,32 +285,8 @@ public class SimeEngine {
         }
         int[] candidateIds = strokeIndex.findTokenIds(code);
         if (candidateIds.length == 0) return new DecodeResult[0];
-        int[] candidateLevels = strokeIndex.getMatchLevels(code, candidateIds);
-        java.util.HashMap<Integer, Integer> matchLevelByTokenId = new java.util.HashMap<>();
-        for (int i = 0; i < candidateIds.length && i < candidateLevels.length; i++) {
-            matchLevelByTokenId.put(candidateIds[i], candidateLevels[i]);
-        }
-        int count = nativeScoreStrokeCandidates(candidateIds,
-                contextIds != null ? contextIds : new int[0]);
-        DecodeResult[] results = readResults(count);
-        java.util.Arrays.sort(results, (left, right) -> {
-            int leftLevel = left.tokenIds.length > 0
-                    ? matchLevelByTokenId.getOrDefault(left.tokenIds[0], 0) : 0;
-            int rightLevel = right.tokenIds.length > 0
-                    ? matchLevelByTokenId.getOrDefault(right.tokenIds[0], 0) : 0;
-            if (leftLevel != rightLevel) return Integer.compare(leftLevel, rightLevel);
-
-            // Preserve the original ordering rules inside the standard-order group.
-            if (leftLevel == 0) {
-                boolean leftExact = left.tokenIds.length > 0
-                        && strokeIndex.isExactMatch(code, left.tokenIds[0]);
-                boolean rightExact = right.tokenIds.length > 0
-                        && strokeIndex.isExactMatch(code, right.tokenIds[0]);
-                if (leftExact != rightExact) return leftExact ? -1 : 1;
-            }
-            return Float.compare(right.score, left.score);
-        });
-        return results;
+        int count = nativeScoreStrokeCandidates(candidateIds);
+        return readResults(count);
     }
 
     /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
