@@ -112,9 +112,67 @@ public final class StrokeIndex {
                 result.add(entry.tokenId);
             }
         }
+
+        // Add bounded out-of-order matches after every standard-order match.
+        byte[][][] swapMemo = new byte[prefix.length() + 1]
+                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
+        int[][][] swapMemoStamp = new int[prefix.length() + 1]
+                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
+        int swapStamp = 0;
+        for (Entry entry : entries) {
+            if (seen.contains(entry.tokenId)) continue;
+            int swaps = minimumPrefixSwaps(entry.strokeIds, prefix,
+                    0, 0, MAX_TOLERANT_SWAPS,
+                    swapMemo, swapMemoStamp, ++swapStamp);
+            if (swaps > 0 && swaps <= MAX_TOLERANT_SWAPS
+                    && seen.add(entry.tokenId)) {
+                result.add(entry.tokenId);
+            }
+        }
+
         int[] ids = new int[result.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = result.get(i);
         return ids;
+    }
+
+    /**
+     * Return the best prefix-match tier for each supplied token ID:
+     * 0 = standard order, 1 = one adjacent transposition, 2 = bounded
+     * multi-position disorder, and -1 = no match.
+     */
+    public int[] getMatchLevels(String code, int[] tokenIds) {
+        if (!isValidQuery(code) || tokenIds == null || tokenIds.length == 0) {
+            return new int[0];
+        }
+        int[] levels = new int[tokenIds.length];
+        byte[][] orderedMemo = new byte[code.length() + 1][maxCodeLength + 1];
+        int[][] orderedMemoStamp = new int[code.length() + 1][maxCodeLength + 1];
+        byte[][][] swapMemo = new byte[code.length() + 1]
+                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
+        int[][][] swapMemoStamp = new int[code.length() + 1]
+                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
+        int stamp = 0;
+        for (int i = 0; i < tokenIds.length; i++) {
+            int best = MAX_TOLERANT_SWAPS + 1;
+            List<Entry> tokenEntries = entriesByTokenId.get(tokenIds[i]);
+            if (tokenEntries != null) {
+                for (Entry entry : tokenEntries) {
+                    int entryStamp = ++stamp;
+                    if (matchesPrefix(entry.strokeIds, code,
+                            orderedMemo, orderedMemoStamp, entryStamp)) {
+                        best = 0;
+                        break;
+                    }
+                    int swaps = minimumPrefixSwaps(entry.strokeIds, code,
+                            0, 0, MAX_TOLERANT_SWAPS,
+                            swapMemo, swapMemoStamp, entryStamp);
+                    if (swaps < best) best = swaps;
+                    if (best == 0) break;
+                }
+            }
+            levels[i] = best <= MAX_TOLERANT_SWAPS ? best : -1;
+        }
+        return levels;
     }
 
     /** True when this token's complete stroke sequence matches the entered code. */
@@ -175,6 +233,83 @@ public final class StrokeIndex {
         memoStamp[queryIndex][strokeIndex] = stamp;
         memo[queryIndex][strokeIndex] = (byte) (matched ? 1 : 2);
         return matched;
+    }
+
+    private static final int MAX_TOLERANT_SWAPS = 2;
+
+    /**
+     * Find the minimum number of bounded transpositions needed to match a
+     * prefix. Wildcard key '1' keeps its original skip/consume semantics and
+     * is deliberately excluded from transpositions.
+     */
+    private static int minimumPrefixSwaps(int[] strokeIds, String query,
+                                          int queryIndex, int strokeIndex,
+                                          int swapsRemaining,
+                                          byte[][][] memo, int[][][] memoStamp,
+                                          int stamp) {
+        if (queryIndex == query.length()) return strokeIndex > 0 ? 0 : 3;
+        if (memoStamp[queryIndex][strokeIndex][swapsRemaining] == stamp) {
+            return memo[queryIndex][strokeIndex][swapsRemaining] - 1;
+        }
+
+        final int noMatch = MAX_TOLERANT_SWAPS + 1;
+        int best = noMatch;
+        char expected = query.charAt(queryIndex);
+        if (expected == '1') {
+            boolean maySkip = !(query.length() == 2
+                    && (query.equals("12") || query.equals("17")));
+            if (maySkip) {
+                best = minimumPrefixSwaps(strokeIds, query,
+                        queryIndex + 1, strokeIndex, swapsRemaining,
+                        memo, memoStamp, stamp);
+            }
+            if (strokeIndex < strokeIds.length && strokeIds[strokeIndex] >= 5) {
+                int consumed = minimumPrefixSwaps(strokeIds, query,
+                        queryIndex + 1, strokeIndex + 1, swapsRemaining,
+                        memo, memoStamp, stamp);
+                if (consumed < best) best = consumed;
+            }
+        } else {
+            if (strokeIndex < strokeIds.length
+                    && keyMatches(strokeIds[strokeIndex], expected)) {
+                best = minimumPrefixSwaps(strokeIds, query,
+                        queryIndex + 1, strokeIndex + 1, swapsRemaining,
+                        memo, memoStamp, stamp);
+            }
+
+            if (swapsRemaining >= 1 && queryIndex + 1 < query.length()
+                    && strokeIndex + 1 < strokeIds.length
+                    && query.charAt(queryIndex + 1) != '1'
+                    && keyMatches(strokeIds[strokeIndex], query.charAt(queryIndex + 1))
+                    && keyMatches(strokeIds[strokeIndex + 1], expected)) {
+                int swapped = minimumPrefixSwaps(strokeIds, query,
+                        queryIndex + 2, strokeIndex + 2, swapsRemaining - 1,
+                        memo, memoStamp, stamp);
+                if (swapped < noMatch && swapped + 1 < best) {
+                    best = swapped + 1;
+                }
+            }
+
+            // One non-adjacent transposition across a single intervening stroke.
+            if (swapsRemaining >= 2 && queryIndex + 2 < query.length()
+                    && strokeIndex + 2 < strokeIds.length
+                    && query.charAt(queryIndex + 1) != '1'
+                    && query.charAt(queryIndex + 2) != '1'
+                    && keyMatches(strokeIds[strokeIndex], query.charAt(queryIndex + 2))
+                    && keyMatches(strokeIds[strokeIndex + 1], query.charAt(queryIndex + 1))
+                    && keyMatches(strokeIds[strokeIndex + 2], expected)) {
+                int swapped = minimumPrefixSwaps(strokeIds, query,
+                        queryIndex + 3, strokeIndex + 3, swapsRemaining - 2,
+                        memo, memoStamp, stamp);
+                if (swapped < noMatch && swapped + 2 < best) {
+                    best = swapped + 2;
+                }
+            }
+        }
+
+        memoStamp[queryIndex][strokeIndex][swapsRemaining] = stamp;
+        memo[queryIndex][strokeIndex][swapsRemaining] = (byte) (best + 1);
+        return best;
     }
 
     private static boolean keyMatches(int sourceStrokeId, char key) {
