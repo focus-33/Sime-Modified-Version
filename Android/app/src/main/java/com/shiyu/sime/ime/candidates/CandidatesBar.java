@@ -71,6 +71,8 @@ public class CandidatesBar extends FrameLayout {
     private LinearLayout idleView;
     private LinearLayout activeView;
     private TextView preeditView;
+    /** Legacy key labels used until the engine supplies the mapped stroke options. */
+    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
     private LinearLayout candidateContainer;
     private LockableHorizontalScrollView candidateScroll;
     private boolean expanded = false;
@@ -562,9 +564,25 @@ public class CandidatesBar extends FrameLayout {
         if (!committed.isEmpty()) {
             sb.append(committed).append(' ');
         }
-        // Stroke mode: show all stroke types mapped to the most recent key.
+        // Stroke mode: prefer all frequency-ordered strokes mapped to the last key.
+        // Keep the previous entered-key labels as a fallback while the engine loads.
         if (snap.strokeInputMode) {
-            return snap.strokeKeyOptions;
+            if (snap.strokeKeyOptions != null && !snap.strokeKeyOptions.isEmpty()) {
+                sb.append(snap.strokeKeyOptions);
+            } else {
+                for (int i = 0; i < state.buffer.length(); i++) {
+                    char code = state.buffer.charAt(i);
+                    if (code == '1') {
+                        sb.append(' ').append('？');
+                    } else {
+                        int key = code - '2';
+                        if (key >= 0 && key < STROKE_NAMES.length()) {
+                            sb.append(STROKE_NAMES.charAt(key));
+                        }
+                    }
+                }
+            }
+            return sb.toString();
         }
         int annotStart = sb.length();
         String units = snap.topUnits != null ? snap.topUnits : "";
