@@ -222,7 +222,7 @@ public final class StrokeIndex {
                     }
                     if (entry.spatialStrokeIds != null
                             && matchesPrefix(entry.spatialStrokeIds, code,
-                                    memo, memoStamp, entryStamp)) {
+                                    memo, memoStamp, ++stamp)) {
                         best = 1;
                     }
                 }
