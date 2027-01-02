@@ -29,7 +29,7 @@ public final class StrokeIndex {
 
     /** Allowed keyboard keys for each source stroke ID (0..31). */
     private static final String[] KEYS_BY_SOURCE_ID = {
-            "268", "3", "5", "245", "26", "28", "37", "47",
+            "268", "3", "5", "245", "26", "128", "37", "47",
             "39", "7", "7", "7", "7", "79", "79", "79",
             "7", "79", "7", "589", "7", "589", "7", "79",
             "7", "7", "79", "27", "47", "69", "5", "69"
@@ -78,8 +78,7 @@ public final class StrokeIndex {
         if (key < '1' || key > '9') return "";
         List<Integer> strokeIds = new ArrayList<>();
         for (int i = 0; i < KEYS_BY_SOURCE_ID.length; i++) {
-            boolean matchesKey = key == '1' ? i >= 5
-                    : KEYS_BY_SOURCE_ID[i].indexOf(key) >= 0;
+            boolean matchesKey = KEYS_BY_SOURCE_ID[i].indexOf(key) >= 0;
             if (matchesKey) strokeIds.add(i);
         }
         Collections.sort(strokeIds, (left, right) -> {
