@@ -39,11 +39,14 @@ public final class StrokeIndex {
         final String encodedStrokeIds;
         final int[] strokeIds;
         final int tokenId;
+        final int[] spatialStrokeIds;
 
-        Entry(String encodedStrokeIds, int[] strokeIds, int tokenId) {
+        Entry(String encodedStrokeIds, int[] strokeIds, int tokenId,
+              int[] spatialStrokeIds) {
             this.encodedStrokeIds = encodedStrokeIds;
             this.strokeIds = strokeIds;
             this.tokenId = tokenId;
+            this.spatialStrokeIds = spatialStrokeIds;
         }
     }
 
@@ -94,6 +97,12 @@ public final class StrokeIndex {
 
     public static StrokeIndex load(InputStream input, TokenIdLookup lookup)
             throws IOException {
+        return load(input, null, lookup);
+    }
+
+    /** Load the standard stroke index and optional per-stroke position bounds. */
+    public static StrokeIndex load(InputStream input, InputStream positionInput,
+                                   TokenIdLookup lookup) throws IOException {
         if (input == null || lookup == null) return new StrokeIndex(Collections.emptyList());
 
         List<String[]> raw = new ArrayList<>();
@@ -115,6 +124,25 @@ public final class StrokeIndex {
             }
         }
 
+        Map<String, byte[]> positionBounds = new java.util.HashMap<>();
+        if (positionInput != null) {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(positionInput, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isEmpty() || line.charAt(0) == '#') continue;
+                    int tab = line.indexOf('\t');
+                    if (tab <= 0 || tab == line.length() - 1) continue;
+                    String text = line.substring(0, tab);
+                    String encodedBounds = line.substring(tab + 1);
+                    if (text.codePointCount(0, text.length()) != 1
+                            || encodedBounds.isEmpty()
+                            || (encodedBounds.length() % 8) != 0) continue;
+                    positionBounds.put(text, decodePositionBounds(encodedBounds));
+                }
+            }
+        }
+
         String[] texts = textIndexes.keySet().toArray(new String[0]);
         int[] ids = lookup.lookup(texts);
         if (ids == null || ids.length != texts.length) {
@@ -126,7 +154,12 @@ public final class StrokeIndex {
             int index = textIndexes.get(row[1]);
             int tokenId = ids[index];
             if (tokenId > 0) {
-                entries.add(new Entry(row[0], decodeStrokeIds(row[0]), tokenId));
+                int[] strokeIds = decodeStrokeIds(row[0]);
+                byte[] bounds = positionBounds.get(row[1]);
+                int[] spatialStrokeIds = bounds != null
+                        && bounds.length == strokeIds.length * 4
+                        ? buildSpatialStrokeOrder(strokeIds, bounds) : null;
+                entries.add(new Entry(row[0], strokeIds, tokenId, spatialStrokeIds));
             }
         }
         Collections.sort(entries, Comparator.comparing(e -> e.encodedStrokeIds));
@@ -151,19 +184,11 @@ public final class StrokeIndex {
             }
         }
 
-        // Add bounded out-of-order matches after every standard-order match.
-        byte[][][] swapMemo = new byte[prefix.length() + 1]
-                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
-        int[][][] swapMemoStamp = new int[prefix.length() + 1]
-                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
-        int swapStamp = 0;
+        // Add matches in the conservative spatial order after all standard matches.
         for (Entry entry : entries) {
-            if (seen.contains(entry.tokenId)) continue;
-            int swaps = minimumPrefixSwaps(entry.strokeIds, prefix,
-                    0, 0, MAX_TOLERANT_SWAPS,
-                    swapMemo, swapMemoStamp, ++swapStamp);
-            if (swaps > 0 && swaps <= MAX_TOLERANT_SWAPS
-                    && seen.add(entry.tokenId)) {
+            if (seen.contains(entry.tokenId) || entry.spatialStrokeIds == null) continue;
+            if (matchesPrefix(entry.spatialStrokeIds, prefix,
+                    memo, memoStamp, ++stamp) && seen.add(entry.tokenId)) {
                 result.add(entry.tokenId);
             }
         }
@@ -175,39 +200,34 @@ public final class StrokeIndex {
 
     /**
      * Return the best prefix-match tier for each supplied token ID:
-     * 0 = standard order, 1 = one adjacent transposition, and -1 = no match.
+     * 0 = standard stroke order, 1 = spatial order, and -1 = no match.
      */
     public int[] getMatchLevels(String code, int[] tokenIds) {
         if (!isValidQuery(code) || tokenIds == null || tokenIds.length == 0) {
             return new int[0];
         }
         int[] levels = new int[tokenIds.length];
-        byte[][] orderedMemo = new byte[code.length() + 1][maxCodeLength + 1];
-        int[][] orderedMemoStamp = new int[code.length() + 1][maxCodeLength + 1];
-        byte[][][] swapMemo = new byte[code.length() + 1]
-                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
-        int[][][] swapMemoStamp = new int[code.length() + 1]
-                [maxCodeLength + 1][MAX_TOLERANT_SWAPS + 1];
+        byte[][] memo = new byte[code.length() + 1][maxCodeLength + 1];
+        int[][] memoStamp = new int[code.length() + 1][maxCodeLength + 1];
         int stamp = 0;
         for (int i = 0; i < tokenIds.length; i++) {
-            int best = MAX_TOLERANT_SWAPS + 1;
+            int best = -1;
             List<Entry> tokenEntries = entriesByTokenId.get(tokenIds[i]);
             if (tokenEntries != null) {
                 for (Entry entry : tokenEntries) {
                     int entryStamp = ++stamp;
-                    if (matchesPrefix(entry.strokeIds, code,
-                            orderedMemo, orderedMemoStamp, entryStamp)) {
+                    if (matchesPrefix(entry.strokeIds, code, memo, memoStamp, entryStamp)) {
                         best = 0;
                         break;
                     }
-                    int swaps = minimumPrefixSwaps(entry.strokeIds, code,
-                            0, 0, MAX_TOLERANT_SWAPS,
-                            swapMemo, swapMemoStamp, entryStamp);
-                    if (swaps < best) best = swaps;
-                    if (best == 0) break;
+                    if (entry.spatialStrokeIds != null
+                            && matchesPrefix(entry.spatialStrokeIds, code,
+                                    memo, memoStamp, entryStamp)) {
+                        best = 1;
+                    }
                 }
             }
-            levels[i] = best <= MAX_TOLERANT_SWAPS ? best : -1;
+            levels[i] = best;
         }
         return levels;
     }
@@ -272,66 +292,105 @@ public final class StrokeIndex {
         return matched;
     }
 
-    private static final int MAX_TOLERANT_SWAPS = 1;
-
     /**
-     * Find the minimum number of bounded transpositions needed to match a
-     * prefix. Wildcard key '1' keeps its original skip/consume semantics and
-     * is deliberately excluded from transpositions.
+     * Build a stable spatial order from per-stroke bounds. A relation is added
+     * only when strokes are separated on one axis and clearly overlap on the
+     * perpendicular axis. Intersecting or diagonally separated bounds remain
+     * in their original relative order.
      */
-    private static int minimumPrefixSwaps(int[] strokeIds, String query,
-                                          int queryIndex, int strokeIndex,
-                                          int swapsRemaining,
-                                          byte[][][] memo, int[][][] memoStamp,
-                                          int stamp) {
-        if (queryIndex == query.length()) return strokeIndex > 0 ? 0 : 3;
-        if (memoStamp[queryIndex][strokeIndex][swapsRemaining] == stamp) {
-            return memo[queryIndex][strokeIndex][swapsRemaining] - 1;
-        }
+    private static int[] buildSpatialStrokeOrder(int[] strokeIds, byte[] bounds) {
+        int count = strokeIds.length;
+        if (count < 2 || bounds.length != count * 4) return null;
 
-        final int noMatch = MAX_TOLERANT_SWAPS + 1;
-        int best = noMatch;
-        char expected = query.charAt(queryIndex);
-        if (expected == '1') {
-            boolean maySkip = !(query.length() == 2
-                    && (query.equals("12") || query.equals("17")));
-            if (maySkip) {
-                best = minimumPrefixSwaps(strokeIds, query,
-                        queryIndex + 1, strokeIndex, swapsRemaining,
-                        memo, memoStamp, stamp);
-            }
-            if (strokeIndex < strokeIds.length && strokeIds[strokeIndex] >= 5) {
-                int consumed = minimumPrefixSwaps(strokeIds, query,
-                        queryIndex + 1, strokeIndex + 1, swapsRemaining,
-                        memo, memoStamp, stamp);
-                if (consumed < best) best = consumed;
-            }
-        } else {
-            if (strokeIndex < strokeIds.length
-                    && keyMatches(strokeIds[strokeIndex], expected)) {
-                best = minimumPrefixSwaps(strokeIds, query,
-                        queryIndex + 1, strokeIndex + 1, swapsRemaining,
-                        memo, memoStamp, stamp);
-            }
+        boolean[][] before = new boolean[count][count];
+        int[] indegree = new int[count];
+        for (int i = 0; i < count; i++) {
+            int iMinX = bounds[i * 4] & 0xff;
+            int iMinY = bounds[i * 4 + 1] & 0xff;
+            int iMaxX = bounds[i * 4 + 2] & 0xff;
+            int iMaxY = bounds[i * 4 + 3] & 0xff;
+            for (int j = i + 1; j < count; j++) {
+                int jMinX = bounds[j * 4] & 0xff;
+                int jMinY = bounds[j * 4 + 1] & 0xff;
+                int jMaxX = bounds[j * 4 + 2] & 0xff;
+                int jMaxY = bounds[j * 4 + 3] & 0xff;
 
-            if (swapsRemaining >= 1 && queryIndex + 1 < query.length()
-                    && strokeIndex + 1 < strokeIds.length
-                    && query.charAt(queryIndex + 1) != '1'
-                    && keyMatches(strokeIds[strokeIndex], query.charAt(queryIndex + 1))
-                    && keyMatches(strokeIds[strokeIndex + 1], expected)) {
-                int swapped = minimumPrefixSwaps(strokeIds, query,
-                        queryIndex + 2, strokeIndex + 2, swapsRemaining - 1,
-                        memo, memoStamp, stamp);
-                if (swapped < noMatch && swapped + 1 < best) {
-                    best = swapped + 1;
+                if (iMaxX < jMinX
+                        && projectionsClearlyOverlap(iMinY, iMaxY, jMinY, jMaxY)) {
+                    addSpatialEdge(before, indegree, i, j);
+                } else if (jMaxX < iMinX
+                        && projectionsClearlyOverlap(iMinY, iMaxY, jMinY, jMaxY)) {
+                    addSpatialEdge(before, indegree, j, i);
+                } else if (iMaxY < jMinY
+                        && projectionsClearlyOverlap(iMinX, iMaxX, jMinX, jMaxX)) {
+                    addSpatialEdge(before, indegree, i, j);
+                } else if (jMaxY < iMinY
+                        && projectionsClearlyOverlap(iMinX, iMaxX, jMinX, jMaxX)) {
+                    addSpatialEdge(before, indegree, j, i);
                 }
             }
-
         }
 
-        memoStamp[queryIndex][strokeIndex][swapsRemaining] = stamp;
-        memo[queryIndex][strokeIndex][swapsRemaining] = (byte) (best + 1);
-        return best;
+        int[] order = new int[count];
+        boolean[] used = new boolean[count];
+        boolean changed = false;
+        for (int position = 0; position < count; position++) {
+            int chosen = -1;
+            // Stable topological sort: among currently unconstrained strokes,
+            // retain the original standard stroke order.
+            for (int i = 0; i < count; i++) {
+                if (!used[i] && indegree[i] == 0) {
+                    chosen = i;
+                    break;
+                }
+            }
+            // Conflicting spatial constraints are ambiguous: do not reorder.
+            if (chosen < 0) return null;
+            order[position] = chosen;
+            used[chosen] = true;
+            if (chosen != position) changed = true;
+            for (int j = 0; j < count; j++) {
+                if (before[chosen][j]) indegree[j]--;
+            }
+        }
+        if (!changed) return null;
+
+        int[] reordered = new int[count];
+        for (int i = 0; i < count; i++) reordered[i] = strokeIds[order[i]];
+        return reordered;
+    }
+
+    private static void addSpatialEdge(boolean[][] before, int[] indegree,
+                                        int from, int to) {
+        if (!before[from][to]) {
+            before[from][to] = true;
+            indegree[to]++;
+        }
+    }
+
+    /** Require meaningful overlap, with a small tolerance for near-zero-width strokes. */
+    private static boolean projectionsClearlyOverlap(int aMin, int aMax,
+                                                       int bMin, int bMax) {
+        int overlap = Math.min(aMax, bMax) - Math.max(aMin, bMin);
+        if (overlap > 0) {
+            int smallerSpan = Math.min(aMax - aMin, bMax - bMin);
+            return smallerSpan <= 0 || overlap * 4 >= smallerSpan;
+        }
+        if (aMin == aMax && bMin == bMax) {
+            return Math.abs(aMin - bMin) <= 3;
+        }
+        if (aMin == aMax) return aMin >= bMin - 3 && aMin <= bMax + 3;
+        if (bMin == bMax) return bMin >= aMin - 3 && bMin <= aMax + 3;
+        return false;
+    }
+
+    private static byte[] decodePositionBounds(String encoded) {
+        byte[] bounds = new byte[encoded.length() / 2];
+        for (int i = 0; i < bounds.length; i++) {
+            bounds[i] = (byte) Integer.parseInt(
+                    encoded.substring(i * 2, i * 2 + 2), 16);
+        }
+        return bounds;
     }
 
     private static boolean keyMatches(int sourceStrokeId, char key) {
