@@ -1442,6 +1442,8 @@ public class InputKernel {
             fireCommitText("'");
             return;
         }
+        // The stroke-mode 1 key is a wildcard digit, never a separator.
+        if (strokeInputMode) return;
         // Mirror Linux sime.cc L493: only respond when buffer is non-empty.
         if (state.buffer.isEmpty()) return;
         // Collapse consecutive separators — two '\'' in a row would just
