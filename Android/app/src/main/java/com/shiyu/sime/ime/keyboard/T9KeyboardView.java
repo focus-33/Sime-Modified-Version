@@ -259,7 +259,15 @@ private void installDualStateHandlers() {
         topLeft.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS); // [PD-V16]
         topLeft.setListener((def, action) -> {
             if (strokeMode) {
-                if (action == KeyView.KeyAction.CLICK) emit(SimeKey.digit('1'));
+                if (action == KeyView.KeyAction.LONG_PRESS) {
+                    if (!active && emojiRequestListener != null) {
+                        emojiRequestListener.onOpenEmoji(true);
+                    }
+                    return;
+                }
+                if (action == KeyView.KeyAction.CLICK) {
+                    emit(active ? SimeKey.digit('1') : SimeKey.numPunctuation());
+                }
                 return;
             }
             if (action == KeyView.KeyAction.LONG_PRESS) {
