@@ -258,6 +258,10 @@ private void installDualStateHandlers() {
     if (topLeft != null) {
         topLeft.setLongPressDelayMs(KeyView.LONG_PRESS_DELAY_MS); // [PD-V16]
         topLeft.setListener((def, action) -> {
+            if (strokeMode) {
+                if (action == KeyView.KeyAction.CLICK) emit(SimeKey.digit('1'));
+                return;
+            }
             if (action == KeyView.KeyAction.LONG_PRESS) {
                 if (active) {
                     // While pinyin is being composed, preserve the original
@@ -515,8 +519,8 @@ private void installDualStateHandlers() {
         if (mainGrid == null) return;
         KeyView topLeft = mainGrid.findKeyById(T9Layout.ID_TOP_LEFT);
         if (topLeft != null) {
-            topLeft.setLabel(shiftLocked ? "大写" : (active ? "分词" : "@#"));
-            topLeft.setHighlighted(shiftLocked);
+            topLeft.setLabel(strokeMode ? "？" : (shiftLocked ? "大写" : (active ? "分词" : "@#")));
+            topLeft.setHighlighted(!strokeMode && shiftLocked);
         }
         KeyView enter = rightCol.findKeyById(T9Layout.ID_ENTER);
         if (enter != null) enter.setLabel(active ? "确定" : "换行");

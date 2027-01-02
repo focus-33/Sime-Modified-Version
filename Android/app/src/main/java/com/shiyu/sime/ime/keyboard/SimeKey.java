@@ -7,7 +7,7 @@ package com.shiyu.sime.ime.keyboard;
  * <p>The payload semantics depend on {@link #type}:
  * <ul>
  *   <li>LETTER: {@code ch} is the letter</li>
- *   <li>DIGIT: {@code ch} is '2'..'9'</li>
+ *   <li>DIGIT: {@code ch} is '2'..'9' (or '1' wildcard in stroke mode)</li>
  *   <li>PUNCTUATION: {@code text} is the punctuation to commit</li>
  *   <li>EDIT: {@code text} is the editing action name</li>
  *   <li>other types: payload unused</li>

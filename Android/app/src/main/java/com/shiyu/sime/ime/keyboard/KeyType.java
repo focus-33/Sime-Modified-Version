@@ -8,7 +8,7 @@ public enum KeyType {
     LETTER,
     /** A literal letter selected by the T9 long-press gesture (bypasses pinyin decoding). */
     DIRECT_LETTER,
-    /** A T9 digit key 2-9. */
+    /** A T9 digit key; stroke mode also uses 1 as its wildcard. */
     DIGIT,
     /** A T9 1-9 press-hold selecting the corresponding candidate for 以词定字. */
     WORD_TO_CHAR_CANDIDATE,

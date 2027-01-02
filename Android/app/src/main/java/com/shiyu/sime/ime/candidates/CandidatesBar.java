@@ -542,7 +542,7 @@ public class CandidatesBar extends FrameLayout {
     }
 
     /** Names of the strokes on keys 2–9, matching the T9 key labels. */
-    private static final String STROKE_NAMES = "点横撇竖捺折？钩";
+    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
 
     /**
      * Build the preedit display: committed hanzi (from selections) +
@@ -561,7 +561,7 @@ public class CandidatesBar extends FrameLayout {
         if (snap.strokeInputMode) {
             for (int i = 0; i < state.buffer.length(); i++) {
                 char code = state.buffer.charAt(i);
-                if (code == '8') {
+                if (code == '1') {
                     sb.append(' ').append('？');
                 } else {
                     int key = code - '2';

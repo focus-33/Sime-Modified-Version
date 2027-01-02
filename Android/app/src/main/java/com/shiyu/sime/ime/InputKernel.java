@@ -1404,7 +1404,7 @@ public class InputKernel {
         }
         if (strokeInputMode) {
             dismissStrokePredictions();
-            if (c < '2' || c > '9') return;
+            if (c < '1' || c > '9') return;
             state.buffer = state.buffer + c;
             state.cursor = state.buffer.length();
             redecodeAndPublishCoalesced();
@@ -1440,14 +1440,6 @@ public class InputKernel {
         }
         if (!isChineseLike()) {
             fireCommitText("'");
-            return;
-        }
-        // In stroke mode the 1-key confirms the best candidate for this character.
-        // The next stroke sequence then starts a new character.
-        if (strokeInputMode) {
-            if (!state.buffer.isEmpty() && !candidates.isEmpty()) {
-                onHanziCandidatePickInternal(0);
-            }
             return;
         }
         // Mirror Linux sime.cc L493: only respond when buffer is non-empty.
@@ -2144,9 +2136,9 @@ public class InputKernel {
             return;
         }
         state.cursor = state.buffer.length();
-        // A lone wildcard matches every stroke-index entry; wait for one more
-        // key so the broadest possible scan is never performed on the first tap.
-        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '8') {
+        // A lone wildcard can match only non-basic strokes. Wait for a following
+        // key so the broadest lookup is not performed on the first tap.
+        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '1') {
             candidates = Collections.emptyList();
             engineCandidates = Collections.emptyList();
             topUnits = "";
