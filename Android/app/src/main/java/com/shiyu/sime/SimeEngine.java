@@ -310,10 +310,7 @@ public class SimeEngine {
             }
             return Float.compare(right.score, left.score);
         });
-        // Match the existing decoder's practical candidate ceiling; the expanded
-        // grid creates one view per result and should not receive thousands.
-        return results.length > 200
-                ? java.util.Arrays.copyOf(results, 200) : results;
+        return results;
     }
 
     /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
