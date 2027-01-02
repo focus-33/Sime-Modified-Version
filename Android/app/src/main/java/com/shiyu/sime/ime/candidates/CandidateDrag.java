@@ -28,6 +28,8 @@ public final class CandidateDrag {
     public interface Host {
         /** Whether candidate tuning is currently possible. */
         boolean canDrag();
+        /** Whether a candidate long-press menu should provide haptic feedback. */
+        default boolean shouldHapticLongPressMenu() { return true; }
         /** Candidate index under a screen point, or -1. */
         int indexAt(float rawX, float rawY);
         /** True when the point is over the (closed) bar's ∨ button. */
@@ -109,7 +111,10 @@ public final class CandidateDrag {
                 if (dragging) return;
                 menuFired = true;
                 v.setPressed(false);
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                Host h = host;
+                if (h == null || h.shouldHapticLongPressMenu()) {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                }
                 onMenu.run();
             }
         };
