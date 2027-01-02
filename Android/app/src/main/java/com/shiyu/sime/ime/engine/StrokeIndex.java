@@ -96,7 +96,7 @@ public final class StrokeIndex {
                 }
             }
             int matched = 0;
-            for (int frequency : contextualFrequencies) matched += frequency;
+            for (int strokeId : strokeIds) matched += contextualFrequencies[strokeId];
             if (matched == 0) contextualFrequencies = null;
         }
         final int[] rankingFrequencies = contextualFrequencies != null
