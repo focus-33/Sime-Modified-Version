@@ -18,14 +18,22 @@ public final class StrokeIndex {
         int[] lookup(String[] texts);
     }
 
+    /** Allowed keyboard keys for each source stroke ID (0..31). */
+    private static final String[] KEYS_BY_SOURCE_ID = {
+            "26", "3", "5", "245", "26", "28", "37", "47",
+            "39", "7", "7", "7", "7", "79", "79", "79",
+            "7", "79", "7", "89", "7", "589", "7", "79",
+            "7", "7", "79", "2", "47", "69", "5", "69"
+    };
+
     private static final class Entry {
-        final String code;
-        final String wildcardMask;
+        final String encodedStrokeIds;
+        final int[] strokeIds;
         final int tokenId;
 
-        Entry(String code, String wildcardMask, int tokenId) {
-            this.code = code;
-            this.wildcardMask = wildcardMask;
+        Entry(String encodedStrokeIds, int[] strokeIds, int tokenId) {
+            this.encodedStrokeIds = encodedStrokeIds;
+            this.strokeIds = strokeIds;
             this.tokenId = tokenId;
         }
     }
@@ -41,7 +49,7 @@ public final class StrokeIndex {
         for (Entry entry : this.entries) {
             this.entriesByTokenId.computeIfAbsent(
                     entry.tokenId, ignored -> new ArrayList<>()).add(entry);
-            maxLength = Math.max(maxLength, entry.code.length());
+            maxLength = Math.max(maxLength, entry.strokeIds.length);
         }
         this.maxCodeLength = maxLength;
     }
@@ -56,18 +64,13 @@ public final class StrokeIndex {
                 new InputStreamReader(input, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                int firstTab = line.indexOf('\t');
-                int secondTab = firstTab < 0 ? -1 : line.indexOf('\t', firstTab + 1);
-                if (firstTab <= 0 || secondTab <= firstTab + 1
-                        || secondTab == line.length() - 1) continue;
-                String code = line.substring(0, firstTab);
-                String text = line.substring(firstTab + 1, secondTab);
-                String wildcardMask = line.substring(secondTab + 1);
-                if (!isValidCode(code)
-                        || code.length() != wildcardMask.length()
-                        || !isValidWildcardMask(wildcardMask)
+                int tab = line.indexOf('\t');
+                if (tab <= 0 || tab == line.length() - 1) continue;
+                String encodedIds = line.substring(0, tab);
+                String text = line.substring(tab + 1);
+                if (!isValidEncodedStrokeIds(encodedIds)
                         || text.codePointCount(0, text.length()) != 1) continue;
-                raw.add(new String[]{code, text, wildcardMask});
+                raw.add(new String[]{encodedIds, text});
                 if (!textIndexes.containsKey(text)) {
                     textIndexes.put(text, textIndexes.size());
                 }
@@ -84,35 +87,29 @@ public final class StrokeIndex {
         for (String[] row : raw) {
             int index = textIndexes.get(row[1]);
             int tokenId = ids[index];
-            if (tokenId > 0) entries.add(new Entry(row[0], row[2], tokenId));
+            if (tokenId > 0) {
+                entries.add(new Entry(row[0], decodeStrokeIds(row[0]), tokenId));
+            }
         }
-        Collections.sort(entries, Comparator.comparing((Entry e) -> e.code));
+        Collections.sort(entries, Comparator.comparing(e -> e.encodedStrokeIds));
         return new StrokeIndex(entries);
     }
 
     /** Return token IDs matching a stroke prefix. Key '1' matches one non-basic
-     * stroke (折、钩、提), or may be ignored to preserve matches without it.
+     * stroke (折、钩、提等), or may be ignored except for the exact queries 12/17.
      */
     public int[] findTokenIds(String prefix) {
         if (!isValidQuery(prefix) || entries.length == 0) return new int[0];
 
         List<Integer> result = new ArrayList<>();
         java.util.HashSet<Integer> seen = new java.util.HashSet<>();
-        if (prefix.indexOf('1') < 0) {
-            int low = lowerBound(prefix);
-            for (int i = low; i < entries.length && entries[i].code.startsWith(prefix); i++) {
-                Entry entry = entries[i];
-                if (seen.add(entry.tokenId)) result.add(entry.tokenId);
-            }
-        } else {
-            byte[][] memo = new byte[prefix.length() + 1][maxCodeLength + 1];
-            int[][] memoStamp = new int[prefix.length() + 1][maxCodeLength + 1];
-            int stamp = 0;
-            for (Entry entry : entries) {
-                if (matchesPrefix(entry.code, entry.wildcardMask, prefix,
-                        memo, memoStamp, ++stamp) && seen.add(entry.tokenId)) {
-                    result.add(entry.tokenId);
-                }
+        byte[][] memo = new byte[prefix.length() + 1][maxCodeLength + 1];
+        int[][] memoStamp = new int[prefix.length() + 1][maxCodeLength + 1];
+        int stamp = 0;
+        for (Entry entry : entries) {
+            if (matchesPrefix(entry.strokeIds, prefix, memo, memoStamp, ++stamp)
+                    && seen.add(entry.tokenId)) {
+                result.add(entry.tokenId);
             }
         }
         int[] ids = new int[result.size()];
@@ -129,69 +126,60 @@ public final class StrokeIndex {
         int[][] memoStamp = new int[code.length() + 1][maxCodeLength + 1];
         int stamp = 0;
         for (Entry entry : tokenEntries) {
-            if (matchesExact(entry.code, entry.wildcardMask, code,
-                    memo, memoStamp, ++stamp)) return true;
+            if (matchesExact(entry.strokeIds, code, memo, memoStamp, ++stamp)) return true;
         }
         return false;
     }
 
-    private int lowerBound(String prefix) {
-        int low = 0;
-        int high = entries.length;
-        while (low < high) {
-            int mid = (low + high) >>> 1;
-            if (entries[mid].code.compareTo(prefix) < 0) low = mid + 1;
-            else high = mid;
-        }
-        return low;
+    private static boolean matchesPrefix(int[] strokeIds, String query,
+                                         byte[][] memo, int[][] memoStamp, int stamp) {
+        return matches(strokeIds, query, 0, 0, memo, memoStamp, stamp, false);
     }
 
-    private static boolean matchesPrefix(String fullCode, String wildcardMask,
-                                         String query, byte[][] memo,
-                                         int[][] memoStamp, int stamp) {
-        return matches(fullCode, wildcardMask, query, 0, 0,
-                memo, memoStamp, stamp, false);
+    private static boolean matchesExact(int[] strokeIds, String query,
+                                        byte[][] memo, int[][] memoStamp, int stamp) {
+        return matches(strokeIds, query, 0, 0, memo, memoStamp, stamp, true);
     }
 
-    private static boolean matchesExact(String fullCode, String wildcardMask,
-                                        String query, byte[][] memo,
-                                        int[][] memoStamp, int stamp) {
-        return matches(fullCode, wildcardMask, query, 0, 0,
-                memo, memoStamp, stamp, true);
-    }
-
-    private static boolean matches(String fullCode, String wildcardMask,
-                                   String query, int queryIndex, int codeIndex,
+    private static boolean matches(int[] strokeIds, String query,
+                                   int queryIndex, int strokeIndex,
                                    byte[][] memo, int[][] memoStamp, int stamp,
                                    boolean exact) {
         if (queryIndex == query.length()) {
-            return exact ? codeIndex == fullCode.length() : codeIndex > 0;
+            return exact ? strokeIndex == strokeIds.length : strokeIndex > 0;
         }
-        if (memoStamp[queryIndex][codeIndex] == stamp) {
-            return memo[queryIndex][codeIndex] == 1;
+        if (memoStamp[queryIndex][strokeIndex] == stamp) {
+            return memo[queryIndex][strokeIndex] == 1;
         }
 
         boolean matched;
         char expected = query.charAt(queryIndex);
         if (expected == '1') {
-            matched = matches(fullCode, wildcardMask, query,
-                    queryIndex + 1, codeIndex, memo, memoStamp, stamp, exact);
-            if (!matched && codeIndex < fullCode.length()
-                    && wildcardMask.charAt(codeIndex) == '1') {
-                matched = matches(fullCode, wildcardMask, query,
-                        queryIndex + 1, codeIndex + 1,
+            boolean maySkip = !(query.length() == 2
+                    && (query.equals("12") || query.equals("17")));
+            matched = maySkip && matches(strokeIds, query,
+                    queryIndex + 1, strokeIndex, memo, memoStamp, stamp, exact);
+            if (!matched && strokeIndex < strokeIds.length
+                    && strokeIds[strokeIndex] >= 5) {
+                matched = matches(strokeIds, query,
+                        queryIndex + 1, strokeIndex + 1,
                         memo, memoStamp, stamp, exact);
             }
         } else {
-            matched = codeIndex < fullCode.length()
-                    && fullCode.charAt(codeIndex) == expected
-                    && matches(fullCode, wildcardMask, query,
-                            queryIndex + 1, codeIndex + 1,
+            matched = strokeIndex < strokeIds.length
+                    && keyMatches(strokeIds[strokeIndex], expected)
+                    && matches(strokeIds, query,
+                            queryIndex + 1, strokeIndex + 1,
                             memo, memoStamp, stamp, exact);
         }
-        memoStamp[queryIndex][codeIndex] = stamp;
-        memo[queryIndex][codeIndex] = (byte) (matched ? 1 : 2);
+        memoStamp[queryIndex][strokeIndex] = stamp;
+        memo[queryIndex][strokeIndex] = (byte) (matched ? 1 : 2);
         return matched;
+    }
+
+    private static boolean keyMatches(int sourceStrokeId, char key) {
+        return sourceStrokeId >= 0 && sourceStrokeId < KEYS_BY_SOURCE_ID.length
+                && KEYS_BY_SOURCE_ID[sourceStrokeId].indexOf(key) >= 0;
     }
 
     private static boolean isValidQuery(String code) {
@@ -203,20 +191,24 @@ public final class StrokeIndex {
         return true;
     }
 
-    private static boolean isValidCode(String code) {
-        if (code.isEmpty()) return false;
-        for (int i = 0; i < code.length(); i++) {
-            char c = code.charAt(i);
-            if (c < '2' || c > '9') return false;
+    private static boolean isValidEncodedStrokeIds(String encoded) {
+        if (encoded == null || encoded.isEmpty() || (encoded.length() & 1) != 0) {
+            return false;
+        }
+        for (int i = 0; i < encoded.length(); i += 2) {
+            int high = Character.digit(encoded.charAt(i), 16);
+            int low = Character.digit(encoded.charAt(i + 1), 16);
+            int id = (high << 4) | low;
+            if (high < 0 || low < 0 || id >= KEYS_BY_SOURCE_ID.length) return false;
         }
         return true;
     }
 
-    private static boolean isValidWildcardMask(String mask) {
-        for (int i = 0; i < mask.length(); i++) {
-            char c = mask.charAt(i);
-            if (c != '0' && c != '1') return false;
+    private static int[] decodeStrokeIds(String encoded) {
+        int[] ids = new int[encoded.length() / 2];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = Integer.parseInt(encoded.substring(i * 2, i * 2 + 2), 16);
         }
-        return true;
+        return ids;
     }
 }
