@@ -272,6 +272,12 @@ public class SimeEngine {
         return results;
     }
 
+    /** Return the frequency-ordered stroke names assigned to a keyboard key. */
+    public String strokeNamesForKey(char key) {
+        StrokeIndex index = strokeIndex;
+        return index != null ? index.getStrokeNamesForKey(key) : "";
+    }
+
     /** Score candidates found by the independent eight-key stroke index. */
     public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
         if (!ready || strokeIndex == null || code == null || code.isEmpty()) {

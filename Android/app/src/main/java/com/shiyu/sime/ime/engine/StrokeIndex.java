@@ -18,6 +18,15 @@ public final class StrokeIndex {
         int[] lookup(String[] texts);
     }
 
+    /** Human-readable names for source stroke IDs (0..31). */
+    private static final String[] STROKE_NAMES = {
+            "点", "横", "竖", "撇", "捺", "提", "横折", "横撇",
+            "横钩", "横折钩", "横折提", "横折弯", "横折折", "横斜钩",
+            "横折弯钩", "横撇弯钩", "横折折撇", "横折折折钩", "横折折折",
+            "竖提", "竖折", "竖钩", "竖弯", "竖弯钩", "竖折撇",
+            "竖折折", "竖折折钩", "撇点", "撇折", "斜钩", "弯钩", "卧钩"
+    };
+
     /** Allowed keyboard keys for each source stroke ID (0..31). */
     private static final String[] KEYS_BY_SOURCE_ID = {
             "268", "3", "5", "245", "26", "28", "37", "47",
@@ -41,17 +50,46 @@ public final class StrokeIndex {
     private final Entry[] entries;
     private final Map<Integer, List<Entry>> entriesByTokenId;
     private final int maxCodeLength;
+    private final int[] strokeFrequencies;
 
     private StrokeIndex(List<Entry> entries) {
         this.entries = entries.toArray(new Entry[0]);
         this.entriesByTokenId = new java.util.HashMap<>();
+        this.strokeFrequencies = new int[STROKE_NAMES.length];
         int maxLength = 0;
         for (Entry entry : this.entries) {
             this.entriesByTokenId.computeIfAbsent(
                     entry.tokenId, ignored -> new ArrayList<>()).add(entry);
             maxLength = Math.max(maxLength, entry.strokeIds.length);
+            for (int strokeId : entry.strokeIds) {
+                if (strokeId >= 0 && strokeId < strokeFrequencies.length) {
+                    strokeFrequencies[strokeId]++;
+                }
+            }
         }
         this.maxCodeLength = maxLength;
+    }
+
+    /** Return every stroke mapped to a key, ordered by corpus frequency. */
+    public String getStrokeNamesForKey(char key) {
+        if (key < '1' || key > '9') return "";
+        List<Integer> strokeIds = new ArrayList<>();
+        for (int i = 0; i < KEYS_BY_SOURCE_ID.length; i++) {
+            boolean matchesKey = key == '1' ? i >= 5
+                    : KEYS_BY_SOURCE_ID[i].indexOf(key) >= 0;
+            if (matchesKey) strokeIds.add(i);
+        }
+        Collections.sort(strokeIds, (left, right) -> {
+            int byFrequency = Integer.compare(
+                    strokeFrequencies[right], strokeFrequencies[left]);
+            return byFrequency != 0 ? byFrequency : Integer.compare(left, right);
+        });
+        StringBuilder result = new StringBuilder();
+        for (int strokeId : strokeIds) {
+            if (result.length() > 0) result.append("、");
+            result.append(STROKE_NAMES[strokeId]);
+        }
+        return result.toString();
     }
 
     public static StrokeIndex load(InputStream input, TokenIdLookup lookup)

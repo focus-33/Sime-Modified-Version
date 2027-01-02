@@ -507,6 +507,15 @@ public class CandidatesBar extends FrameLayout {
                         MAX_STRIP_CANDIDATES, -1);
             } else {
                 preeditView.setVisibility(VISIBLE);
+                if (snap.strokeInputMode) {
+                    preeditView.setSingleLine(false);
+                    preeditView.setEllipsize(null);
+                    preeditView.setMaxLines(Integer.MAX_VALUE);
+                } else {
+                    preeditView.setSingleLine(true);
+                    preeditView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    preeditView.setMaxLines(1);
+                }
                 preeditView.setText(stateActive ? buildPreedit(snap, state) : "");
                 // CN: pin candidates to top so they hug the preedit row.
                 candidateContainer.setGravity(Gravity.TOP);
@@ -541,9 +550,6 @@ public class CandidatesBar extends FrameLayout {
         activeView.setVisibility(VISIBLE);
     }
 
-    /** Names of the strokes on keys 2–9, matching the T9 key labels. */
-    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
-
     /**
      * Build the preedit display: committed hanzi (from selections) +
      * space + annotated remaining buffer. The "confirmed" prefix —
@@ -557,20 +563,9 @@ public class CandidatesBar extends FrameLayout {
         if (!committed.isEmpty()) {
             sb.append(committed).append(' ');
         }
-        // Stroke mode: the buffer holds key codes; show the stroke names.
+        // Stroke mode: show all stroke types mapped to the most recent key.
         if (snap.strokeInputMode) {
-            for (int i = 0; i < state.buffer.length(); i++) {
-                char code = state.buffer.charAt(i);
-                if (code == '1') {
-                    sb.append(' ').append('？');
-                } else {
-                    int key = code - '2';
-                    if (key >= 0 && key < STROKE_NAMES.length()) {
-                        sb.append(STROKE_NAMES.charAt(key));
-                    }
-                }
-            }
-            return sb.toString();
+            return snap.strokeKeyOptions;
         }
         int annotStart = sb.length();
         String units = snap.topUnits != null ? snap.topUnits : "";
