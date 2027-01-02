@@ -32,6 +32,11 @@ public interface Decoder {
         return new DecodeResult[0];
     }
 
+    /** All stroke names represented by a key, ordered by corpus frequency. */
+    default String strokeNamesForKey(char key) {
+        return "";
+    }
+
     /** Contextual next-token predictions used by stroke-mode associations. */
     default DecodeResult[] nextTokens(int[] contextIds, int limit) {
         return new DecodeResult[0];
