@@ -90,7 +90,6 @@ public class InputKernel {
         /** Candidate temporarily selected by the 250ms T9 以词定字 gesture; -1 when inactive. */
         public final int wordToCharCandidateIndex;
         public final boolean strokeInputMode;
-        public final String strokeKeyOptions;
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
                  List<PinyinAlt> pinyinAlts, String topUnits,
@@ -122,17 +121,6 @@ public class InputKernel {
                  KeyboardMode mode, ChineseLayout chineseLayout,
                  String englishBuffer, boolean inPunctuationPicker,
                  int wordToCharCandidateIndex, boolean strokeInputMode) {
-            this(state, candidates, pinyinAlts, topUnits, mode, chineseLayout,
-                    englishBuffer, inPunctuationPicker, wordToCharCandidateIndex,
-                    strokeInputMode, "");
-        }
-
-        public Snapshot(InputState state, List<DecodeResult> candidates,
-                 List<PinyinAlt> pinyinAlts, String topUnits,
-                 KeyboardMode mode, ChineseLayout chineseLayout,
-                 String englishBuffer, boolean inPunctuationPicker,
-                 int wordToCharCandidateIndex, boolean strokeInputMode,
-                 String strokeKeyOptions) {
             this.state = state;
             this.candidates = candidates;
             this.pinyinAlts = pinyinAlts;
@@ -143,7 +131,6 @@ public class InputKernel {
             this.inPunctuationPicker = inPunctuationPicker;
             this.wordToCharCandidateIndex = wordToCharCandidateIndex;
             this.strokeInputMode = strokeInputMode;
-            this.strokeKeyOptions = strokeKeyOptions != null ? strokeKeyOptions : "";
         }
     }
 
@@ -3721,9 +3708,6 @@ public class InputKernel {
     }
 
     private void publish() {
-        String strokeKeyOptions = strokeInputMode && !state.buffer.isEmpty()
-                ? decoder.strokeNamesForKey(state.buffer.charAt(state.buffer.length() - 1))
-                : "";
         Snapshot snap = new Snapshot(
                 state.copy(),
                 tradTransform(candidates),
@@ -3734,8 +3718,7 @@ public class InputKernel {
                 englishBuffer.toString(),
                 inPunctuationPicker,
                 wordToCharCandidateIndex,
-                strokeInputMode,
-                strokeKeyOptions);
+                strokeInputMode);
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
         });
