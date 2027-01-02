@@ -120,6 +120,9 @@ public class InputView extends FrameLayout implements InputKernel.StateObserver 
         @Override public boolean canDrag() {
             return kernel != null && kernel.canTuneCandidates();
         }
+        @Override public boolean shouldHapticLongPressMenu() {
+            return lastSnapshot == null || !lastSnapshot.strokeInputMode;
+        }
         @Override public int indexAt(float x, float y) {
             int i = candidatesBar.indexAtRawPoint(x, y);
             if (i < 0 && expanded && expandedView != null) i = expandedView.indexAtRawPoint(x, y);
