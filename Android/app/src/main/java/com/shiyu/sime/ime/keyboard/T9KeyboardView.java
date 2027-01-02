@@ -549,7 +549,7 @@ private void installDualStateHandlers() {
         }
 
         int added = 0;
-        if (!active) {
+        if (!active || strokeMode) {
             for (int i = 0; i < IDLE_PUNC.length; i++) {
                 final String p = IDLE_PUNC[i];
                 setLeftItem(added++, p, () -> emit(SimeKey.punctuation(p)));
