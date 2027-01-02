@@ -305,15 +305,15 @@ public final class StrokeIndex {
         boolean[][] before = new boolean[count][count];
         int[] indegree = new int[count];
         for (int i = 0; i < count; i++) {
-            int iMinX = bounds[i * 5 + 1] & 0xff;
-            int iMinY = bounds[i * 5 + 2] & 0xff;
-            int iMaxX = bounds[i * 5 + 3] & 0xff;
-            int iMaxY = bounds[i * 5 + 4] & 0xff;
+            int iMinX = unpadMinCoordinate(bounds[i * 5 + 1] & 0xff);
+            int iMinY = unpadMinCoordinate(bounds[i * 5 + 2] & 0xff);
+            int iMaxX = unpadMaxCoordinate(bounds[i * 5 + 3] & 0xff);
+            int iMaxY = unpadMaxCoordinate(bounds[i * 5 + 4] & 0xff);
             for (int j = i + 1; j < count; j++) {
-                int jMinX = bounds[j * 5 + 1] & 0xff;
-                int jMinY = bounds[j * 5 + 2] & 0xff;
-                int jMaxX = bounds[j * 5 + 3] & 0xff;
-                int jMaxY = bounds[j * 5 + 4] & 0xff;
+                int jMinX = unpadMinCoordinate(bounds[j * 5 + 1] & 0xff);
+                int jMinY = unpadMinCoordinate(bounds[j * 5 + 2] & 0xff);
+                int jMaxX = unpadMaxCoordinate(bounds[j * 5 + 3] & 0xff);
+                int jMaxY = unpadMaxCoordinate(bounds[j * 5 + 4] & 0xff);
 
                 if (iMaxX < jMinX
                         && projectionsClearlyOverlap(iMinY, iMaxY, jMinY, jMaxY)) {
@@ -358,6 +358,15 @@ public final class StrokeIndex {
         int[] reordered = new int[count];
         for (int i = 0; i < count; i++) reordered[i] = strokeIds[order[i]];
         return reordered;
+    }
+
+    /** Remove the 3-unit expansion applied when position bounds were encoded. */
+    private static int unpadMinCoordinate(int value) {
+        return value == 0 ? 0 : Math.min(255, value + 3);
+    }
+
+    private static int unpadMaxCoordinate(int value) {
+        return value == 255 ? 255 : Math.max(0, value - 3);
     }
 
     private static void addSpatialEdge(boolean[][] before, int[] indegree,
