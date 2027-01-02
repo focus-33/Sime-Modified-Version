@@ -89,7 +89,8 @@ public final class StrokeIndex {
             contextualFrequencies = new int[STROKE_NAMES.length];
             for (Entry entry : entries) {
                 boolean[] nextPositions = new boolean[entry.strokeIds.length + 1];
-                collectPrefixPositions(entry.strokeIds, prefix, 0, 0, nextPositions);
+                collectPrefixPositions(entry.strokeIds, prefix, 0, 0, nextPositions,
+                        new boolean[prefix.length() + 1][entry.strokeIds.length + 1]);
                 for (int position = 0; position < entry.strokeIds.length; position++) {
                     if (nextPositions[position]) contextualFrequencies[entry.strokeIds[position]]++;
                 }
@@ -192,7 +193,9 @@ public final class StrokeIndex {
     /** Collect every position that can follow the digit prefix, honoring key 1 wildcard rules. */
     private static void collectPrefixPositions(int[] strokeIds, String query,
                                                int queryIndex, int strokeIndex,
-                                               boolean[] positions) {
+                                               boolean[] positions, boolean[][] visited) {
+        if (visited[queryIndex][strokeIndex]) return;
+        visited[queryIndex][strokeIndex] = true;
         if (queryIndex == query.length()) {
             positions[strokeIndex] = true;
             return;
@@ -201,9 +204,9 @@ public final class StrokeIndex {
         if (expected == '1') {
             boolean maySkip = !(query.length() == 2
                     && (query.equals("12") || query.equals("17")));
-            if (maySkip) collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex, positions);
+            if (maySkip) collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex, positions, visited);
             if (strokeIndex < strokeIds.length && strokeIds[strokeIndex] >= 5) {
-                collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions);
+                collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions, visited);
             }
         } else if (strokeIndex < strokeIds.length && keyMatches(strokeIds[strokeIndex], expected)) {
             collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions);
