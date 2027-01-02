@@ -137,7 +137,7 @@ public final class StrokeIndex {
                     String encodedBounds = line.substring(tab + 1);
                     if (text.codePointCount(0, text.length()) != 1
                             || encodedBounds.isEmpty()
-                            || (encodedBounds.length() % 8) != 0) continue;
+                            || (encodedBounds.length() % 10) != 0) continue;
                     positionBounds.put(text, decodePositionBounds(encodedBounds));
                 }
             }
@@ -157,7 +157,7 @@ public final class StrokeIndex {
                 int[] strokeIds = decodeStrokeIds(row[0]);
                 byte[] bounds = positionBounds.get(row[1]);
                 int[] spatialStrokeIds = bounds != null
-                        && bounds.length == strokeIds.length * 4
+                        && bounds.length == strokeIds.length * 5
                         ? buildSpatialStrokeOrder(strokeIds, bounds) : null;
                 entries.add(new Entry(row[0], strokeIds, tokenId, spatialStrokeIds));
             }
@@ -300,20 +300,20 @@ public final class StrokeIndex {
      */
     private static int[] buildSpatialStrokeOrder(int[] strokeIds, byte[] bounds) {
         int count = strokeIds.length;
-        if (count < 2 || bounds.length != count * 4) return null;
+        if (count < 2 || bounds.length != count * 5) return null;
 
         boolean[][] before = new boolean[count][count];
         int[] indegree = new int[count];
         for (int i = 0; i < count; i++) {
-            int iMinX = bounds[i * 4] & 0xff;
-            int iMinY = bounds[i * 4 + 1] & 0xff;
-            int iMaxX = bounds[i * 4 + 2] & 0xff;
-            int iMaxY = bounds[i * 4 + 3] & 0xff;
+            int iMinX = bounds[i * 5 + 1] & 0xff;
+            int iMinY = bounds[i * 5 + 2] & 0xff;
+            int iMaxX = bounds[i * 5 + 3] & 0xff;
+            int iMaxY = bounds[i * 5 + 4] & 0xff;
             for (int j = i + 1; j < count; j++) {
-                int jMinX = bounds[j * 4] & 0xff;
-                int jMinY = bounds[j * 4 + 1] & 0xff;
-                int jMaxX = bounds[j * 4 + 2] & 0xff;
-                int jMaxY = bounds[j * 4 + 3] & 0xff;
+                int jMinX = bounds[j * 5 + 1] & 0xff;
+                int jMinY = bounds[j * 5 + 2] & 0xff;
+                int jMaxX = bounds[j * 5 + 3] & 0xff;
+                int jMaxY = bounds[j * 5 + 4] & 0xff;
 
                 if (iMaxX < jMinX
                         && projectionsClearlyOverlap(iMinY, iMaxY, jMinY, jMaxY)) {
@@ -321,10 +321,10 @@ public final class StrokeIndex {
                 } else if (jMaxX < iMinX
                         && projectionsClearlyOverlap(iMinY, iMaxY, jMinY, jMaxY)) {
                     addSpatialEdge(before, indegree, j, i);
-                } else if (iMaxY < jMinY
+                } else if (iMinY > jMaxY
                         && projectionsClearlyOverlap(iMinX, iMaxX, jMinX, jMaxX)) {
                     addSpatialEdge(before, indegree, i, j);
-                } else if (jMaxY < iMinY
+                } else if (jMinY > iMaxY
                         && projectionsClearlyOverlap(iMinX, iMaxX, jMinX, jMaxX)) {
                     addSpatialEdge(before, indegree, j, i);
                 }
