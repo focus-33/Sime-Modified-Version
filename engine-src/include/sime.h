@@ -78,10 +78,11 @@ public:
     std::string TokenText(TokenID id) const;
     // Resolve plain display characters to their best sentence-initial token IDs.
     std::vector<TokenID> TokenIdsForTexts(const std::vector<std::string>& texts) const;
-    // Return preselected stroke-mode tokens ordered by their unigram frequency.
-    // This bypasses contextual language-model scoring and pinyin/T9 lookup.
+    // Score preselected stroke-mode tokens against the confirmed LM context.
+    // This bypasses pinyin/T9 lookup and leaves their decode paths unchanged.
     std::vector<DecodeResult> ScoreStrokeCandidates(
-        const std::vector<TokenID>& candidates) const;
+        const std::vector<TokenID>& candidates,
+        const std::vector<TokenID>& context = {}) const;
     // Context-conditioned next-token predictions for the IME association strip.
     std::vector<DecodeResult> NextTokens(
         const std::vector<TokenID>& context,

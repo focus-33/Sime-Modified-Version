@@ -1581,9 +1581,8 @@ public class InputKernel {
 
     private void handleBackspace() {
         if (strokePredictionMode) {
-            // The first backspace only closes association candidates.
-            // A subsequent backspace may delete text from the host editor.
             dismissStrokePredictions();
+            fireDeleteBefore(1);
             publish();
             return;
         }
@@ -2149,7 +2148,8 @@ public class InputKernel {
             publish();
             return;
         }
-        DecodeResult[] decoded = decoder.decodeStrokeCandidates(state.buffer);
+        DecodeResult[] decoded = decoder.decodeStrokeCandidates(
+                state.buffer, currentLearningContext());
         candidates = decoded == null
                 ? new ArrayList<>() : new ArrayList<>(Arrays.asList(decoded));
         engineCandidates = new ArrayList<>(candidates);

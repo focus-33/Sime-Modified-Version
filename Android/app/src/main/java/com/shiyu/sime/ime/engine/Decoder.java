@@ -27,8 +27,8 @@ public interface Decoder {
      */
     DecodeResult[] decodeNumSentence(String startLetters, String digits, int limit);
 
-    /** Independent stroke-code lookup ranked by context-free unigram score. */
-    default DecodeResult[] decodeStrokeCandidates(String code) {
+    /** Independent stroke-code lookup scored by the native language model. */
+    default DecodeResult[] decodeStrokeCandidates(String code, int[] contextIds) {
         return new DecodeResult[0];
     }
 

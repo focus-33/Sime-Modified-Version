@@ -42,6 +42,7 @@ public class CandidatesBar extends FrameLayout {
      * expanded candidate grid still receives the complete list.
      */
     private static final int MAX_STRIP_CANDIDATES = 24;
+    /** Single-syllable T9 input uses the same bounded strip limit. */
     private static final int MAX_SINGLE_SYLLABLE_CANDIDATES = 24;
 
     /**
@@ -71,8 +72,6 @@ public class CandidatesBar extends FrameLayout {
     private LinearLayout idleView;
     private LinearLayout activeView;
     private TextView preeditView;
-    /** Names of the strokes on keys 2–9, matching the T9 key labels. */
-    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
     private LinearLayout candidateContainer;
     private LockableHorizontalScrollView candidateScroll;
     private boolean expanded = false;
@@ -541,6 +540,9 @@ public class CandidatesBar extends FrameLayout {
         idleView.setVisibility(GONE);
         activeView.setVisibility(VISIBLE);
     }
+
+    /** Names of the strokes on keys 2–9, matching the T9 key labels. */
+    private static final String STROKE_NAMES = "点横撇竖捺折提钩";
 
     /**
      * Build the preedit display: committed hanzi (from selections) +

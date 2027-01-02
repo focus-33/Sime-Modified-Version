@@ -431,17 +431,30 @@ std::vector<TokenID> Sime::TokenIdsForTexts(
 }
 
 std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
-    const std::vector<TokenID>& candidates) const {
+    const std::vector<TokenID>& candidates,
+    const std::vector<TokenID>& context) const {
     std::lock_guard<std::mutex> lock(decode_mutex_);
     std::vector<DecodeResult> results;
     if (!ready_ || candidates.empty()) return results;
 
-    // Stroke input is character-oriented: rank each candidate by its
-    // context-free unigram probability, without user phrase/word boosts.
-    const Scorer::Pos start{};
+    // Reconstruct the LM state from the most recent context tokens, matching
+    // the context handling used by NextTokens().
+    Scorer::Pos pos{};
+    const auto tail = static_cast<std::size_t>(
+        std::max(scorer_.Num() - 1, 1));
+    const std::size_t start =
+        context.size() > tail ? context.size() - tail : 0;
+    for (std::size_t i = start; i < context.size(); ++i) {
+        if (context[i] == NotToken) continue;
+        Scorer::Pos next{};
+        scorer_.ScoreMove(pos, context[i], next);
+        pos = next;
+    }
+
+    std::unordered_set<TokenID> seen;
     results.reserve(candidates.size());
     for (TokenID id : candidates) {
-        if (id == NotToken) continue;
+        if (id == NotToken || !seen.insert(id).second) continue;
 
         std::string text = TokenText(id);
         constexpr std::string_view kWordStart = "\xE2\x96\x81";
@@ -451,11 +464,13 @@ std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
         if (text.empty() || blocked_texts_.contains(text)) continue;
 
         Scorer::Pos next{};
-        const float_t frequency = -scorer_.ScoreMove(start, id, next);
+        const float_t score = -scorer_.ScoreMove(pos, id, next);
         results.push_back(
-            {std::move(text), {}, {id}, frequency, 0});
+            {std::move(text), {}, {id}, score, 0});
     }
 
+    ApplyWordPhraseWeights(results, user_sentence_,
+                           word_phrase_weight_model_, user_sentence_enabled_);
     std::stable_sort(results.begin(), results.end(),
         [](const DecodeResult& lhs, const DecodeResult& rhs) {
             return lhs.score > rhs.score;

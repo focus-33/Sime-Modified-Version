@@ -65,7 +65,7 @@ public class SimeEngine {
     private static native int nativeGetTokens(String prefix, int limit, boolean enOnly);
     private static native int nativeNextTokens(int[] contextIds, int limit);
     private static native String[] nativeT9PinyinSyllables(String digits, int limit);
-    private static native int nativeScoreStrokeCandidates(int[] candidateIds);
+    private static native int nativeScoreStrokeCandidates(int[] candidateIds, int[] contextIds);
 
     // One JNI crossing transfers the complete result batch.
     private static native DecodeResult[] nativeReadResults();
@@ -272,15 +272,28 @@ public class SimeEngine {
         return results;
     }
 
-    /** Return stroke-index candidates ordered by context-free unigram frequency. */
-    public DecodeResult[] scoreStrokeCandidates(String code) {
+    /** Score candidates found by the independent eight-key stroke index. */
+    public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
         if (!ready || strokeIndex == null || code == null || code.isEmpty()) {
             return new DecodeResult[0];
         }
         int[] candidateIds = strokeIndex.findTokenIds(code);
         if (candidateIds.length == 0) return new DecodeResult[0];
-        int count = nativeScoreStrokeCandidates(candidateIds);
-        return readResults(count);
+        int count = nativeScoreStrokeCandidates(candidateIds,
+                contextIds != null ? contextIds : new int[0]);
+        DecodeResult[] results = readResults(count);
+        java.util.Arrays.sort(results, (left, right) -> {
+            boolean leftExact = left.tokenIds.length > 0
+                    && strokeIndex.isExactMatch(code, left.tokenIds[0]);
+            boolean rightExact = right.tokenIds.length > 0
+                    && strokeIndex.isExactMatch(code, right.tokenIds[0]);
+            if (leftExact != rightExact) return leftExact ? -1 : 1;
+            return Float.compare(right.score, left.score);
+        });
+        // Match the existing decoder's practical candidate ceiling; the expanded
+        // grid creates one view per result and should not receive thousands.
+        return results.length > 200
+                ? java.util.Arrays.copyOf(results, 200) : results;
     }
 
     /** Return cached pre-pruning candidates for a confirmed pinyin run, or null on a miss. */
@@ -460,16 +473,7 @@ public class SimeEngine {
 
     private StrokeIndex loadStrokeIndex(Context context) {
         try (InputStream input = context.getAssets().open("stroke.index.tsv")) {
-            InputStream positionInput;
-            try {
-                positionInput = context.getAssets().open("stroke.position.tsv");
-            } catch (IOException missingPositionData) {
-                positionInput = null;
-            }
-            try (InputStream positions = positionInput) {
-                return StrokeIndex.load(input, positions,
-                        SimeEngine::nativeTokenIdsForTexts);
-            }
+            return StrokeIndex.load(input, SimeEngine::nativeTokenIdsForTexts);
         } catch (IOException e) {
             return null;
         }
