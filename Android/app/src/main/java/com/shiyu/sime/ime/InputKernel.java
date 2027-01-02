@@ -1581,8 +1581,9 @@ public class InputKernel {
 
     private void handleBackspace() {
         if (strokePredictionMode) {
+            // The first backspace only closes association candidates.
+            // A subsequent backspace may delete text from the host editor.
             dismissStrokePredictions();
-            fireDeleteBefore(1);
             publish();
             return;
         }
