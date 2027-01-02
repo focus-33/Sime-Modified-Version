@@ -72,6 +72,11 @@ public final class StrokeIndex {
 
     /** Return all stroke names mapped to a key, ordered by corpus frequency. */
     public String getStrokeNamesForKey(char key) {
+        return getStrokeNamesForKey(key, "");
+    }
+
+    /** Rank mapped strokes by corpus continuations after the entered prefix. */
+    public String getStrokeNamesForKey(char key, String prefix) {
         if (key < '1' || key > '9') return "";
         List<Integer> strokeIds = new ArrayList<>();
         for (int i = 0; i < KEYS_BY_SOURCE_ID.length; i++) {
@@ -79,9 +84,24 @@ public final class StrokeIndex {
                     : KEYS_BY_SOURCE_ID[i].indexOf(key) >= 0;
             if (matchesKey) strokeIds.add(i);
         }
+        int[] contextualFrequencies = null;
+        if (prefix != null && !prefix.isEmpty()) {
+            contextualFrequencies = new int[STROKE_NAMES.length];
+            for (Entry entry : entries) {
+                boolean[] nextPositions = new boolean[entry.strokeIds.length + 1];
+                collectPrefixPositions(entry.strokeIds, prefix, 0, 0, nextPositions);
+                for (int position = 0; position < entry.strokeIds.length; position++) {
+                    if (nextPositions[position]) contextualFrequencies[entry.strokeIds[position]]++;
+                }
+            }
+            int matched = 0;
+            for (int frequency : contextualFrequencies) matched += frequency;
+            if (matched == 0) contextualFrequencies = null;
+        }
+        final int[] rankingFrequencies = contextualFrequencies != null
+                ? contextualFrequencies : strokeFrequencies;
         Collections.sort(strokeIds, (left, right) -> {
-            int byFrequency = Integer.compare(
-                    strokeFrequencies[right], strokeFrequencies[left]);
+            int byFrequency = Integer.compare(rankingFrequencies[right], rankingFrequencies[left]);
             return byFrequency != 0 ? byFrequency : Integer.compare(left, right);
         });
         StringBuilder result = new StringBuilder();
@@ -167,6 +187,27 @@ public final class StrokeIndex {
             if (matchesExact(entry.strokeIds, code, memo, memoStamp, ++stamp)) return true;
         }
         return false;
+    }
+
+    /** Collect every position that can follow the digit prefix, honoring key 1 wildcard rules. */
+    private static void collectPrefixPositions(int[] strokeIds, String query,
+                                               int queryIndex, int strokeIndex,
+                                               boolean[] positions) {
+        if (queryIndex == query.length()) {
+            positions[strokeIndex] = true;
+            return;
+        }
+        char expected = query.charAt(queryIndex);
+        if (expected == '1') {
+            boolean maySkip = !(query.length() == 2
+                    && (query.equals("12") || query.equals("17")));
+            if (maySkip) collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex, positions);
+            if (strokeIndex < strokeIds.length && strokeIds[strokeIndex] >= 5) {
+                collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions);
+            }
+        } else if (strokeIndex < strokeIds.length && keyMatches(strokeIds[strokeIndex], expected)) {
+            collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions);
+        }
     }
 
     private static boolean matchesPrefix(int[] strokeIds, String query,

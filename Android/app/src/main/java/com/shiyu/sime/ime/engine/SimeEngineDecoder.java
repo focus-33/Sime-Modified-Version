@@ -39,6 +39,11 @@ public final class SimeEngineDecoder implements Decoder {
     }
 
     @Override
+    public String strokeNamesForKey(char key, String prefix) {
+        return engine.isReady() ? engine.strokeNamesForKey(key, prefix) : "";
+    }
+
+    @Override
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
         if (!engine.isReady()) return null;
         return engine.decodeManualRunFromCache(joinedRun);

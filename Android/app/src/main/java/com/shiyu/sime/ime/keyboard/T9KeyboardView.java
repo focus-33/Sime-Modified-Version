@@ -3,15 +3,22 @@ package com.shiyu.sime.ime.keyboard;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import com.shiyu.sime.ime.feedback.InputFeedbacks;
+import com.shiyu.sime.ime.theme.Typography;
 
 import com.shiyu.sime.ime.InputKernel;
 import com.shiyu.sime.ime.keyboard.framework.KeyView;
@@ -567,7 +574,7 @@ private void installDualStateHandlers() {
                 String[] strokes = strokeKeyOptions.split("、");
                 for (String stroke : strokes) {
                     if (added >= MAX_LEFT_ITEMS) break;
-                    if (!stroke.isEmpty()) setLeftItem(added++, stroke, null);
+                    if (!stroke.isEmpty()) setStrokeItem(added++, stroke);
                 }
             }
             return;
@@ -604,8 +611,16 @@ private void installDualStateHandlers() {
         }
     }
 
+    private void setStrokeItem(int index, String name) {
+        StrokeStripCell item = (StrokeStripCell) leftItemViews[index];
+        item.setStrokeName(name);
+        leftItemActions[index] = null;
+        if (item.getVisibility() != View.VISIBLE) item.setVisibility(View.VISIBLE);
+    }
+
     private void setLeftItem(int index, String label, Runnable action) {
         TextView item = leftItemViews[index];
+        if (item instanceof StrokeStripCell) ((StrokeStripCell) item).setStrokeName(null);
         if (!label.contentEquals(item.getText())) item.setText(label);
         leftItemActions[index] = action;
         if (item.getVisibility() != View.VISIBLE) item.setVisibility(View.VISIBLE);
@@ -614,13 +629,110 @@ private void installDualStateHandlers() {
     private TextView makeLeftItem(final int index) {
         // The listener is installed once; its action is replaced with each
         // snapshot so a recycled cell can never dispatch a stale candidate.
-        return StripHelper.makeStripCell(
-                getContext(), theme, "", () -> {
-                    Runnable action = leftItemActions[index];
-                    if (action != null) {
-                        action.run();
-                        resetLeftScroll();
-                    }
-                }, LEFT_ITEM_HEIGHT_DP);
+        StrokeStripCell cell = new StrokeStripCell(getContext());
+        cell.setGravity(Gravity.CENTER);
+        cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, Typography.SMALL);
+        cell.setTextColor(theme.keyTextFunction);
+        cell.setBackground(makeStrokeCellBackground());
+        cell.setClickable(true);
+        cell.setFocusable(true);
+        cell.setSingleLine(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(LEFT_ITEM_HEIGHT_DP));
+        int margin = dp(2);
+        lp.setMargins(margin, margin, margin, margin);
+        cell.setLayoutParams(lp);
+        InputFeedbacks.wireClick(cell, () -> {
+            Runnable action = leftItemActions[index];
+            if (action != null) { action.run(); resetLeftScroll(); }
+        });
+        return cell;
+    }
+
+    private StateListDrawable makeStrokeCellBackground() {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, strokeCellDrawable(theme.functionKeyBackgroundPressed));
+        states.addState(new int[]{}, strokeCellDrawable(theme.functionKeyBackground));
+        return states;
+    }
+
+    private GradientDrawable strokeCellDrawable(int color) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dp(8));
+        drawable.setColor(color);
+        return drawable;
+    }
+
+    private final class StrokeStripCell extends TextView {
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private String strokeName;
+        StrokeStripCell(Context context) {
+            super(context);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            strokePaint.setStrokeWidth(dp(2.4f));
+        }
+        void setStrokeName(String name) {
+            strokeName = name;
+            if (name != null) setText("");
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (strokeName == null) return;
+            Path path = createStrokePath(strokeName);
+            if (path == null) return;
+            float w = Math.min(getWidth() * 0.68f, dp(27));
+            float h = Math.min(getHeight() * 0.56f, dp(24));
+            canvas.save();
+            canvas.translate((getWidth() - w) / 2f, (getHeight() - h) / 2f);
+            canvas.scale(w / 100f, h / 100f);
+            strokePaint.setColor(theme.keyTextFunction);
+            canvas.drawPath(path, strokePaint);
+            canvas.restore();
+        }
+    }
+
+    /** Fixed normalized vector paths for the 32 source stroke types. */
+    private Path createStrokePath(String name) {
+        Path p = new Path();
+        switch (name) {
+            case "点": p.moveTo(28,24); p.quadTo(52,48,76,78); break;
+            case "横": p.moveTo(12,50); p.lineTo(88,50); break;
+            case "竖": p.moveTo(50,12); p.lineTo(50,88); break;
+            case "撇": p.moveTo(82,16); p.quadTo(58,58,18,84); break;
+            case "捺": p.moveTo(18,18); p.quadTo(48,55,84,82); break;
+            case "提": p.moveTo(16,78); p.lineTo(82,22); break;
+            case "横折": p.moveTo(12,28); p.lineTo(78,28); p.lineTo(78,86); break;
+            case "横撇": p.moveTo(12,28); p.lineTo(80,28); p.lineTo(28,82); break;
+            case "横钩": p.moveTo(12,28); p.lineTo(80,28); p.lineTo(80,70); p.quadTo(80,84,64,76); break;
+            case "横折钩": p.moveTo(12,24); p.lineTo(80,24); p.lineTo(80,82); p.quadTo(80,94,62,82); break;
+            case "横折提": p.moveTo(12,24); p.lineTo(78,24); p.lineTo(78,78); p.lineTo(48,54); break;
+            case "横折弯": p.moveTo(12,24); p.lineTo(78,24); p.quadTo(88,58,58,82); break;
+            case "横折折": p.moveTo(12,20); p.lineTo(78,20); p.lineTo(78,52); p.lineTo(34,52); p.lineTo(34,86); break;
+            case "横斜钩": p.moveTo(12,24); p.lineTo(76,24); p.lineTo(48,78); p.quadTo(42,92,26,80); break;
+            case "横折弯钩": p.moveTo(12,20); p.lineTo(78,20); p.quadTo(88,64,56,78); p.quadTo(42,88,30,76); break;
+            case "横撇弯钩": p.moveTo(12,20); p.lineTo(82,20); p.lineTo(48,52); p.quadTo(20,72,48,82); p.quadTo(66,88,78,74); break;
+            case "横折折撇": p.moveTo(12,16); p.lineTo(82,16); p.lineTo(82,46); p.lineTo(42,46); p.lineTo(72,82); break;
+            case "横折折折钩": p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,70); p.quadTo(42,90,68,78); break;
+            case "横折折折": p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,68); p.lineTo(82,68); break;
+            case "竖提": p.moveTo(54,12); p.lineTo(54,72); p.lineTo(20,48); break;
+            case "竖折": p.moveTo(48,12); p.lineTo(48,82); p.lineTo(86,82); break;
+            case "竖钩": p.moveTo(48,12); p.lineTo(48,78); p.quadTo(48,94,72,80); break;
+            case "竖弯": p.moveTo(48,12); p.lineTo(48,66); p.quadTo(48,84,82,84); break;
+            case "竖弯钩": p.moveTo(42,12); p.lineTo(42,62); p.quadTo(42,84,72,84); p.quadTo(88,84,78,68); break;
+            case "竖折撇": p.moveTo(42,12); p.lineTo(42,78); p.lineTo(82,78); p.lineTo(58,90); break;
+            case "竖折折": p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,48); break;
+            case "竖折折钩": p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,52); p.quadTo(78,38,62,48); break;
+            case "撇点": p.moveTo(78,14); p.lineTo(24,66); p.quadTo(12,80,38,84); break;
+            case "撇折": p.moveTo(80,14); p.lineTo(28,64); p.lineTo(82,82); break;
+            case "斜钩": p.moveTo(18,18); p.quadTo(48,56,72,42); p.quadTo(88,34,76,80); break;
+            case "弯钩": p.moveTo(42,12); p.quadTo(18,58,52,70); p.quadTo(82,84,72,62); break;
+            case "卧钩": p.moveTo(18,56); p.quadTo(48,84,76,56); p.quadTo(88,46,82,68); break;
+            default: return null;
+        }
+        return p;
     }
 }

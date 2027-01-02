@@ -37,6 +37,11 @@ public interface Decoder {
         return "";
     }
 
+    /** Prefix-aware stroke ranking; test decoders retain the global fallback. */
+    default String strokeNamesForKey(char key, String prefix) {
+        return strokeNamesForKey(key);
+    }
+
     /** Contextual next-token predictions used by stroke-mode associations. */
     default DecodeResult[] nextTokens(int[] contextIds, int limit) {
         return new DecodeResult[0];

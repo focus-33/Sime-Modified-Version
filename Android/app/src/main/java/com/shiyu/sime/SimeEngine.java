@@ -278,6 +278,12 @@ public class SimeEngine {
         return index != null ? index.getStrokeNamesForKey(key) : "";
     }
 
+    /** Return prefix-aware stroke ranking from the independent stroke corpus. */
+    public String strokeNamesForKey(char key, String prefix) {
+        StrokeIndex index = strokeIndex;
+        return index != null ? index.getStrokeNamesForKey(key, prefix) : "";
+    }
+
     /** Score candidates found by the independent eight-key stroke index. */
     public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
         if (!ready || strokeIndex == null || code == null || code.isEmpty()) {

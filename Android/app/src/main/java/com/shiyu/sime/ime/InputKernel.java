@@ -3733,7 +3733,8 @@ public class InputKernel {
                 wordToCharCandidateIndex,
                 strokeInputMode,
                 strokeInputMode && !state.buffer.isEmpty()
-                        ? decoder.strokeNamesForKey(state.buffer.charAt(state.buffer.length() - 1))
+                        ? decoder.strokeNamesForKey(state.buffer.charAt(state.buffer.length() - 1),
+                                state.buffer.substring(0, state.buffer.length() - 1))
                         : "");
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
