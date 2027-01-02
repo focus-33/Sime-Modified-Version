@@ -35,8 +35,8 @@ public final class FuzzyPinyinDecoder implements Decoder {
     }
 
     @Override
-    public DecodeResult[] decodeStrokeCandidates(String code, int[] contextIds) {
-        return base.decodeStrokeCandidates(code, contextIds);
+    public DecodeResult[] decodeStrokeCandidates(String code) {
+        return base.decodeStrokeCandidates(code);
     }
 
     @Override
