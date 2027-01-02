@@ -137,8 +137,7 @@ public final class StrokeIndex {
 
     /**
      * Return the best prefix-match tier for each supplied token ID:
-     * 0 = standard order, 1 = one adjacent transposition, 2 = bounded
-     * multi-position disorder, and -1 = no match.
+     * 0 = standard order, 1 = one adjacent transposition, and -1 = no match.
      */
     public int[] getMatchLevels(String code, int[] tokenIds) {
         if (!isValidQuery(code) || tokenIds == null || tokenIds.length == 0) {
@@ -235,7 +234,7 @@ public final class StrokeIndex {
         return matched;
     }
 
-    private static final int MAX_TOLERANT_SWAPS = 2;
+    private static final int MAX_TOLERANT_SWAPS = 1;
 
     /**
      * Find the minimum number of bounded transpositions needed to match a
@@ -290,21 +289,6 @@ public final class StrokeIndex {
                 }
             }
 
-            // One non-adjacent transposition across a single intervening stroke.
-            if (swapsRemaining >= 2 && queryIndex + 2 < query.length()
-                    && strokeIndex + 2 < strokeIds.length
-                    && query.charAt(queryIndex + 1) != '1'
-                    && query.charAt(queryIndex + 2) != '1'
-                    && keyMatches(strokeIds[strokeIndex], query.charAt(queryIndex + 2))
-                    && keyMatches(strokeIds[strokeIndex + 1], query.charAt(queryIndex + 1))
-                    && keyMatches(strokeIds[strokeIndex + 2], expected)) {
-                int swapped = minimumPrefixSwaps(strokeIds, query,
-                        queryIndex + 3, strokeIndex + 3, swapsRemaining - 2,
-                        memo, memoStamp, stamp);
-                if (swapped < noMatch && swapped + 2 < best) {
-                    best = swapped + 2;
-                }
-            }
         }
 
         memoStamp[queryIndex][strokeIndex][swapsRemaining] = stamp;
