@@ -493,7 +493,16 @@ public class SimeEngine {
 
     private StrokeIndex loadStrokeIndex(Context context) {
         try (InputStream input = context.getAssets().open("stroke.index.tsv")) {
-            return StrokeIndex.load(input, SimeEngine::nativeTokenIdsForTexts);
+            InputStream positionInput;
+            try {
+                positionInput = context.getAssets().open("stroke.position.tsv");
+            } catch (IOException missingPositionData) {
+                positionInput = null;
+            }
+            try (InputStream positions = positionInput) {
+                return StrokeIndex.load(input, positions,
+                        SimeEngine::nativeTokenIdsForTexts);
+            }
         } catch (IOException e) {
             return null;
         }
