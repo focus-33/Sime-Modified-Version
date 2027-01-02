@@ -30,7 +30,7 @@ public final class SimeEngineDecoder implements Decoder {
     @Override
     public DecodeResult[] decodeStrokeCandidates(String code, int[] contextIds) {
         if (!engine.isReady()) return new DecodeResult[0];
-        return engine.scoreStrokeCandidates(code, contextIds);
+        return engine.scoreStrokeCandidates(code);
     }
 
     @Override

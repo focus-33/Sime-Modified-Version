@@ -278,8 +278,8 @@ public class SimeEngine {
         return index != null ? index.getStrokeNamesForKey(key) : "";
     }
 
-    /** Score candidates found by the independent eight-key stroke index. */
-    public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
+    /** Return stroke-index candidates ordered by context-free unigram frequency. */
+    public DecodeResult[] scoreStrokeCandidates(String code) {
         if (!ready || strokeIndex == null || code == null || code.isEmpty()) {
             return new DecodeResult[0];
         }
