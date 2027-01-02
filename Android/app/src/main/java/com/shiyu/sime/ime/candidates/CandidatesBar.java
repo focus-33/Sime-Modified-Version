@@ -42,8 +42,6 @@ public class CandidatesBar extends FrameLayout {
      * expanded candidate grid still receives the complete list.
      */
     private static final int MAX_STRIP_CANDIDATES = 24;
-    /** Single-syllable T9 input uses the same bounded strip limit. */
-    private static final int MAX_SINGLE_SYLLABLE_CANDIDATES = 24;
 
     /**
      * Single listener for all bar events. Default no-op methods so each
@@ -520,9 +518,7 @@ public class CandidatesBar extends FrameLayout {
                 // CN: pin candidates to top so they hug the preedit row.
                 candidateContainer.setGravity(Gravity.TOP);
                 populateCandidates(candidates, /*englishStyle=*/false, null,
-                        isSingleT9Syllable(snap)
-                                ? MAX_SINGLE_SYLLABLE_CANDIDATES
-                                : MAX_STRIP_CANDIDATES,
+                        MAX_STRIP_CANDIDATES,
                         snap.wordToCharCandidateIndex);
             }
         } else {

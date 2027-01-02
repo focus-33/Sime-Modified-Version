@@ -439,10 +439,9 @@ std::vector<DecodeResult> Sime::ScoreStrokeCandidates(
     // Stroke input is character-oriented: rank each candidate by its
     // context-free unigram probability, without user phrase/word boosts.
     const Scorer::Pos start{};
-    std::unordered_set<TokenID> seen;
     results.reserve(candidates.size());
     for (TokenID id : candidates) {
-        if (id == NotToken || !seen.insert(id).second) continue;
+        if (id == NotToken) continue;
 
         std::string text = TokenText(id);
         constexpr std::string_view kWordStart = "\xE2\x96\x81";

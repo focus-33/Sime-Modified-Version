@@ -172,30 +172,51 @@ public final class StrokeIndex {
     public int[] findTokenIds(String prefix) {
         if (!isValidQuery(prefix) || entries.length == 0) return new int[0];
 
-        List<Integer> result = new ArrayList<>();
-        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        // Collect both match classes independently, then merge by the source
+        // index order. A token's position is determined by its earliest matching
+        // entry, not by whether it matched standard or spatial stroke order.
+        LinkedHashMap<Integer, Integer> standard =
+                collectMatches(prefix, false);
+        LinkedHashMap<Integer, Integer> spatial =
+                collectMatches(prefix, true);
+        LinkedHashMap<Integer, Integer> merged = new LinkedHashMap<>(standard);
+        for (Map.Entry<Integer, Integer> match : spatial.entrySet()) {
+            Integer previous = merged.get(match.getKey());
+            if (previous == null || match.getValue() < previous) {
+                merged.put(match.getKey(), match.getValue());
+            }
+        }
+
+        List<Map.Entry<Integer, Integer>> ordered =
+                new ArrayList<>(merged.entrySet());
+        Collections.sort(ordered, Comparator.comparingInt(Map.Entry::getValue));
+        int[] ids = new int[ordered.size()];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = ordered.get(i).getKey();
+        }
+        return ids;
+    }
+
+    /**
+     * Collect token IDs matching one stroke-order index. The value records
+     * the entry's original position so standard and spatial matches can be
+     * merged without giving either match class an ordering advantage.
+     */
+    private LinkedHashMap<Integer, Integer> collectMatches(
+            String prefix, boolean spatial) {
+        LinkedHashMap<Integer, Integer> matches = new LinkedHashMap<>();
         byte[][] memo = new byte[prefix.length() + 1][maxCodeLength + 1];
         int[][] memoStamp = new int[prefix.length() + 1][maxCodeLength + 1];
         int stamp = 0;
-        for (Entry entry : entries) {
-            if (matchesPrefix(entry.strokeIds, prefix, memo, memoStamp, ++stamp)
-                    && seen.add(entry.tokenId)) {
-                result.add(entry.tokenId);
+        for (int i = 0; i < entries.length; i++) {
+            Entry entry = entries[i];
+            int[] strokeIds = spatial ? entry.spatialStrokeIds : entry.strokeIds;
+            if (strokeIds == null) continue;
+            if (matchesPrefix(strokeIds, prefix, memo, memoStamp, ++stamp)) {
+                matches.putIfAbsent(entry.tokenId, i);
             }
         }
-
-        // Add matches in the conservative spatial order after all standard matches.
-        for (Entry entry : entries) {
-            if (seen.contains(entry.tokenId) || entry.spatialStrokeIds == null) continue;
-            if (matchesPrefix(entry.spatialStrokeIds, prefix,
-                    memo, memoStamp, ++stamp) && seen.add(entry.tokenId)) {
-                result.add(entry.tokenId);
-            }
-        }
-
-        int[] ids = new int[result.size()];
-        for (int i = 0; i < ids.length; i++) ids[i] = result.get(i);
-        return ids;
+        return matches;
     }
 
     /**

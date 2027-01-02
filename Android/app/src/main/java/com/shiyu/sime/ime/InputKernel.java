@@ -2162,8 +2162,7 @@ public class InputKernel {
             publish();
             return;
         }
-        DecodeResult[] decoded = decoder.decodeStrokeCandidates(
-                state.buffer, currentLearningContext());
+        DecodeResult[] decoded = decoder.decodeStrokeCandidates(state.buffer);
         candidates = decoded == null
                 ? new ArrayList<>() : new ArrayList<>(Arrays.asList(decoded));
         engineCandidates = new ArrayList<>(candidates);
