@@ -279,15 +279,29 @@ public class SimeEngine {
         }
         int[] candidateIds = strokeIndex.findTokenIds(code);
         if (candidateIds.length == 0) return new DecodeResult[0];
+        int[] candidateLevels = strokeIndex.getMatchLevels(code, candidateIds);
+        java.util.HashMap<Integer, Integer> matchLevelByTokenId = new java.util.HashMap<>();
+        for (int i = 0; i < candidateIds.length && i < candidateLevels.length; i++) {
+            matchLevelByTokenId.put(candidateIds[i], candidateLevels[i]);
+        }
         int count = nativeScoreStrokeCandidates(candidateIds,
                 contextIds != null ? contextIds : new int[0]);
         DecodeResult[] results = readResults(count);
         java.util.Arrays.sort(results, (left, right) -> {
-            boolean leftExact = left.tokenIds.length > 0
-                    && strokeIndex.isExactMatch(code, left.tokenIds[0]);
-            boolean rightExact = right.tokenIds.length > 0
-                    && strokeIndex.isExactMatch(code, right.tokenIds[0]);
-            if (leftExact != rightExact) return leftExact ? -1 : 1;
+            int leftLevel = left.tokenIds.length > 0
+                    ? matchLevelByTokenId.getOrDefault(left.tokenIds[0], 0) : 0;
+            int rightLevel = right.tokenIds.length > 0
+                    ? matchLevelByTokenId.getOrDefault(right.tokenIds[0], 0) : 0;
+            if (leftLevel != rightLevel) return Integer.compare(leftLevel, rightLevel);
+
+            // Preserve the original ordering rules inside the standard-order group.
+            if (leftLevel == 0) {
+                boolean leftExact = left.tokenIds.length > 0
+                        && strokeIndex.isExactMatch(code, left.tokenIds[0]);
+                boolean rightExact = right.tokenIds.length > 0
+                        && strokeIndex.isExactMatch(code, right.tokenIds[0]);
+                if (leftExact != rightExact) return leftExact ? -1 : 1;
+            }
             return Float.compare(right.score, left.score);
         });
         // Match the existing decoder's practical candidate ceiling; the expanded
