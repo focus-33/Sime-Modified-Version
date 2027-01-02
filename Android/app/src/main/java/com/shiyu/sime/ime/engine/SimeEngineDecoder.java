@@ -34,6 +34,19 @@ public final class SimeEngineDecoder implements Decoder {
     }
 
     @Override
+    public DecodeResult[] decodeStrokeCandidates(String code, int[] selectedIds, int[] contextIds) {
+        if (!engine.isReady()) return new DecodeResult[0];
+        return engine.scoreStrokeCandidates(code, selectedIds, contextIds);
+    }
+
+    @Override
+    public java.util.List<StrokeIndex.StrokeOption> strokeOptionsForKey(
+            char key, String prefix, int[] selectedIds) {
+        return engine.isReady() ? engine.strokeOptionsForKey(key, prefix, selectedIds)
+                : java.util.Collections.emptyList();
+    }
+
+    @Override
     public String strokeNamesForKey(char key) {
         return engine.isReady() ? engine.strokeNamesForKey(key) : "";
     }

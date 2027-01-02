@@ -29,11 +29,21 @@ public final class StrokeIndex {
 
     /** Allowed keyboard keys for each source stroke ID (0..31). */
     private static final String[] KEYS_BY_SOURCE_ID = {
-            "2468", "3", "5", "245", "26", "28", "37", "47",
+            "2468", "23", "5", "245", "26", "28", "37", "47",
             "39", "7", "7", "7", "7", "79", "79", "79",
             "7", "79", "7", "589", "7", "589", "7", "79",
             "7", "7", "79", "27", "47", "69", "5", "69"
     };
+
+    /** Selectable stroke with stable source ID. */
+    public static final class StrokeOption {
+        public final int id;
+        public final String name;
+        public final int frequency;
+        StrokeOption(int id, String name, int frequency) {
+            this.id = id; this.name = name; this.frequency = frequency;
+        }
+    }
 
     private static final class Entry {
         final String encodedStrokeIds;
@@ -68,6 +78,39 @@ public final class StrokeIndex {
             }
         }
         this.maxCodeLength = maxLength;
+    }
+
+    /** ID-bearing choices ranked by corpus continuations after a mixed prefix. */
+    public List<StrokeOption> getStrokeOptionsForKey(char key, String prefix, int[] selectedIds) {
+        if (key < '1' || key > '9') return Collections.emptyList();
+        List<Integer> ids = new ArrayList<>();
+        for (int id = 0; id < KEYS_BY_SOURCE_ID.length; id++) {
+            boolean mapped = key == '1' ? id >= 5 : KEYS_BY_SOURCE_ID[id].indexOf(key) >= 0;
+            if (mapped) ids.add(id);
+        }
+        int[] contextual = null;
+        if (prefix != null && !prefix.isEmpty()) {
+            contextual = new int[STROKE_NAMES.length];
+            for (Entry entry : entries) {
+                boolean[] positions = new boolean[entry.strokeIds.length + 1];
+                collectMixedPrefixPositions(entry.strokeIds, prefix, selectedIds, 0, 0,
+                        positions, new boolean[prefix.length() + 1][entry.strokeIds.length + 1]);
+                for (int p = 0; p < entry.strokeIds.length; p++) {
+                    if (positions[p]) contextual[entry.strokeIds[p]]++;
+                }
+            }
+            int matched = 0;
+            for (int id : ids) matched += contextual[id];
+            if (matched == 0) contextual = null;
+        }
+        final int[] frequencies = contextual != null ? contextual : strokeFrequencies;
+        Collections.sort(ids, (a, b) -> {
+            int byFrequency = Integer.compare(frequencies[b], frequencies[a]);
+            return byFrequency != 0 ? byFrequency : Integer.compare(a, b);
+        });
+        List<StrokeOption> result = new ArrayList<>(ids.size());
+        for (int id : ids) result.add(new StrokeOption(id, STROKE_NAMES[id], frequencies[id]));
+        return result;
     }
 
     /** Return all stroke names mapped to a key, ordered by corpus frequency. */
@@ -176,6 +219,41 @@ public final class StrokeIndex {
         return ids;
     }
 
+    /** Match selected IDs exactly and unselected positions by their digit-key mapping. */
+    public int[] findTokenIds(String code, int[] selectedIds) {
+        if (selectedIds == null || selectedIds.length == 0) return findTokenIds(code);
+        if (!isValidQuery(code) || selectedIds.length != code.length() || entries.length == 0) return new int[0];
+        for (int id : selectedIds) if (id < -1 || id >= STROKE_NAMES.length) return new int[0];
+        List<Integer> result = new ArrayList<>();
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        byte[][] memo = new byte[code.length() + 1][maxCodeLength + 1];
+        int[][] memoStamp = new int[code.length() + 1][maxCodeLength + 1];
+        int stamp = 0;
+        for (Entry entry : entries) {
+            if (matchesMixed(entry.strokeIds, code, selectedIds, 0, 0,
+                    memo, memoStamp, ++stamp, false) && seen.add(entry.tokenId)) result.add(entry.tokenId);
+        }
+        int[] ids = new int[result.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = result.get(i);
+        return ids;
+    }
+
+    /** True when the complete token stroke sequence matches a mixed query exactly. */
+    public boolean isExactMatch(String code, int[] selectedIds, int tokenId) {
+        if (!isValidQuery(code) || selectedIds == null
+                || selectedIds.length != code.length() || tokenId <= 0) return false;
+        List<Entry> tokenEntries = entriesByTokenId.get(tokenId);
+        if (tokenEntries == null) return false;
+        byte[][] memo = new byte[code.length() + 1][maxCodeLength + 1];
+        int[][] memoStamp = new int[code.length() + 1][maxCodeLength + 1];
+        int stamp = 0;
+        for (Entry entry : tokenEntries) {
+            if (matchesMixed(entry.strokeIds, code, selectedIds, 0, 0,
+                    memo, memoStamp, ++stamp, true)) return true;
+        }
+        return false;
+    }
+
     /** True when this token's complete stroke sequence matches the entered code. */
     public boolean isExactMatch(String code, int tokenId) {
         if (!isValidQuery(code) || tokenId <= 0) return false;
@@ -211,6 +289,58 @@ public final class StrokeIndex {
         } else if (strokeIndex < strokeIds.length && keyMatches(strokeIds[strokeIndex], expected)) {
             collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions, visited);
         }
+    }
+
+    private static void collectMixedPrefixPositions(int[] strokes, String query, int[] selected,
+            int qi, int si, boolean[] positions, boolean[][] visited) {
+        if (visited[qi][si]) return;
+        visited[qi][si] = true;
+        if (qi == query.length()) { positions[si] = true; return; }
+        int id = selected != null && qi < selected.length ? selected[qi] : -1;
+        if (id >= 0) {
+            if (si < strokes.length && strokes[si] == id)
+                collectMixedPrefixPositions(strokes, query, selected, qi + 1, si + 1, positions, visited);
+            return;
+        }
+        char expected = query.charAt(qi);
+        if (expected == '1') {
+            boolean maySkip = !(query.length() == 2 && (query.equals("12") || query.equals("17")));
+            if (maySkip) collectMixedPrefixPositions(strokes, query, selected, qi + 1, si, positions, visited);
+            if (si < strokes.length && strokes[si] >= 5)
+                collectMixedPrefixPositions(strokes, query, selected, qi + 1, si + 1, positions, visited);
+        } else if (si < strokes.length && keyMatches(strokes[si], expected)) {
+            collectMixedPrefixPositions(strokes, query, selected, qi + 1, si + 1, positions, visited);
+        }
+    }
+
+    private static boolean matchesMixed(int[] strokes, String code, int[] selected,
+            int qi, int si, byte[][] memo, int[][] memoStamp, int stamp, boolean exact) {
+        if (qi == code.length()) return exact ? si == strokes.length : si > 0;
+        if (memoStamp[qi][si] == stamp) return memo[qi][si] == 1;
+        boolean matched;
+        int selectedId = selected[qi];
+        if (selectedId >= 0) {
+            matched = si < strokes.length && strokes[si] == selectedId
+                    && matchesMixed(strokes, code, selected, qi + 1, si + 1,
+                            memo, memoStamp, stamp, exact);
+        } else {
+            char expected = code.charAt(qi);
+            if (expected == '1') {
+                boolean maySkip = !(code.length() == 2 && (code.equals("12") || code.equals("17")));
+                matched = maySkip && matchesMixed(strokes, code, selected, qi + 1, si,
+                        memo, memoStamp, stamp, exact);
+                if (!matched && si < strokes.length && strokes[si] >= 5)
+                    matched = matchesMixed(strokes, code, selected, qi + 1, si + 1,
+                            memo, memoStamp, stamp, exact);
+            } else {
+                matched = si < strokes.length && keyMatches(strokes[si], expected)
+                        && matchesMixed(strokes, code, selected, qi + 1, si + 1,
+                                memo, memoStamp, stamp, exact);
+            }
+        }
+        memoStamp[qi][si] = stamp;
+        memo[qi][si] = (byte) (matched ? 1 : 2);
+        return matched;
     }
 
     private static boolean matchesPrefix(int[] strokeIds, String query,

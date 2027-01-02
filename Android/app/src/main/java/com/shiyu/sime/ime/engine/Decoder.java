@@ -32,6 +32,16 @@ public interface Decoder {
         return new DecodeResult[0];
     }
 
+    /** Selected positions use exact IDs; remaining digit positions stay fuzzy. */
+    default DecodeResult[] decodeStrokeCandidates(String code, int[] selectedIds, int[] contextIds) {
+        return decodeStrokeCandidates(code, contextIds);
+    }
+
+    default java.util.List<StrokeIndex.StrokeOption> strokeOptionsForKey(
+            char key, String prefix, int[] selectedIds) {
+        return java.util.Collections.emptyList();
+    }
+
     /** All stroke names represented by a key, ordered by corpus frequency. */
     default String strokeNamesForKey(char key) {
         return "";

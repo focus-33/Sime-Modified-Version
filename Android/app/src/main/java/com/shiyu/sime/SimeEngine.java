@@ -284,21 +284,40 @@ public class SimeEngine {
         return index != null ? index.getStrokeNamesForKey(key, prefix) : "";
     }
 
-    /** Score candidates found by the independent eight-key stroke index. */
+    /** Return ID-bearing next-stroke options ranked by corpus context. */
+    public java.util.List<StrokeIndex.StrokeOption> strokeOptionsForKey(
+            char key, String prefix, int[] selectedIds) {
+        StrokeIndex index = strokeIndex;
+        return index != null ? index.getStrokeOptionsForKey(key, prefix, selectedIds)
+                : java.util.Collections.emptyList();
+    }
+
+    /** Digits-only callers retain the original fuzzy lookup. */
     public DecodeResult[] scoreStrokeCandidates(String code, int[] contextIds) {
-        if (!ready || strokeIndex == null || code == null || code.isEmpty()) {
-            return new DecodeResult[0];
+        return scoreStrokeCandidates(code, null, contextIds);
+    }
+
+    /** Exact IDs constrain selected positions; other digit positions remain fuzzy. */
+    public DecodeResult[] scoreStrokeCandidates(String code, int[] selectedIds, int[] contextIds) {
+        if (!ready || strokeIndex == null || code == null || code.isEmpty()) return new DecodeResult[0];
+        boolean hasExact = false;
+        if (selectedIds != null) {
+            for (int id : selectedIds) if (id >= 0) { hasExact = true; break; }
         }
-        int[] candidateIds = strokeIndex.findTokenIds(code);
+        final boolean useMixedQuery = hasExact;
+        int[] candidateIds = useMixedQuery
+                ? strokeIndex.findTokenIds(code, selectedIds) : strokeIndex.findTokenIds(code);
         if (candidateIds.length == 0) return new DecodeResult[0];
         int count = nativeScoreStrokeCandidates(candidateIds,
                 contextIds != null ? contextIds : new int[0]);
         DecodeResult[] results = readResults(count);
         java.util.Arrays.sort(results, (left, right) -> {
-            boolean leftExact = left.tokenIds.length > 0
-                    && strokeIndex.isExactMatch(code, left.tokenIds[0]);
-            boolean rightExact = right.tokenIds.length > 0
-                    && strokeIndex.isExactMatch(code, right.tokenIds[0]);
+            boolean leftExact = left.tokenIds.length > 0 && (useMixedQuery
+                    ? strokeIndex.isExactMatch(code, selectedIds, left.tokenIds[0])
+                    : strokeIndex.isExactMatch(code, left.tokenIds[0]));
+            boolean rightExact = right.tokenIds.length > 0 && (useMixedQuery
+                    ? strokeIndex.isExactMatch(code, selectedIds, right.tokenIds[0])
+                    : strokeIndex.isExactMatch(code, right.tokenIds[0]));
             if (leftExact != rightExact) return leftExact ? -1 : 1;
             return Float.compare(right.score, left.score);
         });

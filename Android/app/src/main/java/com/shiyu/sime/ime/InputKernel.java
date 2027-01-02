@@ -18,6 +18,7 @@ import android.os.Looper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import com.shiyu.sime.ime.engine.StrokeIndex;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +92,7 @@ public class InputKernel {
         public final int wordToCharCandidateIndex;
         public final boolean strokeInputMode;
         public final String strokeKeyOptions;
+        public final List<StrokeIndex.StrokeOption> strokeOptions;
 
         public Snapshot(InputState state, List<DecodeResult> candidates,
                  List<PinyinAlt> pinyinAlts, String topUnits,
@@ -144,11 +146,35 @@ public class InputKernel {
             this.wordToCharCandidateIndex = wordToCharCandidateIndex;
             this.strokeInputMode = strokeInputMode;
             this.strokeKeyOptions = strokeKeyOptions != null ? strokeKeyOptions : "";
+            this.strokeOptions = Collections.emptyList();
+        }
+
+        public Snapshot(InputState state, List<DecodeResult> candidates,
+                 List<PinyinAlt> pinyinAlts, String topUnits,
+                 KeyboardMode mode, ChineseLayout chineseLayout,
+                 String englishBuffer, boolean inPunctuationPicker,
+                 int wordToCharCandidateIndex, boolean strokeInputMode,
+                 List<StrokeIndex.StrokeOption> strokeOptions) {
+            this.state = state;
+            this.candidates = candidates;
+            this.pinyinAlts = pinyinAlts;
+            this.topUnits = topUnits;
+            this.mode = mode;
+            this.chineseLayout = chineseLayout;
+            this.englishBuffer = englishBuffer;
+            this.inPunctuationPicker = inPunctuationPicker;
+            this.wordToCharCandidateIndex = wordToCharCandidateIndex;
+            this.strokeInputMode = strokeInputMode;
+            this.strokeKeyOptions = "";
+            this.strokeOptions = strokeOptions != null ? new ArrayList<>(strokeOptions)
+                    : Collections.<StrokeIndex.StrokeOption>emptyList();
         }
     }
 
     private final Decoder decoder;
     private final InputState state = new InputState();
+    /** Per-digit selection: -1 stays fuzzy; non-negative IDs are exact. */
+    private final List<Integer> selectedStrokeIds = new ArrayList<>();
     /** Four-token history reserved for Java contextual selection memory. */
     private final List<Integer> contextualContextIds = new ArrayList<>();
     private final Runner engineRunner;
@@ -1410,6 +1436,18 @@ public class InputKernel {
         redecodeAndPublishCoalesced();
     }
 
+    /** Confirm a specific stroke ID for the most recently entered digit. */
+    public void onStrokeOptionPick(int strokeId) {
+        engineRunner.post(() -> {
+            if (!strokeInputMode || state.buffer.isEmpty()
+                    || strokeId < 0 || strokeId >= 32) return;
+            int position = state.buffer.length() - 1;
+            while (selectedStrokeIds.size() < state.buffer.length()) selectedStrokeIds.add(-1);
+            selectedStrokeIds.set(position, strokeId);
+            redecodeAndPublishCoalesced();
+        });
+    }
+
     private void handleDigit(char c) {
         if (!isChineseLike() || chineseLayout != ChineseLayout.T9) {
             fireCommitText(String.valueOf(c));
@@ -1419,6 +1457,7 @@ public class InputKernel {
             dismissStrokePredictions();
             if (c < '1' || c > '9') return;
             state.buffer = state.buffer + c;
+            selectedStrokeIds.add(-1);
             state.cursor = state.buffer.length();
             redecodeAndPublishCoalesced();
             return;
@@ -1619,6 +1658,7 @@ public class InputKernel {
                 fireDeleteBefore(1);
             } else {
                 state.buffer = state.buffer.substring(0, state.buffer.length() - 1);
+                if (!selectedStrokeIds.isEmpty()) selectedStrokeIds.remove(selectedStrokeIds.size() - 1);
                 state.cursor = state.buffer.length();
                 redecodeAndPublishCoalesced();
             }
@@ -2153,7 +2193,9 @@ public class InputKernel {
         state.cursor = state.buffer.length();
         // A lone wildcard can match only non-basic strokes. Wait for a following
         // key so the broadest lookup is not performed on the first tap.
-        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '1') {
+        int[] selectedIds = selectedIdsArray(state.buffer.length());
+        if (state.buffer.length() == 1 && state.buffer.charAt(0) == '1'
+                && selectedIds[0] < 0) {
             candidates = Collections.emptyList();
             engineCandidates = Collections.emptyList();
             topUnits = "";
@@ -2162,13 +2204,20 @@ public class InputKernel {
             return;
         }
         DecodeResult[] decoded = decoder.decodeStrokeCandidates(
-                state.buffer, currentLearningContext());
+                state.buffer, selectedIdsArray(state.buffer.length()), currentLearningContext());
         candidates = decoded == null
                 ? new ArrayList<>() : new ArrayList<>(Arrays.asList(decoded));
         engineCandidates = new ArrayList<>(candidates);
         topUnits = "";
         pinyinAlts = Collections.emptyList();
         publish();
+    }
+
+    private int[] selectedIdsArray(int length) {
+        int[] ids = new int[length];
+        java.util.Arrays.fill(ids, -1);
+        for (int i = 0; i < Math.min(length, selectedStrokeIds.size()); i++) ids[i] = selectedStrokeIds.get(i);
+        return ids;
     }
 
     /** Build a key from every mutable input/context field used by decode(). */
@@ -3631,6 +3680,7 @@ public class InputKernel {
         t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
+        selectedStrokeIds.clear();
         selectionTokenIds.clear();
         pendingContextChoices.clear();
         candidateLearningCheckpoints.clear();
@@ -3699,6 +3749,7 @@ public class InputKernel {
         t9ProbeSkipRemaining = 0;
         clearDecodeCache();
         state.reset();
+        selectedStrokeIds.clear();
         selectionTokenIds.clear();
         pendingContextChoices.clear();
         candidateLearningCheckpoints.clear();
@@ -3733,9 +3784,11 @@ public class InputKernel {
                 wordToCharCandidateIndex,
                 strokeInputMode,
                 strokeInputMode && !state.buffer.isEmpty()
-                        ? decoder.strokeNamesForKey(state.buffer.charAt(state.buffer.length() - 1),
-                                state.buffer.substring(0, state.buffer.length() - 1))
-                        : "");
+                        ? decoder.strokeOptionsForKey(
+                                state.buffer.charAt(state.buffer.length() - 1),
+                                state.buffer.substring(0, state.buffer.length() - 1),
+                                selectedIdsArray(state.buffer.length() - 1))
+                        : Collections.<StrokeIndex.StrokeOption>emptyList());
         mainRunner.post(() -> {
             if (observer != null) observer.onStateChanged(snap);
         });

@@ -21,6 +21,7 @@ import com.shiyu.sime.ime.feedback.InputFeedbacks;
 import com.shiyu.sime.ime.theme.Typography;
 
 import com.shiyu.sime.ime.InputKernel;
+import com.shiyu.sime.ime.engine.StrokeIndex;
 import com.shiyu.sime.ime.keyboard.framework.KeyView;
 import com.shiyu.sime.ime.keyboard.framework.KeyboardContainer;
 import com.shiyu.sime.ime.keyboard.layouts.T9Layout;
@@ -104,7 +105,7 @@ public class T9KeyboardView extends KeyboardView {
     private final boolean strokeMode;
     private List<InputKernel.PinyinAlt> pinyinAlts = java.util.Collections.emptyList();
     private String firstDigitLetters = "";
-    private String strokeKeyOptions = "";
+    private List<StrokeIndex.StrokeOption> strokeOptions = java.util.Collections.emptyList();
     private boolean shiftLocked;
     private KeyView activeLetterKey;
     private String activeLetters = "";
@@ -120,6 +121,7 @@ public class T9KeyboardView extends KeyboardView {
     public interface OnLeftStripListener {
         void onPinyinAltPick(int index);
         void onFallbackLetter(char letter);
+        void onStrokePick(int strokeId);
     }
 
     private OnLeftStripListener leftListener;
@@ -142,12 +144,13 @@ public class T9KeyboardView extends KeyboardView {
     public void setActive(boolean active,
                            List<InputKernel.PinyinAlt> alts,
                            String firstDigitLetters,
-                           String strokeKeyOptions) {
+                           List<StrokeIndex.StrokeOption> strokeOptions) {
         this.active = active;
         this.pinyinAlts = alts != null ? alts
                 : java.util.Collections.<InputKernel.PinyinAlt>emptyList();
         this.firstDigitLetters = firstDigitLetters != null ? firstDigitLetters : "";
-        this.strokeKeyOptions = strokeKeyOptions != null ? strokeKeyOptions : "";
+        this.strokeOptions = strokeOptions != null ? strokeOptions
+                : java.util.Collections.<StrokeIndex.StrokeOption>emptyList();
         refreshDualStateKeys();
         populateLeftStrip();
     }
@@ -570,12 +573,9 @@ private void installDualStateHandlers() {
         // Stroke mode: show every stroke mapped to the most recently typed key.
         // The ordered list is supplied from InputState.buffer via the kernel snapshot.
         if (strokeMode) {
-            if (!strokeKeyOptions.isEmpty()) {
-                String[] strokes = strokeKeyOptions.split("、");
-                for (String stroke : strokes) {
-                    if (added >= MAX_LEFT_ITEMS) break;
-                    if (!stroke.isEmpty()) setStrokeItem(added++, stroke);
-                }
+            for (StrokeIndex.StrokeOption option : strokeOptions) {
+                if (added >= MAX_LEFT_ITEMS) break;
+                if (option != null) setStrokeItem(added++, option);
             }
             return;
         }
@@ -611,16 +611,18 @@ private void installDualStateHandlers() {
         }
     }
 
-    private void setStrokeItem(int index, String name) {
+    private void setStrokeItem(int index, StrokeIndex.StrokeOption option) {
         StrokeStripCell item = (StrokeStripCell) leftItemViews[index];
-        item.setStrokeName(name);
-        leftItemActions[index] = null;
+        item.setStrokeId(option.id);
+        leftItemActions[index] = () -> {
+            if (leftListener != null) leftListener.onStrokePick(option.id);
+        };
         if (item.getVisibility() != View.VISIBLE) item.setVisibility(View.VISIBLE);
     }
 
     private void setLeftItem(int index, String label, Runnable action) {
         TextView item = leftItemViews[index];
-        if (item instanceof StrokeStripCell) ((StrokeStripCell) item).setStrokeName(null);
+        if (item instanceof StrokeStripCell) ((StrokeStripCell) item).setStrokeId(-1);
         if (!label.contentEquals(item.getText())) item.setText(label);
         leftItemActions[index] = action;
         if (item.getVisibility() != View.VISIBLE) item.setVisibility(View.VISIBLE);
@@ -666,7 +668,7 @@ private void installDualStateHandlers() {
 
     private final class StrokeStripCell extends TextView {
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private String strokeName;
+        private int strokeId = -1;
         StrokeStripCell(Context context) {
             super(context);
             strokePaint.setStyle(Paint.Style.STROKE);
@@ -674,15 +676,15 @@ private void installDualStateHandlers() {
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
             strokePaint.setStrokeWidth(dp(2.4f));
         }
-        void setStrokeName(String name) {
-            strokeName = name;
-            if (name != null) setText("");
+        void setStrokeId(int id) {
+            strokeId = id;
+            if (id >= 0) setText("");
             invalidate();
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (strokeName == null) return;
-            Path path = createStrokePath(strokeName);
+            if (strokeId < 0) return;
+            Path path = createStrokePath(strokeId);
             if (path == null) return;
             float w = Math.min(getWidth() * 0.68f, dp(27));
             float h = Math.min(getHeight() * 0.56f, dp(24));
@@ -695,42 +697,42 @@ private void installDualStateHandlers() {
         }
     }
 
-    /** Fixed normalized vector paths for the 32 source stroke types. */
-    private Path createStrokePath(String name) {
+    /** Fixed normalized vector paths indexed by source stroke ID (0..31). */
+    private Path createStrokePath(int strokeId) {
         Path p = new Path();
-        switch (name) {
-            case "点": p.moveTo(28,24); p.quadTo(52,48,76,78); break;
-            case "横": p.moveTo(12,50); p.lineTo(88,50); break;
-            case "竖": p.moveTo(50,12); p.lineTo(50,88); break;
-            case "撇": p.moveTo(82,16); p.quadTo(58,58,18,84); break;
-            case "捺": p.moveTo(18,18); p.quadTo(48,55,84,82); break;
-            case "提": p.moveTo(16,78); p.lineTo(82,22); break;
-            case "横折": p.moveTo(12,28); p.lineTo(78,28); p.lineTo(78,86); break;
-            case "横撇": p.moveTo(12,28); p.lineTo(80,28); p.lineTo(28,82); break;
-            case "横钩": p.moveTo(12,28); p.lineTo(80,28); p.lineTo(80,70); p.quadTo(80,84,64,76); break;
-            case "横折钩": p.moveTo(12,24); p.lineTo(80,24); p.lineTo(80,82); p.quadTo(80,94,62,82); break;
-            case "横折提": p.moveTo(12,24); p.lineTo(78,24); p.lineTo(78,78); p.lineTo(48,54); break;
-            case "横折弯": p.moveTo(12,24); p.lineTo(78,24); p.quadTo(88,58,58,82); break;
-            case "横折折": p.moveTo(12,20); p.lineTo(78,20); p.lineTo(78,52); p.lineTo(34,52); p.lineTo(34,86); break;
-            case "横斜钩": p.moveTo(12,24); p.lineTo(76,24); p.lineTo(48,78); p.quadTo(42,92,26,80); break;
-            case "横折弯钩": p.moveTo(12,20); p.lineTo(78,20); p.quadTo(88,64,56,78); p.quadTo(42,88,30,76); break;
-            case "横撇弯钩": p.moveTo(12,20); p.lineTo(82,20); p.lineTo(48,52); p.quadTo(20,72,48,82); p.quadTo(66,88,78,74); break;
-            case "横折折撇": p.moveTo(12,16); p.lineTo(82,16); p.lineTo(82,46); p.lineTo(42,46); p.lineTo(72,82); break;
-            case "横折折折钩": p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,70); p.quadTo(42,90,68,78); break;
-            case "横折折折": p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,68); p.lineTo(82,68); break;
-            case "竖提": p.moveTo(54,12); p.lineTo(54,72); p.lineTo(20,48); break;
-            case "竖折": p.moveTo(48,12); p.lineTo(48,82); p.lineTo(86,82); break;
-            case "竖钩": p.moveTo(48,12); p.lineTo(48,78); p.quadTo(48,94,72,80); break;
-            case "竖弯": p.moveTo(48,12); p.lineTo(48,66); p.quadTo(48,84,82,84); break;
-            case "竖弯钩": p.moveTo(42,12); p.lineTo(42,62); p.quadTo(42,84,72,84); p.quadTo(88,84,78,68); break;
-            case "竖折撇": p.moveTo(42,12); p.lineTo(42,78); p.lineTo(82,78); p.lineTo(58,90); break;
-            case "竖折折": p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,48); break;
-            case "竖折折钩": p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,52); p.quadTo(78,38,62,48); break;
-            case "撇点": p.moveTo(78,14); p.lineTo(24,66); p.quadTo(12,80,38,84); break;
-            case "撇折": p.moveTo(80,14); p.lineTo(28,64); p.lineTo(82,82); break;
-            case "斜钩": p.moveTo(18,18); p.quadTo(48,56,72,42); p.quadTo(88,34,76,80); break;
-            case "弯钩": p.moveTo(42,12); p.quadTo(18,58,52,70); p.quadTo(82,84,72,62); break;
-            case "卧钩": p.moveTo(18,56); p.quadTo(48,84,76,56); p.quadTo(88,46,82,68); break;
+        switch (strokeId) {
+            case 0: p.moveTo(28,24); p.quadTo(52,48,76,78); break;
+            case 1: p.moveTo(12,50); p.lineTo(88,50); break;
+            case 2: p.moveTo(50,12); p.lineTo(50,88); break;
+            case 3: p.moveTo(82,16); p.quadTo(58,58,18,84); break;
+            case 4: p.moveTo(18,18); p.quadTo(48,55,84,82); break;
+            case 5: p.moveTo(16,78); p.lineTo(82,22); break;
+            case 6: p.moveTo(12,28); p.lineTo(78,28); p.lineTo(78,86); break;
+            case 7: p.moveTo(12,28); p.lineTo(80,28); p.lineTo(28,82); break;
+            case 8: p.moveTo(12,28); p.lineTo(80,28); p.lineTo(80,70); p.quadTo(80,84,64,76); break;
+            case 9: p.moveTo(12,24); p.lineTo(80,24); p.lineTo(80,82); p.quadTo(80,94,62,82); break;
+            case 10: p.moveTo(12,24); p.lineTo(78,24); p.lineTo(78,78); p.lineTo(48,54); break;
+            case 11: p.moveTo(12,24); p.lineTo(78,24); p.quadTo(88,58,58,82); break;
+            case 12: p.moveTo(12,20); p.lineTo(78,20); p.lineTo(78,52); p.lineTo(34,52); p.lineTo(34,86); break;
+            case 13: p.moveTo(12,24); p.lineTo(76,24); p.lineTo(48,78); p.quadTo(42,92,26,80); break;
+            case 14: p.moveTo(12,20); p.lineTo(78,20); p.quadTo(88,64,56,78); p.quadTo(42,88,30,76); break;
+            case 15: p.moveTo(12,20); p.lineTo(82,20); p.lineTo(48,52); p.quadTo(20,72,48,82); p.quadTo(66,88,78,74); break;
+            case 16: p.moveTo(12,16); p.lineTo(82,16); p.lineTo(82,46); p.lineTo(42,46); p.lineTo(72,82); break;
+            case 17: p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,70); p.quadTo(42,90,68,78); break;
+            case 18: p.moveTo(10,16); p.lineTo(82,16); p.lineTo(82,42); p.lineTo(42,42); p.lineTo(42,68); p.lineTo(82,68); break;
+            case 19: p.moveTo(54,12); p.lineTo(54,72); p.lineTo(20,48); break;
+            case 20: p.moveTo(48,12); p.lineTo(48,82); p.lineTo(86,82); break;
+            case 21: p.moveTo(48,12); p.lineTo(48,78); p.quadTo(48,94,72,80); break;
+            case 22: p.moveTo(48,12); p.lineTo(48,66); p.quadTo(48,84,82,84); break;
+            case 23: p.moveTo(42,12); p.lineTo(42,62); p.quadTo(42,84,72,84); p.quadTo(88,84,78,68); break;
+            case 24: p.moveTo(42,12); p.lineTo(42,78); p.lineTo(82,78); p.lineTo(58,90); break;
+            case 25: p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,48); break;
+            case 26: p.moveTo(36,12); p.lineTo(36,78); p.lineTo(78,78); p.lineTo(78,52); p.quadTo(78,38,62,48); break;
+            case 27: p.moveTo(78,14); p.lineTo(24,66); p.quadTo(12,80,38,84); break;
+            case 28: p.moveTo(80,14); p.lineTo(28,64); p.lineTo(82,82); break;
+            case 29: p.moveTo(18,18); p.quadTo(48,56,72,42); p.quadTo(88,34,76,80); break;
+            case 30: p.moveTo(42,12); p.quadTo(18,58,52,70); p.quadTo(82,84,72,62); break;
+            case 31: p.moveTo(18,56); p.quadTo(48,84,76,56); p.quadTo(88,46,82,68); break;
             default: return null;
         }
         return p;
