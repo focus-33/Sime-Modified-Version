@@ -29,7 +29,7 @@ public final class StrokeIndex {
 
     /** Allowed keyboard keys for each source stroke ID (0..31). */
     private static final String[] KEYS_BY_SOURCE_ID = {
-            "268", "3", "5", "245", "26", "28", "37", "47",
+            "2468", "3", "5", "245", "26", "28", "37", "47",
             "39", "7", "7", "7", "7", "79", "79", "79",
             "7", "79", "7", "589", "7", "589", "7", "79",
             "7", "7", "79", "27", "47", "69", "5", "69"
