@@ -209,7 +209,7 @@ public final class StrokeIndex {
                 collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions, visited);
             }
         } else if (strokeIndex < strokeIds.length && keyMatches(strokeIds[strokeIndex], expected)) {
-            collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions);
+            collectPrefixPositions(strokeIds, query, queryIndex + 1, strokeIndex + 1, positions, visited);
         }
     }
 
