@@ -77,11 +77,6 @@ public final class TunedDecoder implements Decoder {
         return base.decodeStrokeCandidates(code, contextIds);
     }
 
-    @Override
-    public String strokeNamesForKey(char key) {
-        return base.strokeNamesForKey(key);
-    }
-
     // ===== Nine-key =====
 
     @Override

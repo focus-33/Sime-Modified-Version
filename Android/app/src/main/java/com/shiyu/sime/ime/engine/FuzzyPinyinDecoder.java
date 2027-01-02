@@ -40,11 +40,6 @@ public final class FuzzyPinyinDecoder implements Decoder {
     }
 
     @Override
-    public String strokeNamesForKey(char key) {
-        return base.strokeNamesForKey(key);
-    }
-
-    @Override
     public DecodeResult[] decodeManualRunFromCache(String joinedRun) {
         if (joinedRun == null || joinedRun.isEmpty()) return new DecodeResult[0];
 
